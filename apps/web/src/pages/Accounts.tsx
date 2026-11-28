@@ -147,9 +147,7 @@ function OidcSettingsPanel() {
       >
         <p className="muted">
           Sign in with Authentik, Pocket ID, Authelia, or another OpenID Connect
-          provider. Local passwords stay available. To link your existing
-          account, including an administrator, open{" "}
-          <Link to="/settings#sign-in">Sign-in</Link>.
+          provider. Local passwords stay available.
         </p>
         {settings.isPending ? (
           <Loading />
@@ -1861,10 +1859,6 @@ function AccountProfileDialog({
               Use another administrator account to disable your own account.
             </p>
           )}
-          <p className="access-hint">
-            Each person can link their own identity provider in Settings →
-            Sign-in.
-          </p>
           {dirty && user.id !== selfId && (
             <p className="access-hint">
               Save account changes before unlinking a provider or deleting the

@@ -6,7 +6,7 @@ from app.domain.connection_health import connection_status, due, effective_statu
 
 def test_success_expires_but_failure_is_retained_until_verified():
     now = datetime.now(UTC)
-    old = now - timedelta(minutes=11)
+    old = now - timedelta(minutes=21)
     assert effective_status("connected", None, now) == "stale"
     assert effective_status("connected", old, now) == "stale"
     assert effective_status("connected", now, now) == "connected"

@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import {
   Link,
-  useLocation,
   useParams,
   useSearchParams,
 } from "react-router-dom";
@@ -39,8 +38,6 @@ import SeriesContinuation from "../components/SeriesContinuation";
 import RecentLibrary from "../components/RecentLibrary";
 import { useTrackStoryGraphToRead } from "../hooks/useTrackStoryGraphToRead";
 import {
-  CollectionActions,
-  collectionCaption,
   collectionSource,
   CollectionBooks,
   CollectionRow,
@@ -768,20 +765,9 @@ function Browse() {
   );
 }
 
-function CollectionPage({ id, canEdit }: { id: string; canEdit: boolean }) {
-  const location = useLocation();
-  const [params, setParams] = useSearchParams();
+function CollectionPage({ id }: { id: string; canEdit?: boolean }) {
+  const [params] = useSearchParams();
   const winners = params.get("winners") === "1";
-  function setWinners(value: boolean) {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        value ? next.set("winners", "1") : next.delete("winners");
-        return next;
-      },
-      { state: location.state },
-    );
-  }
   const preview = useQuery({
     queryKey: ["discovery-collection", id, "snapshot", winners],
     queryFn: async ({ signal }) =>
@@ -822,7 +808,6 @@ function CollectionPage({ id, canEdit }: { id: string; canEdit: boolean }) {
       (query.data?.items || []).map((book) => [book.external_id, book]),
     ).values(),
   ];
-  const total = query.loadedPages?.at(-1)?.total ?? c?.count ?? 0;
   return (
     <>
       <ReturnLink
@@ -840,7 +825,6 @@ function CollectionPage({ id, canEdit }: { id: string; canEdit: boolean }) {
         <>
           <header className="explore-detail-heading">
             <div>
-              <p className="explore-kicker">{collectionCaption(c)}</p>
               <h2>{c.title}</h2>
               {c.description && (
                 <p className="curation-description">{c.description}</p>
@@ -848,40 +832,13 @@ function CollectionPage({ id, canEdit }: { id: string; canEdit: boolean }) {
               {c.edition_date && (
                 <p className="curation-note">List edition: {c.edition_date}</p>
               )}
-              <p className="muted">
-                {total.toLocaleString()} {total === 1 ? "book" : "books"}
-                {query.hasNextPage
-                  ? ` · ${items.length.toLocaleString()} loaded`
-                  : ""}
-              </p>
             </div>
-            <CollectionActions collection={c} canEdit={canEdit} />
           </header>
           {c.warning && <p className="notice">{c.warning}</p>}
           {c.coverage === "partial" && (
             <p className="curation-note">
               A selection from this source; this is not a complete archive.
             </p>
-          )}
-          {c.kind === "award" && (
-            <div className="explore-segment">
-              <button
-                aria-pressed={!winners}
-                onClick={() => {
-                  setWinners(false);
-                }}
-              >
-                All selections
-              </button>
-              <button
-                aria-pressed={winners}
-                onClick={() => {
-                  setWinners(true);
-                }}
-              >
-                <Trophy size={14} /> Winner
-              </button>
-            </div>
           )}
           <CollectionBooks items={items} />
           {!items.length && (

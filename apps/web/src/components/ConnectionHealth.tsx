@@ -14,8 +14,8 @@ export default function ConnectionHealth() {
       // The server coalesces requests and enforces a recovery-check cooldown.
       return result(await api.POST("/api/health/connections/recheck"));
     },
-    refetchInterval: 30_000,
-    staleTime: 15_000,
+    refetchInterval: 60_000,
+    staleTime: 30_000,
     retry: 1,
   });
   const issues =
@@ -73,8 +73,8 @@ export default function ConnectionHealth() {
         </ul>
         <small>
           Connection issues are automatically rechecked before this alert
-          appears and retried about once a minute while you’re using Bookadarr.
-          Routine checks run every 5 minutes. Service cooldowns may delay a
+          appears and retried about every two minutes while you’re using Bookadarr.
+          Routine checks run every 10 minutes. Service cooldowns may delay a
           retry.
         </small>
       </div>

@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
+from typing import Literal
 from urllib.parse import quote
 from uuid import UUID
 
@@ -357,8 +358,13 @@ async def work_ebook(work_id: UUID, user: CurrentUser, db: Database):
 
 
 @router.get("/continue", response_model=list[ContinueReadingItem])
-async def continue_reading(user: CurrentUser, db: Database):
+async def continue_reading(
+    user: CurrentUser,
+    db: Database,
+    medium: Literal["any", "ebook", "audio"] = "any",
+):
     """Return the current user's unfinished ebooks and audiobooks, newest first."""
+    media = ("ebook", "audio") if medium == "any" else (medium,)
     rows = (
         await db.execute(
             select(ReadingProgress, LibraryAsset)
@@ -367,7 +373,7 @@ async def continue_reading(user: CurrentUser, db: Database):
             .join(Integration, Library.integration_id == Integration.id)
             .where(
                 ReadingProgress.user_id == user.id,
-                LibraryAsset.medium.in_(("ebook", "audio")),
+                LibraryAsset.medium.in_(media),
                 LibraryAsset.state != "missing-confirmed",
                 Library.accessible.is_(True),
                 Integration.enabled.is_(True),

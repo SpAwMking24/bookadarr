@@ -620,7 +620,7 @@ async def reject_failed_import(attempt_id: str) -> None:
     await reject_inspected(UUID(attempt_id))
 
 
-@tasks.periodic(cron="*/5 * * * *")
+@tasks.periodic(cron="*/10 * * * *")
 @tasks.task(name="connections.health", queue="system", lock="connections.health")
 async def check_connection_health(timestamp: int = 0) -> None:
     from app.domain.connection_health import run

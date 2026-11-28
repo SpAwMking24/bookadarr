@@ -137,8 +137,9 @@ export async function saveReadingProgress(
 
 export async function fetchContinueReading(
   signal?: AbortSignal,
+  medium: "any" | "ebook" | "audio" = "any",
 ): Promise<ContinueReadingItem[]> {
-  const response = await fetch("/api/reader/continue", {
+  const response = await fetch(`/api/reader/continue?medium=${medium}`, {
     credentials: "same-origin",
     signal,
   });

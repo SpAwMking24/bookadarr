@@ -14,8 +14,8 @@ from app.domain.mam_diagnostics import probe_egress
 from app.domain.operations import transaction_lock
 from app.security import decrypt_secrets
 
-CHECK_INTERVAL = timedelta(minutes=5)
-STALE_AFTER = timedelta(minutes=10)
+CHECK_INTERVAL = timedelta(minutes=10)
+STALE_AFTER = timedelta(minutes=20)
 SOURCE_NAMES = {
     "mam": "MAM account",
     "prowlarr": "Prowlarr",
@@ -98,7 +98,7 @@ async def recheck():
         claim = await db.get(RateLimit, key)
         if claim and claim.resets_at > now:
             return claim.count == 1
-        deadline = now + timedelta(minutes=3)
+        deadline = now + timedelta(minutes=6)
         if claim:
             claim.count, claim.resets_at = 1, deadline
         else:
@@ -111,7 +111,7 @@ async def recheck():
             claim = await db.get(RateLimit, key)
             if claim and claim.resets_at == deadline:
                 claim.count = 0
-                claim.resets_at = datetime.now(UTC) + timedelta(minutes=1)
+                claim.resets_at = datetime.now(UTC) + timedelta(minutes=2)
     return False
 
 

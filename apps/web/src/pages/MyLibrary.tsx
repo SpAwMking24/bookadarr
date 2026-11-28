@@ -245,8 +245,8 @@ export default function MyLibrary({
 
 function ContinueShelf({ medium }: { medium: Medium }) {
   const query = useQuery({
-    queryKey: ["continue-reading"],
-    queryFn: ({ signal }) => fetchContinueReading(signal),
+    queryKey: ["continue-reading", medium],
+    queryFn: ({ signal }) => fetchContinueReading(signal, medium),
     staleTime: 30_000,
     retry: false,
   });

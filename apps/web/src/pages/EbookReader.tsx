@@ -33,6 +33,7 @@ interface ReaderPrefs {
   fontSize: number;
   font: ReaderFont;
   flow: ReaderFlow;
+  curl: boolean;
 }
 
 const PREFS_KEY = "dewarr:ebook-reader-prefs:v1";
@@ -80,12 +81,19 @@ function loadPrefs(): ReaderPrefs {
           parsed.flow === "scrolled" || parsed.flow === "paginated"
             ? parsed.flow
             : "paginated",
+        curl: parsed.curl === true,
       };
     }
   } catch {
     // ignore storage errors
   }
-  return { theme: "dark", fontSize: 105, font: "publisher", flow: "paginated" };
+  return {
+    theme: "dark",
+    fontSize: 105,
+    font: "publisher",
+    flow: "paginated",
+    curl: false,
+  };
 }
 
 function buildBookCss(prefs: ReaderPrefs): string {
@@ -132,6 +140,175 @@ function flattenToc(
     }
   }
   return out;
+}
+
+interface CurlState {
+  dir: 1 | -1;
+  p: number;
+  fading: boolean;
+}
+
+/**
+ * Optional paper page turn. A drag that starts in the outer edge of the page
+ * peels a flap towards the reader; releasing past a third of the width (or with
+ * a quick flick) completes the turn. The page underneath is not previewed.
+ */
+function PageCurlEdges({
+  active,
+  palette,
+  next,
+  prev,
+}: {
+  active: boolean;
+  palette: { bg: string; fg: string };
+  next: () => void;
+  prev: () => void;
+}) {
+  const [curl, setCurl] = useState<CurlState | null>(null);
+  const drag = useRef<{
+    dir: 1 | -1;
+    startX: number;
+    width: number;
+    lastX: number;
+    lastT: number;
+    speed: number;
+    moved: boolean;
+  } | null>(null);
+  const frame = useRef(0);
+
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+
+  if (!active) return null;
+
+  const tween = (dir: 1 | -1, from: number, to: number, done: () => void) => {
+    cancelAnimationFrame(frame.current);
+    const started = performance.now();
+    const duration = 100 + 220 * Math.abs(to - from);
+    const step = (now: number) => {
+      const t = Math.min(1, (now - started) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setCurl({ dir, p: from + (to - from) * eased, fading: false });
+      if (t < 1) frame.current = requestAnimationFrame(step);
+      else done();
+    };
+    frame.current = requestAnimationFrame(step);
+  };
+
+  const finish = (dir: 1 | -1, p: number, commit: boolean) => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!commit) {
+      if (reduced) return setCurl(null);
+      return tween(dir, p, 0, () => setCurl(null));
+    }
+    const turn = () => (dir === 1 ? next() : prev());
+    if (reduced) return turn();
+    tween(dir, p, 1, () => {
+      turn();
+      setCurl({ dir, p: 1, fading: true });
+      window.setTimeout(() => setCurl(null), 220);
+    });
+  };
+
+  const down = (dir: 1 | -1) => (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 && event.pointerType === "mouse") return;
+    const box = event.currentTarget.parentElement!.getBoundingClientRect();
+    cancelAnimationFrame(frame.current);
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = {
+      dir,
+      startX: event.clientX,
+      width: box.width,
+      lastX: event.clientX,
+      lastT: performance.now(),
+      speed: 0,
+      moved: false,
+    };
+  };
+
+  const move = (event: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    const travelled = (d.startX - event.clientX) * d.dir;
+    if (!d.moved && Math.abs(travelled) < 8) return;
+    d.moved = true;
+    const now = performance.now();
+    const dt = Math.max(1, now - d.lastT);
+    d.speed = (((d.lastX - event.clientX) * d.dir) / dt) * 0.6 + d.speed * 0.4;
+    d.lastX = event.clientX;
+    d.lastT = now;
+    const p = Math.min(1, Math.max(0, travelled / (d.width * 0.85)));
+    setCurl({ dir: d.dir, p, fading: false });
+  };
+
+  const up = (event: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d) return;
+    if (!d.moved) {
+      // A tap on the edge still turns the page.
+      return d.dir === 1 ? next() : prev();
+    }
+    const p = Math.min(
+      1,
+      Math.max(0, ((d.startX - event.clientX) * d.dir) / (d.width * 0.85)),
+    );
+    finish(d.dir, p, p > 0.3 || d.speed > 0.6);
+  };
+
+  const cancel = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (d && curl) finish(d.dir, curl.p, false);
+  };
+
+  const handlers = {
+    onPointerMove: move,
+    onPointerUp: up,
+    onPointerCancel: cancel,
+  };
+  const width = 100;
+  const p = curl?.p ?? 0;
+  const flap = p * (width / 2);
+  const fold = width - flap;
+  const finger = width - p * width;
+
+  return (
+    <>
+      <div
+        className="ebook-reader-curl-edge next"
+        aria-hidden="true"
+        onPointerDown={down(1)}
+        {...handlers}
+      />
+      <div
+        className="ebook-reader-curl-edge prev"
+        aria-hidden="true"
+        onPointerDown={down(-1)}
+        {...handlers}
+      />
+      {curl && (
+        <div
+          className="ebook-reader-curl"
+          aria-hidden="true"
+          data-fading={curl.fading}
+          style={{ transform: `scaleX(${curl.dir})` }}
+        >
+          <div
+            className="ebook-reader-curl-under"
+            style={{ left: `${fold}%`, background: palette.bg }}
+          />
+          <div
+            className="ebook-reader-curl-flap"
+            style={{
+              left: `${finger}%`,
+              width: `${flap}%`,
+              background: `linear-gradient(to right, color-mix(in srgb, ${palette.bg} 80%, #000) 0%, ${palette.bg} 55%, color-mix(in srgb, ${palette.bg} 88%, #fff) 100%)`,
+            }}
+          />
+        </div>
+      )}
+    </>
+  );
 }
 
 export default function EbookReader() {
@@ -471,6 +648,13 @@ export default function EbookReader() {
           </button>
         )}
 
+        <PageCurlEdges
+          active={prefs.curl && prefs.flow === "paginated" && bookReady}
+          palette={THEME_PALETTE[prefs.theme]}
+          next={() => void viewRef.current?.next()}
+          prev={() => void viewRef.current?.prev()}
+        />
+
         {(book.isPending || (!bookReady && !renderError && !book.error)) && (
           <div className="ebook-reader-state" role="status">
             <Loading />
@@ -629,6 +813,28 @@ export default function EbookReader() {
                     type="button"
                     aria-pressed={prefs.flow === value}
                     onClick={() => setPrefs((p) => ({ ...p, flow: value }))}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="ebook-reader-setting">
+              <span className="ebook-reader-setting-label">Page turn</span>
+              <div className="ebook-reader-segmented">
+                {(
+                  [
+                    [false, "Slide"],
+                    [true, "Paper curl"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-pressed={prefs.curl === value}
+                    disabled={prefs.flow !== "paginated"}
+                    onClick={() => setPrefs((p) => ({ ...p, curl: value }))}
                   >
                     {label}
                   </button>

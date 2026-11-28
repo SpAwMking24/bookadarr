@@ -456,3 +456,39 @@ a.cover-format.is-openable:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
+
+.ebook-reader-curl-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 16%;
+  max-width: 120px;
+  z-index: 6;
+  touch-action: none;
+  cursor: grab;
+}
+.ebook-reader-curl-edge.next { right: 0; }
+.ebook-reader-curl-edge.prev { left: 0; }
+.ebook-reader-curl {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+  transition: opacity 0.2s ease;
+}
+.ebook-reader-curl[data-fading="true"] { opacity: 0; }
+.ebook-reader-curl-under,
+.ebook-reader-curl-flap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.ebook-reader-curl-under {
+  right: 0;
+  box-shadow: inset 24px 0 28px -18px rgba(0, 0, 0, 0.55);
+}
+.ebook-reader-curl-flap {
+  box-shadow: -14px 0 24px rgba(0, 0, 0, 0.35), 6px 0 12px rgba(0, 0, 0, 0.25);
+  border-radius: 6px 0 0 6px / 40px 0 0 40px;
+}

@@ -1508,3 +1508,56 @@ a {
 .nn-book-heart.is-active svg {
   fill: #e5566b;
 }
+
+/* Desktop shell: no top bar, profile top right, full-width content */
+.topbar-profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.topbar-profile .avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  cursor: default;
+}
+@media (max-width: 720px) {
+  .topbar-profile {
+    display: none;
+  }
+}
+@media (min-width: 721px) {
+  .topbar {
+    background: transparent;
+    border-bottom: 0;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    padding: 16px 40px 0;
+    min-height: 0;
+    position: static;
+  }
+  .topbar-actions {
+    margin-left: auto;
+  }
+  .workspace main {
+    max-width: none;
+    margin: 0;
+    padding: 12px 40px 56px;
+  }
+  .sidebar .brand {
+    padding: 0;
+    justify-content: center;
+  }
+  .sidebar .brand img {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+  .sidebar:hover .brand,
+  .sidebar:focus-within .brand {
+    justify-content: flex-start;
+    padding: 0 6px;
+  }
+}

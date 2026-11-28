@@ -58,22 +58,24 @@ test("library browsing searches books and preserves filters through navigation",
   ).toHaveCount(0);
   await expect(page.getByLabel("Review queue")).toHaveCount(0);
   await page
-    .getByRole("combobox", { name: "Media", exact: true })
-    .selectOption("ebook");
+    .getByRole("button", { name: "Ebooks", exact: true })
+    .dispatchEvent("click");
   await expect(page).not.toHaveURL(/offset=/);
   await expect(copies.locator(".book-card").first()).toBeVisible();
   await page
     .getByRole("searchbox", { name: "Search your library" })
     .fill(first.title);
   await page
-    .getByRole("button", { name: "Search library", exact: true })
-    .click();
+    .getByRole("searchbox", { name: "Search your library" })
+    .press("Enter");
   await expect(page).toHaveURL(/q=/);
   await expect(copies.locator(".book-card")).toHaveCount(1);
+  await page.getByText("Filters", { exact: true }).click();
   await page
     .getByRole("combobox", { name: "Sort books" })
     .selectOption("recent");
   await expect(page).toHaveURL(/sort=recent/);
+  await page.getByText("Filters", { exact: true }).click();
   await page
     .getByRole("combobox", { name: "Library", exact: true })
     .selectOption(first.library_id);
@@ -82,8 +84,9 @@ test("library browsing searches books and preserves filters through navigation",
     page.getByRole("searchbox", { name: "Search your library" }),
   ).toHaveValue(first.title);
   await expect(
-    page.getByRole("combobox", { name: "Media", exact: true }),
-  ).toHaveValue("ebook");
+    page.getByRole("button", { name: "Ebooks", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByText("Filters", { exact: true }).click();
   await expect(
     page.getByRole("combobox", { name: "Library", exact: true }),
   ).toHaveValue(first.library_id);
@@ -105,6 +108,7 @@ test("library browsing searches books and preserves filters through navigation",
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  await page.getByText("Filters", { exact: true }).click();
   await page.getByRole("button", { name: "Reset library view" }).click();
   await expect(page).toHaveURL(/\/library$/);
   await expect(copies.locator(".book-card").first()).toBeVisible();

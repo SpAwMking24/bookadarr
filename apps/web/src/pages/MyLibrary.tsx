@@ -5,12 +5,13 @@ import LibraryGroups from "../components/LibraryGroups";
 import BookDialog from "../components/BookDialog";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen } from "lucide-react";
+import { BookOpen, Headphones, Search, SlidersHorizontal } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, result } from "../api/client";
 import { fetchContinueReading } from "../api/reader";
 import type { components } from "../api/schema";
 import "../reader.css";
+import "../library-lean.css";
 import { BookCard, Empty, Loading, Notice } from "../components";
 import AssetMatchForm from "../components/AssetMatchForm";
 import CollectionContents from "./CollectionContents";
@@ -18,7 +19,7 @@ import CollectionContents from "./CollectionContents";
 type Asset = components["schemas"]["AssetView"];
 
 function libraryApp(kind: string) {
-  return kind === "grimmory" ? "Grimmory" : "Audiobookshelf";
+  return kind === "grimmory" ? "Grimmory" : "Library";
 }
 type Medium = "any" | "ebook" | "audio";
 type AssetState =
@@ -127,67 +128,96 @@ export default function MyLibrary({
       ) : (
         <>
           <Notice error={libraries.error} />
-          <form
-            className="library-search"
-            aria-label="Search library books"
-            onSubmit={(event) => {
-              event.preventDefault();
-              change(
-                "q",
-                String(new FormData(event.currentTarget).get("q") || "").trim(),
-              );
-            }}
-          >
-            <label>
-              Search your library
+          <div className="library-controls">
+            <form
+              className="library-find"
+              role="search"
+              aria-label="Search library books"
+              onSubmit={(event) => {
+                event.preventDefault();
+                change(
+                  "q",
+                  String(
+                    new FormData(event.currentTarget).get("q") || "",
+                  ).trim(),
+                );
+              }}
+            >
+              <Search size={18} aria-hidden="true" />
               <input
                 key={q}
                 name="q"
+                aria-label="Search your library"
                 defaultValue={q}
                 maxLength={300}
                 type="search"
-                placeholder="Title, author or narrator"
+                enterKeyHint="search"
+                placeholder="Search title, author or narrator"
               />
-            </label>
-            <button type="submit">Search library</button>
-          </form>
-          <div className="library-filters library-shelf-filters">
-            <label>
-              Media
-              <select
-                value={medium}
-                onChange={(event) => change("medium", event.target.value)}
-              >
-                <option value="any">Ebooks and audiobooks</option>
-                <option value="ebook">Ebooks</option>
-                <option value="audio">Audiobooks</option>
-              </select>
-            </label>
-            <label>
-              Library
-              <select
-                value={libraryId}
-                onChange={(event) => change("library", event.target.value)}
-              >
-                <option value="">All accessible libraries</option>
-                {libraries.data?.map((library) => (
-                  <option key={library.id} value={library.id}>
-                    {library.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label>
-              Sort books
-              <select
-                value={sort}
-                onChange={(event) => change("sort", event.target.value)}
-              >
-                <option value="title">Title</option>
-                <option value="recent">Recently observed</option>
-              </select>
-            </label>
+            </form>
+            <div
+              className="library-media-chips"
+              role="group"
+              aria-label="Media"
+            >
+              {(
+                [
+                  ["any", "All"],
+                  ["ebook", "Ebooks"],
+                  ["audio", "Audiobooks"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={medium === value}
+                  onClick={() => change("medium", value === "any" ? "" : value)}
+                >
+                  {label}
+                </button>
+              ))}
+              <details className="library-more">
+                <summary>
+                  <SlidersHorizontal size={15} aria-hidden="true" /> Filters
+                </summary>
+                <div className="library-filters library-shelf-filters">
+                  <label>
+                    Library
+                    <select
+                      value={libraryId}
+                      onChange={(event) => {
+                        event.currentTarget
+                          .closest("details")
+                          ?.removeAttribute("open");
+                        change("library", event.target.value);
+                      }}
+                    >
+                      <option value="">All accessible libraries</option>
+                      {libraries.data?.map((library) => (
+                        <option key={library.id} value={library.id}>
+                          {library.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Sort books
+                    <select
+                      value={sort}
+                      onChange={(event) => {
+                        event.currentTarget
+                          .closest("details")
+                          ?.removeAttribute("open");
+                        change("sort", event.target.value);
+                      }}
+                    >
+                      <option value="title">Title</option>
+                      <option value="recent">Recently observed</option>
+                    </select>
+                  </label>
+                </div>
+              </details>
+            </div>
           </div>
           {(filtered || sort !== "title" || offset > 0) && (
             <button type="button" onClick={() => setParams({})}>
@@ -200,9 +230,7 @@ export default function MyLibrary({
               books; repeated syncs do not reset this order.
             </p>
           )}
-          {!filtered && (medium === "any" || medium === "ebook") && (
-            <ContinueReadingShelf />
-          )}
+          {!filtered && <ContinueShelf medium={medium} />}
           <LibraryBooks
             q={q}
             medium={medium}
@@ -216,50 +244,50 @@ export default function MyLibrary({
   );
 }
 
-function ContinueReadingShelf() {
+function ContinueShelf({ medium }: { medium: Medium }) {
   const query = useQuery({
     queryKey: ["continue-reading"],
     queryFn: ({ signal }) => fetchContinueReading(signal),
     staleTime: 30_000,
     retry: false,
   });
-  if (!query.data?.length) return null;
+  const items = (Array.isArray(query.data) ? query.data : []).filter(
+    (item) => medium === "any" || (item.medium || "ebook") === medium,
+  );
+  if (!items.length) return null;
   return (
-    <section className="continue-reading-shelf" aria-label="Continue reading">
-      <h2>Continue reading</h2>
-      <div className="continue-reading-grid">
-        {query.data.map((item) => {
+    <section className="continue-shelf" aria-label="Continue">
+      <h2>Continue</h2>
+      <div className="continue-shelf-row">
+        {items.map((item) => {
+          const audio = item.medium === "audio";
           const pct = Math.round(item.fraction * 100);
           return (
             <Link
               key={item.asset_id}
-              to={`/read/${item.asset_id}`}
-              className="continue-reading-card"
+              to={
+                audio && item.work_id
+                  ? `/books/${item.work_id}`
+                  : `/read/${item.asset_id}`
+              }
+              className="continue-tile"
+              title={`${item.title} · ${pct}%`}
             >
-              {item.cover_url ? (
-                <img
-                  src={item.cover_url}
-                  alt=""
-                  className="continue-reading-cover"
-                  loading="lazy"
-                />
-              ) : (
-                <span
-                  className="continue-reading-cover-placeholder"
-                  aria-hidden="true"
-                >
-                  <BookOpen size={20} />
+              <span className="continue-tile-cover">
+                {item.cover_url ? (
+                  <img src={item.cover_url} alt="" loading="lazy" />
+                ) : (
+                  <BookOpen size={20} aria-hidden="true" />
+                )}
+                <span className="continue-tile-kind" aria-hidden="true">
+                  {audio ? <Headphones size={12} /> : <BookOpen size={12} />}
                 </span>
-              )}
-              <span className="continue-reading-meta">
-                <strong>{item.title}</strong>
-                <small>
-                  {item.chapter ? `${item.chapter} · ${pct}%` : `${pct}% read`}
-                </small>
-                <span className="continue-reading-bar" aria-hidden="true">
-                  <span style={{ width: `${Math.max(2, pct)}%` }} />
+                <span className="continue-tile-bar" aria-hidden="true">
+                  <span style={{ width: `${Math.max(3, pct)}%` }} />
                 </span>
               </span>
+              <strong>{item.title}</strong>
+              <small>{pct}%</small>
             </Link>
           );
         })}
@@ -326,7 +354,7 @@ function LibraryBooks({
             </span>
           </div>
           {books.data.items.length ? (
-            <div className="book-grid">
+            <div className="book-grid library-grid">
               {books.data.items.map((work) => (
                 <BookCard key={work.id} work={work} medium={medium} />
               ))}

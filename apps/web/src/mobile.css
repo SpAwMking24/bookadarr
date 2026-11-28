@@ -127,7 +127,11 @@
     flex: 1 1 auto;
     color: var(--muted);
   }
-  .app-shell .sidebar #main-navigation .nav-more > summary::-webkit-details-marker {
+  .app-shell
+    .sidebar
+    #main-navigation
+    .nav-more
+    > summary::-webkit-details-marker {
     display: none;
   }
   .app-shell .sidebar #main-navigation .nav-more > summary::before {
@@ -224,5 +228,63 @@
     justify-content: center;
     white-space: normal;
     text-align: center;
+  }
+}
+
+@media (max-width: 720px) {
+  /* Library: three covers across, no overlays or manage link */
+  .app-shell .library-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px 10px;
+  }
+  .app-shell .library-grid .cover-quick-add,
+  .app-shell .library-grid .quick-add,
+  .app-shell .library-grid .cover-formats,
+  .app-shell .library-grid .cover-owned {
+    display: none;
+  }
+  .app-shell .library-grid .book-card h3 {
+    font-size: 12px;
+    margin-top: 6px;
+  }
+  .app-shell .library-grid .book-card p {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .app-shell .page-tabs-bar .page-tabs-tools:has(.page-view-action) {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .app-shell .topbar[data-bare="true"] {
+    padding: 0;
+    min-height: 0;
+  }
+  .app-shell .topbar-action-label,
+  .app-shell .list-refresh-label {
+    display: none;
+  }
+  .app-shell .topbar-action {
+    padding: 0 10px;
+  }
+  /* Discover: search first, no large feature cards */
+  .app-shell .hero-row {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .app-shell .continue-tile {
+    flex-basis: 72px;
+  }
+  .app-shell .library-grid + *,
+  .app-shell .section-heading {
+    margin-top: 0;
+  }
+  .app-shell .section-heading {
+    margin-bottom: 10px;
   }
 }

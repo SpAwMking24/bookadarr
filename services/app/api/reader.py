@@ -79,6 +79,7 @@ class ContinueReadingItem(BaseModel):
     fraction: float
     chapter: str | None = None
     updated_at: datetime
+    medium: str = "ebook"
 
 
 def _pick_ebook_file(asset: LibraryAsset) -> dict | None:
@@ -357,7 +358,7 @@ async def work_ebook(work_id: UUID, user: CurrentUser, db: Database):
 
 @router.get("/continue", response_model=list[ContinueReadingItem])
 async def continue_reading(user: CurrentUser, db: Database):
-    """Return the current user's recently read ebooks."""
+    """Return the current user's unfinished ebooks and audiobooks, newest first."""
     rows = (
         await db.execute(
             select(ReadingProgress, LibraryAsset)
@@ -366,35 +367,49 @@ async def continue_reading(user: CurrentUser, db: Database):
             .join(Integration, Library.integration_id == Integration.id)
             .where(
                 ReadingProgress.user_id == user.id,
-                LibraryAsset.medium == "ebook",
+                LibraryAsset.medium.in_(("ebook", "audio")),
                 LibraryAsset.state != "missing-confirmed",
                 Library.accessible.is_(True),
                 Integration.enabled.is_(True),
                 visible_library(user),
+                ReadingProgress.fraction > 0.005,
+                ReadingProgress.fraction < 0.98,
             )
             .order_by(ReadingProgress.updated_at.desc())
-            .limit(12)
+            .limit(40)
         )
     ).all()
     items: list[ContinueReadingItem] = []
+    seen: set[tuple[object, str]] = set()
     for progress, asset in rows:
-        file_info = _pick_ebook_file(asset)
-        if not file_info:
+        audio = asset.medium == "audio"
+        file_info = None if audio else _pick_ebook_file(asset)
+        if not audio and not file_info:
             continue
         work = await _asset_work(db, asset)
+        # One entry per book and medium, however many copies were opened.
+        key = (work.id if work else asset.id, asset.medium)
+        if key in seen:
+            continue
+        seen.add(key)
         items.append(
             ContinueReadingItem(
                 asset_id=asset.id,
                 work_id=work.id if work else progress.work_id,
-                title=(work.title if work else None) or asset.title or file_info["filename"],
+                title=(work.title if work else None)
+                or asset.title
+                or (file_info["filename"] if file_info else "Audiobook"),
                 authors=list(work.authors or []) if work else [],
                 cover_url=work.cover_url if work else None,
-                format=file_info["format"],
+                format="audio" if audio else file_info["format"],
                 fraction=progress.fraction,
                 chapter=progress.chapter,
                 updated_at=progress.updated_at,
+                medium="audio" if audio else "ebook",
             )
         )
+        if len(items) >= 12:
+            break
     return items
 
 

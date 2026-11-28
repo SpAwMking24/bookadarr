@@ -29,6 +29,7 @@ export interface ContinueReadingItem {
   fraction: number;
   chapter: string | null;
   updated_at: string;
+  medium?: "ebook" | "audio";
 }
 
 async function readJson<T>(response: Response): Promise<T> {

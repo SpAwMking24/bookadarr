@@ -137,8 +137,8 @@ test("My Library browses owned authors and series, filters, and opens books", as
     page.getByRole("link", { name: "Explore full series" }),
   ).toHaveAttribute("href", "/series/hardcover/7");
   await page
-    .getByRole("combobox", { name: "Media", exact: true })
-    .selectOption("audio");
+    .getByRole("button", { name: "Audiobooks", exact: true })
+    .dispatchEvent("click");
   await expect(page).toHaveURL(/medium=audio/);
   await expect(page.locator(".library-group-portrait img")).toBeVisible();
   await expect(

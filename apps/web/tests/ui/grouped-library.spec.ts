@@ -88,8 +88,8 @@ test("one library card shows both formats and uses the mixed-view cover preferen
   ).toBeVisible();
   await expect(card.locator("img")).toHaveAttribute("src", /medium=ebook$/);
   await page
-    .getByRole("combobox", { name: "Media", exact: true })
-    .selectOption("audio");
+    .getByRole("button", { name: "Audiobooks", exact: true })
+    .dispatchEvent("click");
   await expect(card).toHaveCount(1);
   await expect(card.locator(".cover-square")).toBeVisible();
   await expect(card.locator("img")).toHaveAttribute("src", /medium=audio$/);

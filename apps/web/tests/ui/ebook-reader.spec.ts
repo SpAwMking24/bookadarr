@@ -375,12 +375,12 @@ test("Built-in ebook reader renders EPUB, navigates chapters, applies themes and
   // Book detail page shows Continue reading button with saved percentage
   await page.goto("/books/work-1");
   await expect(
-    page.getByRole("link", { name: /Continue reading · 42%/ }),
+    page.getByRole("link", { name: /Continue reading · 42%/i }),
   ).toHaveAttribute("href", "/read/asset-1");
 
   // My Library shows Continue reading shelf
   await page.goto("/library");
-  const shelf = page.getByRole("region", { name: "Continue reading" });
+  const shelf = page.getByRole("region", { name: "Continue" });
   await expect(shelf).toBeVisible();
   await expect(shelf.getByRole("link", { name: /Piranesi/ })).toHaveAttribute(
     "href",

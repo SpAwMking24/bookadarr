@@ -142,12 +142,51 @@ function flattenToc(
   return out;
 }
 
-interface CurlPreview {
-  html: string;
+interface CurlBox {
   left: number;
   top: number;
   width: number;
   height: number;
+}
+
+interface CurlPreview {
+  html: string;
+  /** Visible page window inside the reader stage. */
+  win: { left: number; width: number };
+  /** The page being turned, in stage coordinates. */
+  here: CurlBox;
+  /** The page revealed underneath, or null at a chapter boundary. */
+  next: CurlBox | null;
+}
+
+function CurlPage({
+  html,
+  win,
+  box,
+}: {
+  html: string;
+  win: { left: number; width: number };
+  box: CurlBox;
+}) {
+  return (
+    <div
+      className="ebook-reader-curl-window"
+      style={{ left: win.left, width: win.width }}
+    >
+      <iframe
+        title="Page preview"
+        tabIndex={-1}
+        sandbox="allow-same-origin"
+        srcDoc={html}
+        style={{
+          left: box.left - win.left,
+          top: box.top,
+          width: box.width,
+          height: box.height,
+        }}
+      />
+    </div>
+  );
 }
 
 interface CurlState {
@@ -288,6 +327,9 @@ function PageCurlEdges({
   const flap = p * (width / 2);
   const fold = width - flap;
   const finger = width - p * width;
+  // Real (unmirrored) positions of the fold and finger, in percent.
+  const foldReal = curl?.dir === -1 ? 100 - fold : fold;
+  const fingerReal = curl?.dir === -1 ? 100 - finger : finger;
 
   return (
     <>
@@ -303,7 +345,7 @@ function PageCurlEdges({
         onPointerDown={down(-1)}
         {...handlers}
       />
-      {curl && preview && (
+      {curl && preview && preview.next && (
         <div
           className="ebook-reader-curl-preview"
           aria-hidden="true"
@@ -316,18 +358,21 @@ function PageCurlEdges({
                 : `inset(0 ${fold}% 0 0)`,
           }}
         >
-          <iframe
-            title="Next page preview"
-            tabIndex={-1}
-            sandbox="allow-same-origin"
-            srcDoc={preview.html}
-            style={{
-              left: preview.left,
-              top: preview.top,
-              width: preview.width,
-              height: preview.height,
-            }}
-          />
+          <CurlPage html={preview.html} win={preview.win} box={preview.next} />
+        </div>
+      )}
+      {curl && preview && (
+        <div
+          className="ebook-reader-curl-ghost"
+          aria-hidden="true"
+          data-fading={curl.fading}
+          style={{
+            clipPath: `inset(0 ${100 - Math.max(foldReal, fingerReal)}% 0 ${Math.min(foldReal, fingerReal)}%)`,
+          }}
+        >
+          <div style={{ transformOrigin: `${foldReal}% 50%`, transform: "scaleX(-1)" }}>
+            <CurlPage html={preview.html} win={preview.win} box={preview.here} />
+          </div>
         </div>
       )}
       {curl && (
@@ -709,15 +754,21 @@ export default function EbookReader() {
             const { size, start, viewSize } = renderer ?? {};
             if (!doc || !frame || !size || start === undefined || !viewSize)
               return null;
-            if (dir === 1 ? viewSize - (start + size) <= 2 : start <= 0)
-              return null;
             const box = frame.getBoundingClientRect();
-            return {
-              html: `<!doctype html>${doc.documentElement.outerHTML}`,
-              left: box.left - origin.left - dir * size,
+            const here = {
+              left: box.left - origin.left,
               top: box.top - origin.top,
               width: box.width,
               height: box.height,
+            };
+            const more =
+              dir === 1 ? viewSize - (start + size) > 2 : start > 0;
+            return {
+              html: `<!doctype html>${doc.documentElement.outerHTML}`,
+              // The page is centred in the stage and clips its neighbours.
+              win: { left: (origin.width - size) / 2, width: size },
+              here,
+              next: more ? { ...here, left: here.left - dir * size } : null,
             };
           }}
         />

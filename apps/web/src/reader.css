@@ -502,9 +502,26 @@ a.cover-format.is-openable:focus-visible {
   transition: opacity 0.2s ease;
 }
 .ebook-reader-curl-preview[data-fading="true"] { opacity: 0; }
-.ebook-reader-curl-preview iframe {
+.ebook-reader-curl-window {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  overflow: hidden;
+}
+.ebook-reader-curl-window iframe {
   position: absolute;
   border: 0;
   background: transparent;
   pointer-events: none;
 }
+.ebook-reader-curl-ghost {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0.16;
+  overflow: hidden;
+  transition: opacity 0.2s ease;
+}
+.ebook-reader-curl-ghost > div { position: absolute; inset: 0; }
+.ebook-reader-curl-ghost[data-fading="true"] { opacity: 0; }

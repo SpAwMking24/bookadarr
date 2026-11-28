@@ -238,6 +238,8 @@ def create_app() -> FastAPI:
     async def frontend(path: str):
         if path.startswith("api/") or not (dist / "index.html").is_file():
             return JSONResponse({"detail": "Not found"}, 404)
+        if path == "favicon.ico" and (dist / "favicon.ico").is_file():
+            return FileResponse(dist / "favicon.ico")
         return FileResponse(dist / "index.html")
 
     return app

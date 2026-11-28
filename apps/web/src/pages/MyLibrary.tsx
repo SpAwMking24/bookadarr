@@ -106,14 +106,6 @@ export default function MyLibrary({
           >
             All saved titles
           </Link>
-          {canEdit && (
-            <Link
-              to="/library?view=following"
-              aria-current={followingView ? "page" : undefined}
-            >
-              Following
-            </Link>
-          )}
         </nav>
       </div>
       {followingView ? (

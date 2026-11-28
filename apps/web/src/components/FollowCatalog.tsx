@@ -33,10 +33,12 @@ export default function FollowCatalog({
   kind,
   externalId,
   name,
+  compact,
 }: {
   kind: "author" | "series";
   externalId: string;
   name: string;
+  compact?: boolean;
 }) {
   const followedButton = useRef<HTMLButtonElement>(null);
   const cache = useQueryClient();
@@ -117,7 +119,9 @@ export default function FollowCatalog({
           {saving
             ? "Following…"
             : kind === "author"
-              ? "Follow author"
+              ? compact
+                ? "Follow"
+                : "Follow author"
               : "Follow future additions"}
         </button>
       )}

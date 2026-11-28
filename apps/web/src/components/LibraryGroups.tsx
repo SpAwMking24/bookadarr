@@ -26,6 +26,7 @@ export default function LibraryGroups({
   const [params, setParams] = useSearchParams();
   const group = params.get("group") || "";
   const q = (params.get("q") || "").slice(0, 300);
+  const onlyFollowing = params.get("following") === "1";
   const rawLibrary = params.get("library") || "";
   const libraryId =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -140,8 +141,14 @@ export default function LibraryGroups({
         libraries={libraries}
         libraryId={libraryId || ""}
         onLibrary={(value) => change("library", value)}
+        following={onlyFollowing}
+        onFollowing={
+          kind === "authors" && canEdit
+            ? (on) => change("following", on ? "1" : "")
+            : undefined
+        }
         onClear={
-          q || medium !== "any" || libraryId
+          q || medium !== "any" || libraryId || onlyFollowing
             ? () => setParams({ view: kind, ...(group ? { group } : {}) })
             : null
         }
@@ -179,6 +186,7 @@ export default function LibraryGroups({
                       item={item}
                       to={`?${next}`}
                       canEdit={canEdit}
+                      onlyFollowing={onlyFollowing}
                     />
                   );
                 return (
@@ -285,10 +293,12 @@ function AuthorTile({
   item,
   to,
   canEdit,
+  onlyFollowing,
 }: {
   item: components["schemas"]["LibraryGroup"];
   to: string;
   canEdit: boolean;
+  onlyFollowing: boolean;
 }) {
   const query = useReaderDetails(item.hardcover_book_id || undefined);
   const following = useFollowing();
@@ -306,6 +316,7 @@ function AuthorTile({
     : undefined;
   const src = author?.image_url;
   const count = `${item.book_count} ${item.book_count === 1 ? "book" : "books"} in your collection`;
+  if (onlyFollowing && !follow) return null;
   return (
     <article className="library-group-card library-author-tile">
       <div className="library-group-art">
@@ -328,6 +339,7 @@ function AuthorTile({
               kind="author"
               externalId={externalId}
               name={item.name}
+              compact
             />
           )}
         </div>

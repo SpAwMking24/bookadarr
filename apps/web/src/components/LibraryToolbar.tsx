@@ -16,6 +16,8 @@ export default function LibraryToolbar({
   libraryId,
   onLibrary,
   onClear,
+  following,
+  onFollowing,
 }: {
   label: string;
   placeholder: string;
@@ -27,6 +29,8 @@ export default function LibraryToolbar({
   libraryId?: string;
   onLibrary?: (id: string) => void;
   onClear?: (() => void) | null;
+  following?: boolean;
+  onFollowing?: (on: boolean) => void;
 }) {
   return (
     <div className="library-controls">
@@ -70,6 +74,15 @@ export default function LibraryToolbar({
             {text}
           </button>
         ))}
+        {onFollowing && (
+          <button
+            type="button"
+            aria-pressed={!!following}
+            onClick={() => onFollowing(!following)}
+          >
+            Following
+          </button>
+        )}
         {onClear && (
           <button type="button" onClick={onClear}>
             Clear

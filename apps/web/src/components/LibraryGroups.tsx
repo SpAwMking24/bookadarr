@@ -3,6 +3,7 @@ import InfiniteScroll from "./InfiniteScroll";
 import { useState } from "react";
 import { ArrowLeft, ArrowUpRight, UserRound } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
+import LibraryToolbar from "./LibraryToolbar";
 import { api, result } from "../api/client";
 import type { components } from "../api/schema";
 import { BookCard, Empty, Loading, Notice } from "../components";
@@ -125,68 +126,22 @@ export default function LibraryGroups({
           </span>
         )}
       </div>
-      {!group && (
-        <form
-          className="library-search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            change(
-              "q",
-              String(new FormData(event.currentTarget).get("q") || "").trim(),
-            );
-          }}
-        >
-          <label>
-            Search {kind}
-            <input
-              key={`${kind}:${q}`}
-              name="q"
-              type="search"
-              defaultValue={q}
-              maxLength={300}
-              placeholder={kind === "authors" ? "Author name" : "Series name"}
-            />
-          </label>
-          <button>Search {kind}</button>
-        </form>
-      )}
-      <div className="library-filters library-shelf-filters">
-        <label>
-          Media
-          <select
-            value={medium}
-            onChange={(event) => change("medium", event.target.value)}
-          >
-            <option value="any">Ebooks and audiobooks</option>
-            <option value="ebook">Ebooks</option>
-            <option value="audio">Audiobooks</option>
-          </select>
-        </label>
-        <label>
-          Library
-          <select
-            value={libraryId || ""}
-            onChange={(event) => change("library", event.target.value)}
-          >
-            <option value="">All accessible libraries</option>
-            {libraries.map((library) => (
-              <option key={library.id} value={library.id}>
-                {library.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {(q || medium !== "any" || libraryId) && (
-          <button
-            type="button"
-            onClick={() =>
-              setParams({ view: kind, ...(group ? { group } : {}) })
-            }
-          >
-            Clear filters
-          </button>
-        )}
-      </div>
+      <LibraryToolbar
+        label={`Search ${kind}`}
+        placeholder={kind === "authors" ? "Search authors" : "Search series"}
+        q={group ? "" : q}
+        onSearch={(value) => change("q", value)}
+        medium={medium}
+        onMedium={(value) => change("medium", value)}
+        libraries={libraries}
+        libraryId={libraryId || ""}
+        onLibrary={(value) => change("library", value)}
+        onClear={
+          q || medium !== "any" || libraryId
+            ? () => setParams({ view: kind, ...(group ? { group } : {}) })
+            : null
+        }
+      />
       <Notice error={active.error} />
       {active.isPending && <Loading />}
       {active.error && (

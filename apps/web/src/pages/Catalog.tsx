@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
+import LibraryToolbar from "../components/LibraryToolbar";
 import { api, result } from "../api/client";
 import { BookCard, Empty, Loading, Notice } from "../components";
 
@@ -102,51 +103,25 @@ export default function Catalog({ canEdit }: { canEdit: boolean }) {
           </button>
         </form>
       ) : null}
-      <form
-        className="library-search"
-        onSubmit={(event) => {
-          event.preventDefault();
+      <LibraryToolbar
+        label="Search saved titles"
+        placeholder="Search saved titles"
+        q={q}
+        onSearch={(query) => {
           const next = new URLSearchParams(params);
-          const query = String(
-            new FormData(event.currentTarget).get("q") || "",
-          ).trim();
           if (query) next.set("q", query);
           else next.delete("q");
           next.delete("offset");
           setParams(next);
         }}
-      >
-        <label>
-          Search saved titles
-          <input
-            key={q}
-            name="q"
-            defaultValue={q}
-            type="search"
-            maxLength={300}
-            placeholder="Title or author"
-          />
-        </label>
-        <button type="submit">Search saved titles</button>
-      </form>
-      <div className="library-filters library-shelf-filters">
-        <label>
-          Format
-          <select
-            value={medium}
-            onChange={(event) => {
-              const next = new URLSearchParams(params);
-              next.set("medium", event.target.value);
-              next.delete("offset");
-              setParams(next);
-            }}
-          >
-            <option value="any">Ebooks and audiobooks</option>
-            <option value="ebook">Ebooks in library</option>
-            <option value="audio">Audiobooks in library</option>
-          </select>
-        </label>
-      </div>
+        medium={medium as "any" | "ebook" | "audio"}
+        onMedium={(value) => {
+          const next = new URLSearchParams(params);
+          next.set("medium", value);
+          next.delete("offset");
+          setParams(next);
+        }}
+      />
       <Notice error={books.error} />
       {books.isPending ? <Loading /> : null}
       {books.data ? (

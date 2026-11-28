@@ -17,7 +17,6 @@ import {
   ListPlus,
   RefreshCw,
   ChevronDown,
-  ListChecks,
   LogOut,
   Search,
   Settings,
@@ -35,7 +34,6 @@ import { api, ApiError, result, setCsrf } from "./api/client";
 import type { Auth } from "./api/client";
 import { Loading, Notice } from "./components";
 import { useRequestCounts } from "./hooks/useRequestCounts";
-import { useLibraryReviewCount } from "./hooks/useLibraryReviewCount";
 import { canManageOwnRequests } from "./permissions";
 
 const AddDiscoveryList = lazy(() => import("./pages/AddDiscoveryList"));
@@ -423,9 +421,7 @@ function Shell({ auth }: { auth: Auth }) {
   const permissions = auth.user.permissions ?? [];
   const requestCounts = useRequestCounts().data;
   const waiting = requestCounts?.active ?? 0;
-  const admin = auth.user.role === "admin";
   const canEdit = auth.user.role !== "viewer";
-  const reviewing = useLibraryReviewCount(admin).data?.total ?? 0;
   const logout = useMutation({
     mutationFn: async () => result(await api.POST("/api/auth/logout")),
     onSuccess: () => {
@@ -515,7 +511,7 @@ function Shell({ auth }: { auth: Auth }) {
               <Settings size={19} />
               Settings
             </NavLink>
-            {(canEdit || admin) && (
+            {canEdit && (
               <details
                 className="nav-more"
                 onClick={(event) => {
@@ -528,21 +524,6 @@ function Shell({ auth }: { auth: Auth }) {
                   <NavLink to="/following">
                     <ListPlus size={19} />
                     Following
-                  </NavLink>
-                )}
-                {admin && (
-                  <NavLink to="/review">
-                    <ListChecks size={19} />
-                    Library review
-                    {reviewing > 0 && (
-                      <span className="nav-count">
-                        {reviewing > 99 ? "99+" : reviewing}
-                        <span className="sr-only">
-                          {" "}
-                          library items to review
-                        </span>
-                      </span>
-                    )}
                   </NavLink>
                 )}
               </details>

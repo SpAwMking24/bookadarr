@@ -110,8 +110,8 @@ test("one library card shows both formats and uses the mixed-view cover preferen
     /medium=ebook$/,
   );
   await page
-    .getByRole("combobox", { name: "Format", exact: true })
-    .selectOption("audio");
+    .getByRole("button", { name: "Audiobooks", exact: true })
+    .dispatchEvent("click");
   await expect(page.locator(".book-card img")).toHaveAttribute(
     "src",
     /medium=audio$/,

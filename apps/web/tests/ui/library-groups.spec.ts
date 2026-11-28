@@ -124,11 +124,11 @@ test("My Library browses owned authors and series, filters, and opens books", as
   await expect(page.locator(".book-grid .book-card")).toHaveCount(2);
   await page.getByRole("link", { name: "All authors", exact: true }).click();
   await page.getByRole("searchbox", { name: "Search authors" }).fill("Nobody");
-  await page.getByRole("button", { name: "Search authors" }).click();
+  await page.getByRole("searchbox", { name: "Search authors" }).press("Enter");
   await expect(
     page.getByRole("heading", { name: "No authors to show" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Clear filters" }).click();
+  await page.getByRole("button", { name: "Clear" }).click();
   await expect(
     page.getByRole("heading", { name: "Ursula Le Guin", exact: true }),
   ).toBeVisible();

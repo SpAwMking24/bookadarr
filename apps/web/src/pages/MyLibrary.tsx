@@ -32,10 +32,9 @@ type AssetState =
   | "moved";
 type AssetSort = "title" | "recent";
 export default function MyLibrary({
-  admin,
   canEdit = false,
 }: {
-  admin: boolean;
+  admin?: boolean;
   canEdit?: boolean;
 }) {
   const [params, setParams] = useSearchParams();
@@ -106,13 +105,6 @@ export default function MyLibrary({
             All saved titles
           </Link>
         </nav>
-        {admin && (
-          <div className="page-tabs-tools">
-            <Link className="page-view-action" to="/settings#libraries">
-              Manage connections
-            </Link>
-          </div>
-        )}
       </div>
       {groupView ? (
         <>

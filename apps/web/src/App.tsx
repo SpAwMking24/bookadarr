@@ -569,6 +569,12 @@ function Shell({ auth }: { auth: Auth }) {
         <div className="workspace">
           <header
             className="topbar"
+            data-hide-phone={
+              location.pathname === "/discover" &&
+              !new URLSearchParams(location.search).get("view")
+                ? "true"
+                : undefined
+            }
             data-bare={
               !listPath && location.pathname === "/library" ? "true" : undefined
             }

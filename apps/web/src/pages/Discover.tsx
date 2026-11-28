@@ -314,7 +314,18 @@ function Home({ canEdit }: { canEdit: boolean }) {
   });
   return (
     <>
-      <DiscoverNavigation>
+      <DiscoverNavigation />
+      <Notice
+        error={
+          index.error ||
+          saved.error ||
+          layout.error ||
+          account.error ||
+          sources.lists.error ||
+          sources.collections.error
+        }
+      />
+      <DiscoverSearch />
         <div className="explore-home-tools">
           <button
             disabled={
@@ -337,18 +348,6 @@ function Home({ canEdit }: { canEdit: boolean }) {
             <SlidersHorizontal size={15} /> Customize
           </button>
         </div>
-      </DiscoverNavigation>
-      <Notice
-        error={
-          index.error ||
-          saved.error ||
-          layout.error ||
-          account.error ||
-          sources.lists.error ||
-          sources.collections.error
-        }
-      />
-      <DiscoverSearch />
       {account.data?.enabled && <DiscoverHero />}
       {(index.isPending || (!index.error && layout.isPending)) && <Loading />}
       {!layout.isPending &&

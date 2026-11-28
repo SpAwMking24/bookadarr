@@ -288,3 +288,14 @@
     margin-bottom: 10px;
   }
 }
+
+@media (max-width: 720px) {
+  .app-shell .topbar[data-hide-phone="true"] {
+    display: none;
+  }
+  .app-shell .explore-home-tools {
+    display: flex;
+    justify-content: flex-end;
+    margin: 6px 0 4px;
+  }
+}

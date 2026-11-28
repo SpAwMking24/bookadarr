@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
@@ -59,9 +60,30 @@ export function BookHero({
   const headline = splitTitle ? title.slice(0, colon) : title;
   const subtitle = splitTitle ? title.slice(colon + 2) : null;
   const blurb = description || work?.description || null;
+  const coverWrap = useRef<HTMLDivElement>(null);
+  const [backdrop, setBackdrop] = useState<string>();
+  useEffect(() => {
+    const node = coverWrap.current;
+    if (!node) return;
+    const sync = () => {
+      const img = node.querySelector("img");
+      const src = img?.complete && img.naturalWidth ? img.currentSrc : "";
+      setBackdrop(src || undefined);
+    };
+    sync();
+    node.addEventListener("load", sync, true);
+    return () => node.removeEventListener("load", sync, true);
+  }, [title, cover, work?.id]);
   return (
     <header className="reader-hero book-detail-hero nn-book-card">
-      <div className="reader-cover-wrap">
+      {backdrop && (
+        <div
+          className="book-backdrop"
+          aria-hidden="true"
+          style={{ backgroundImage: `url("${backdrop.replace(/"/g, "%22")}")` }}
+        />
+      )}
+      <div className="reader-cover-wrap" ref={coverWrap}>
         <BookCover
           detail
           actions={false}

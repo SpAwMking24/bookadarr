@@ -1621,3 +1621,47 @@ a {
     transform: translateY(-50%);
   }
 }
+
+/* Brand sheet alignment: self-hosted Lato, 30px margins, thin outlined icons in rounded squares */
+@font-face {
+  font-family: "Lato";
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url("/assets/fonts/lato-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Lato";
+  font-style: normal;
+  font-weight: 600 800;
+  font-display: swap;
+  src: url("/assets/fonts/lato-700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Lato";
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("/assets/fonts/lato-900.woff2") format("woff2");
+}
+@media (min-width: 721px) {
+  .topbar {
+    padding: 16px 30px 0;
+  }
+  .workspace main {
+    padding: 12px 30px 56px;
+  }
+  .sidebar nav a {
+    border: 1px solid transparent;
+    border-radius: 14px;
+  }
+  .sidebar nav a svg {
+    stroke-width: 1.5;
+  }
+  .sidebar nav a:hover:not(.active) {
+    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+  .sidebar nav a.active {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+}

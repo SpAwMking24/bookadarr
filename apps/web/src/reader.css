@@ -492,3 +492,19 @@ a.cover-format.is-openable:focus-visible {
   box-shadow: -14px 0 24px rgba(0, 0, 0, 0.35), 6px 0 12px rgba(0, 0, 0, 0.25);
   border-radius: 6px 0 0 6px / 40px 0 0 40px;
 }
+
+.ebook-reader-curl-preview {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+  transition: opacity 0.2s ease;
+}
+.ebook-reader-curl-preview[data-fading="true"] { opacity: 0; }
+.ebook-reader-curl-preview iframe {
+  position: absolute;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}

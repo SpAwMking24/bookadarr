@@ -142,6 +142,14 @@ function flattenToc(
   return out;
 }
 
+interface CurlPreview {
+  html: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 interface CurlState {
   dir: 1 | -1;
   p: number;
@@ -158,13 +166,16 @@ function PageCurlEdges({
   palette,
   next,
   prev,
+  getPreview,
 }: {
   active: boolean;
   palette: { bg: string; fg: string };
   next: () => void;
   prev: () => void;
+  getPreview: (dir: 1 | -1, origin: DOMRect) => CurlPreview | null;
 }) {
   const [curl, setCurl] = useState<CurlState | null>(null);
+  const [preview, setPreview] = useState<CurlPreview | null>(null);
   const drag = useRef<{
     dir: 1 | -1;
     startX: number;
@@ -195,17 +206,21 @@ function PageCurlEdges({
   };
 
   const finish = (dir: 1 | -1, p: number, commit: boolean) => {
+    const end = () => {
+      setCurl(null);
+      setPreview(null);
+    };
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!commit) {
-      if (reduced) return setCurl(null);
-      return tween(dir, p, 0, () => setCurl(null));
+      if (reduced) return end();
+      return tween(dir, p, 0, end);
     }
     const turn = () => (dir === 1 ? next() : prev());
     if (reduced) return turn();
     tween(dir, p, 1, () => {
       turn();
       setCurl({ dir, p: 1, fading: true });
-      window.setTimeout(() => setCurl(null), 220);
+      window.setTimeout(end, 240);
     });
   };
 
@@ -214,6 +229,7 @@ function PageCurlEdges({
     const box = event.currentTarget.parentElement!.getBoundingClientRect();
     cancelAnimationFrame(frame.current);
     event.currentTarget.setPointerCapture(event.pointerId);
+    setPreview(getPreview(dir, box));
     drag.current = {
       dir,
       startX: event.clientX,
@@ -246,6 +262,7 @@ function PageCurlEdges({
     if (!d) return;
     if (!d.moved) {
       // A tap on the edge still turns the page.
+      setPreview(null);
       return d.dir === 1 ? next() : prev();
     }
     const p = Math.min(
@@ -286,6 +303,33 @@ function PageCurlEdges({
         onPointerDown={down(-1)}
         {...handlers}
       />
+      {curl && preview && (
+        <div
+          className="ebook-reader-curl-preview"
+          aria-hidden="true"
+          data-fading={curl.fading}
+          style={{
+            background: palette.bg,
+            clipPath:
+              curl.dir === 1
+                ? `inset(0 0 0 ${fold}%)`
+                : `inset(0 ${fold}% 0 0)`,
+          }}
+        >
+          <iframe
+            title="Next page preview"
+            tabIndex={-1}
+            sandbox="allow-same-origin"
+            srcDoc={preview.html}
+            style={{
+              left: preview.left,
+              top: preview.top,
+              width: preview.width,
+              height: preview.height,
+            }}
+          />
+        </div>
+      )}
       {curl && (
         <div
           className="ebook-reader-curl"
@@ -295,7 +339,10 @@ function PageCurlEdges({
         >
           <div
             className="ebook-reader-curl-under"
-            style={{ left: `${fold}%`, background: palette.bg }}
+            style={{
+              left: `${fold}%`,
+              background: preview ? "transparent" : palette.bg,
+            }}
           />
           <div
             className="ebook-reader-curl-flap"
@@ -653,6 +700,26 @@ export default function EbookReader() {
           palette={THEME_PALETTE[prefs.theme]}
           next={() => void viewRef.current?.next()}
           prev={() => void viewRef.current?.prev()}
+          getPreview={(dir, origin) => {
+            // Copy the current chapter and shift it one page, so the turn
+            // reveals the real next page. At a chapter end there is no copy.
+            const renderer = viewRef.current?.renderer;
+            const doc = renderer?.getContents?.()[0]?.doc;
+            const frame = doc?.defaultView?.frameElement;
+            const { size, start, viewSize } = renderer ?? {};
+            if (!doc || !frame || !size || start === undefined || !viewSize)
+              return null;
+            if (dir === 1 ? viewSize - (start + size) <= 2 : start <= 0)
+              return null;
+            const box = frame.getBoundingClientRect();
+            return {
+              html: `<!doctype html>${doc.documentElement.outerHTML}`,
+              left: box.left - origin.left - dir * size,
+              top: box.top - origin.top,
+              width: box.width,
+              height: box.height,
+            };
+          }}
         />
 
         {(book.isPending || (!bookReady && !renderError && !book.error)) && (

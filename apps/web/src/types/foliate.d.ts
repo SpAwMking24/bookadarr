@@ -16,6 +16,11 @@ declare module "foliate-js/view.js" {
     setStyles?: (css: string) => void;
     next?: () => Promise<void>;
     prev?: () => Promise<void>;
+    size?: number;
+    start?: number;
+    end?: number;
+    viewSize?: number;
+    getContents?: () => Array<{ doc?: Document }>;
   }
 
   export interface FoliateViewElement extends HTMLElement {

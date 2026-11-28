@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { Link } from "react-router-dom";
-import { ListPlus } from "lucide-react";
+import { ListPlus, Star } from "lucide-react";
 import type { Work } from "../api/client";
 import type { components } from "../api/schema";
 import BookCover from "./BookCover";
@@ -105,6 +105,12 @@ export function BookHero({
           >
             {headline}
           </h1>
+          {typeof details?.rating === "number" && details.rating > 0 && (
+            <span className="nn-rating-chip" title="Average rating">
+              <Star size={11} aria-hidden="true" />
+              {details.rating.toFixed(1)}
+            </span>
+          )}
           {onAddToList && (
             <button
               type="button"
@@ -147,7 +153,12 @@ export function BookHero({
             Narrated by {work.availability.primary_audio_narrators.join(", ")}
           </p>
         ) : null}
-        {blurb && <p className="nn-book-synopsis">{blurb}</p>}
+        {blurb && (
+          <>
+            <p className="nn-desc-label">Description</p>
+            <p className="nn-book-synopsis">{blurb}</p>
+          </>
+        )}
         {children}
       </div>
     </header>

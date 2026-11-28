@@ -776,3 +776,70 @@
 .series-start-status p {
   margin: 0;
 }
+
+/* Author tiles: portrait with follow control, covers on the right, then
+   biography and follow tools. */
+.library-group-grid:has(.library-author-tile) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+}
+.library-author-tile .library-group-art {
+  height: auto;
+  min-height: 190px;
+}
+.library-author-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.library-author-side .library-group-portrait {
+  width: 76px;
+  height: 76px;
+  flex-basis: 76px;
+}
+.library-author-side .catalog-follow-control button {
+  font-size: 12px;
+  padding: 6px 12px;
+}
+.library-author-side .follow-feedback {
+  display: none;
+}
+.library-author-details {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 18px 20px 20px;
+}
+.library-author-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+.library-author-name h3 {
+  margin: 0;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.library-author-count {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.library-author-bio {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.library-author-details .download-all-bar {
+  width: 100%;
+}

@@ -371,7 +371,13 @@ function FollowingReleases({
             : "Releases from your follows"}
         </h2>
         {shelf ? (
-          <Link to="?tab=releases">
+          <Link
+            to={
+              params.get("view")
+                ? `?view=${params.get("view")}&tab=releases`
+                : "?tab=releases"
+            }
+          >
             View all releases <ArrowRight size={14} aria-hidden="true" />
           </Link>
         ) : (
@@ -596,7 +602,11 @@ function Overview() {
                         : "Open an author or series page and choose Follow to get started."}
                     </p>
                     {q || filter !== "all" ? (
-                      <button onClick={() => setParams({ tab })}>
+                      <button onClick={() => setParams(
+                          params.get("view")
+                            ? { view: params.get("view")!, tab }
+                            : { tab },
+                        )}>
                         Clear filters
                       </button>
                     ) : (

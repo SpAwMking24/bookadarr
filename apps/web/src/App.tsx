@@ -45,7 +45,6 @@ const CommunityLists = lazy(() => import("./pages/CommunityLists"));
 const BookDetail = lazy(() => import("./pages/BookDetail"));
 const EbookReader = lazy(() => import("./pages/EbookReader"));
 const AudiobookPlayer = lazy(() => import("./pages/AudiobookPlayer"));
-const Following = lazy(() => import("./pages/Following"));
 const AuthorDetail = lazy(() => import("./pages/AuthorDetail"));
 const Series = lazy(() => import("./pages/Series"));
 const Lists = lazy(() => import("./pages/Lists"));
@@ -511,23 +510,6 @@ function Shell({ auth }: { auth: Auth }) {
               <Settings size={19} />
               Settings
             </NavLink>
-            {canEdit && (
-              <details
-                className="nav-more"
-                onClick={(event) => {
-                  if ((event.target as HTMLElement).closest("a"))
-                    event.currentTarget.open = false;
-                }}
-              >
-                <summary>More</summary>
-                {canEdit && (
-                  <NavLink to="/following">
-                    <ListPlus size={19} />
-                    Following
-                  </NavLink>
-                )}
-              </details>
-            )}
           </nav>
           <ThemeToggle />
           <div className="sidebar-bottom">
@@ -643,7 +625,14 @@ function Shell({ auth }: { auth: Auth }) {
                 <Route
                   path="/following"
                   element={
-                    canEdit ? <Following /> : <Navigate to="/" replace />
+                    canEdit ? (
+                      <Navigate
+                        to={`/library?view=following${location.search ? "&" + location.search.slice(1) : ""}`}
+                        replace
+                      />
+                    ) : (
+                      <Navigate to="/" replace />
+                    )
                   }
                 />
                 <Route

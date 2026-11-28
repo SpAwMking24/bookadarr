@@ -3,7 +3,7 @@ import InfiniteScroll from "../components/InfiniteScroll";
 import Catalog from "./Catalog";
 import LibraryGroups from "../components/LibraryGroups";
 import BookDialog from "../components/BookDialog";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen, Headphones, Search, SlidersHorizontal } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -16,6 +16,7 @@ import { BookCard, Empty, Loading, Notice } from "../components";
 import AssetMatchForm from "../components/AssetMatchForm";
 import CollectionContents from "./CollectionContents";
 
+const Following = lazy(() => import("./Following"));
 type Asset = components["schemas"]["AssetView"];
 
 function libraryApp(kind: string) {
@@ -47,6 +48,7 @@ export default function MyLibrary({
       ? rawLibrary
       : "";
   const saved = params.get("view") === "saved";
+  const followingView = canEdit && params.get("view") === "following";
   const groupView =
     params.get("view") === "authors" || params.get("view") === "series"
       ? (params.get("view") as "authors" | "series")
@@ -82,7 +84,7 @@ export default function MyLibrary({
         <nav className="page-tabs" aria-label="Library shelves">
           <Link
             to="/library"
-            aria-current={!saved && !groupView ? "page" : undefined}
+            aria-current={!saved && !groupView && !followingView ? "page" : undefined}
           >
             In my libraries
           </Link>
@@ -104,15 +106,28 @@ export default function MyLibrary({
           >
             All saved titles
           </Link>
+          {canEdit && (
+            <Link
+              to="/library?view=following"
+              aria-current={followingView ? "page" : undefined}
+            >
+              Following
+            </Link>
+          )}
         </nav>
       </div>
-      {groupView ? (
+      {followingView ? (
+        <Suspense fallback={<Loading />}>
+          <Following />
+        </Suspense>
+      ) : groupView ? (
         <>
           <Notice error={libraries.error} />
           <LibraryGroups
             key={groupView}
             kind={groupView}
             libraries={libraries.data || []}
+            canEdit={canEdit}
           />
         </>
       ) : saved ? (

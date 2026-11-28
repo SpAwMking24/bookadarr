@@ -9,15 +9,19 @@ import type { components } from "../api/schema";
 import { BookCard, Empty, Loading, Notice } from "../components";
 import BookCover from "./BookCover";
 import { useReaderDetails } from "./BookReaderDetails";
+import FollowCatalog, { DownloadAllChoice, useFollowing } from "./FollowCatalog";
+import { FollowFilterEditor } from "./FollowFilters";
 
 type Kind = "authors" | "series";
 type Library = components["schemas"]["LibraryView"];
 export default function LibraryGroups({
   kind,
   libraries,
+  canEdit = false,
 }: {
   kind: Kind;
   libraries: Library[];
+  canEdit?: boolean;
 }) {
   const [params, setParams] = useSearchParams();
   const group = params.get("group") || "";
@@ -168,6 +172,15 @@ export default function LibraryGroups({
                 const next = new URLSearchParams(params);
                 next.set("group", item.name);
                 next.delete("offset");
+                if (kind === "authors")
+                  return (
+                    <AuthorTile
+                      key={item.key}
+                      item={item}
+                      to={`?${next}`}
+                      canEdit={canEdit}
+                    />
+                  );
                 return (
                   <article className="library-group-card" key={item.key}>
                     <Link
@@ -265,5 +278,100 @@ function GroupPortrait({
         <UserRound size={32} />
       )}
     </span>
+  );
+}
+
+function AuthorTile({
+  item,
+  to,
+  canEdit,
+}: {
+  item: components["schemas"]["LibraryGroup"];
+  to: string;
+  canEdit: boolean;
+}) {
+  const query = useReaderDetails(item.hardcover_book_id || undefined);
+  const following = useFollowing();
+  const [failed, setFailed] = useState<string>();
+  const norm = (name: string) =>
+    name.trim().replace(/\s+/g, " ").toLowerCase();
+  const author = (query.data?.authors || []).find(
+    (a) => norm(a.name) === norm(item.name),
+  );
+  const externalId = author?.external_id;
+  const follow = externalId
+    ? (Array.isArray(following.data) ? following.data : []).find(
+        (f) => f.source_kind === "author" && f.external_id === externalId,
+      )
+    : undefined;
+  const src = author?.image_url;
+  const count = `${item.book_count} ${item.book_count === 1 ? "book" : "books"} in your collection`;
+  return (
+    <article className="library-group-card library-author-tile">
+      <div className="library-group-art">
+        <div className="library-author-side">
+          <span className="library-group-portrait">
+            {src && src !== failed ? (
+              <img
+                src={src}
+                alt={item.name}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                onError={() => setFailed(src)}
+              />
+            ) : (
+              <UserRound size={32} />
+            )}
+          </span>
+          {canEdit && externalId && (
+            <FollowCatalog
+              kind="author"
+              externalId={externalId}
+              name={item.name}
+            />
+          )}
+        </div>
+        <Link to={to} className="library-group-covers" aria-hidden="true" tabIndex={-1}>
+          {item.books.map((work) => (
+            <BookCover
+              actions={false}
+              key={work.id}
+              title={work.title}
+              work={work}
+              medium="ebook"
+            />
+          ))}
+        </Link>
+      </div>
+      <div className="library-author-details">
+        <Link
+          to={to}
+          className="library-author-name"
+          aria-label={`${item.name}, ${count}`}
+        >
+          <h3>{item.name}</h3>
+          <ArrowUpRight size={18} aria-hidden="true" />
+        </Link>
+        <p className="library-author-count">{count}</p>
+        {author?.bio && <p className="library-author-bio">{author.bio}</p>}
+        {author?.bio && externalId && (
+          <Link
+            className="reader-action-link"
+            to={`/authors/hardcover/${externalId}?tab=about`}
+          >
+            Read biography →
+          </Link>
+        )}
+        {canEdit && follow && (
+          <>
+            <FollowFilterEditor
+              key={follow.list_id + ":" + follow.subscription.generation}
+              follow={follow}
+            />
+            <DownloadAllChoice externalId={externalId!} name={item.name} />
+          </>
+        )}
+      </div>
+    </article>
   );
 }

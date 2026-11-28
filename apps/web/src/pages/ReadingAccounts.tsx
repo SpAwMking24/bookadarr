@@ -378,7 +378,7 @@ function StoryGraphConnection({
       help={
         <SettingHelp label="StoryGraph">
           Paste the _storygraph_session and remember_user_token cookies from
-          app.thestorygraph.com. They are a full StoryGraph login. Dewarr stores
+          app.thestorygraph.com. They are a full StoryGraph login. Bookadarr stores
           them encrypted and does not show them again. Shelves, tags, and lists
           you paste stay in sync with that session.
         </SettingHelp>

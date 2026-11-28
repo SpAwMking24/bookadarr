@@ -55,7 +55,7 @@ export function result<T>(value: {
       typeof error?.detail === "string"
         ? error.detail
         : value.response.status >= 500
-          ? `The server hit an error (${value.response.status}). Check the Dewarr container logs.`
+          ? `The server hit an error (${value.response.status}). Check the Bookadarr container logs.`
           : "The request failed. Check your entries and try again.";
     throw new ApiError(detail, value.response.status);
   }

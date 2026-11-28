@@ -281,7 +281,7 @@ BEGIN
  INSERT INTO notification_events(id,key,event_type,owner_id,subject_id,payload)
  VALUES(gen_random_uuid(),coalesce(event_key,TG_TABLE_NAME || ':' || subject::text || ':' || kind),
  kind,recipient,subject,jsonb_build_object(
-   'title','Dewarr notification','message',summary,'path',link,'cover_url',book_cover))
+   'title','Bookadarr notification','message',summary,'path',link,'cover_url',book_cover))
  ON CONFLICT(key) DO NOTHING;
  RETURN NEW;
 END $$

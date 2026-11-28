@@ -574,7 +574,7 @@ function RequestReview({
         <Loading />
       )}
       {claim.isSuccess && !inspectionId && (
-        <p role="status">Dewarr is checking these files again.</p>
+        <p role="status">Bookadarr is checking these files again.</p>
       )}
       {inspection.data?.download && (
         <DownloadImportReview inspection={inspection.data} compact />

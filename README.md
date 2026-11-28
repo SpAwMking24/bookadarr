@@ -1,8 +1,8 @@
-<p align="center"><img src="apps/web/public/assets/dewarr.png" width="88" alt="Dewarr logo"></p>
-<h1 align="center">Dewarr</h1>
+<p align="center"><img src="apps/web/public/assets/bookadarr.png" width="88" alt="Bookadarr logo"></p>
+<h1 align="center">Bookadarr</h1>
 <p align="center">Your reading lists, audiobook library, and downloads in one place.</p>
 
-![Dewarr For you page](docs/images/for-you.png)
+![Bookadarr For you page](docs/images/for-you.png)
 
 ## Features
 
@@ -25,7 +25,7 @@ Early release. Automatic downloads are off by default. Goodreads RSS imports can
 
 ## Quick start
 
-Run **Dewarr + PostgreSQL**. Dewarr handles migrations and background jobs automatically. No Git, Python, setup script, or `.env` file is required.
+Run **Bookadarr + PostgreSQL**. Bookadarr handles migrations and background jobs automatically. No Git, Python, setup script, or `.env` file is required.
 
 `latest` tracks stable releases; use a `vX.Y.Z` tag to pin a release. The optional `edge` tag follows checked builds of main.
 
@@ -145,7 +145,7 @@ docker run -d \
   ghcr.io/logabell/dewarr:latest
 ```
 
-Already have PostgreSQL? Skip its container and use your existing database host, name, user, and password in the Dewarr command.
+Already have PostgreSQL? Skip its container and use your existing database host, name, user, and password in the Bookadarr command.
 
 </details>
 
@@ -153,13 +153,13 @@ Open [localhost:8000](http://localhost:8000), or your server's address, and crea
 
 Before creating a Hardcover token, enable `read:catalog`, `read:me:content`, `read:lists`, `read:library:public`, `read:users`, and `write:lists`. [Create a token with those scopes selected](https://hardcover.app/account/api/keys/new?scope=read:catalog+read:me:content+read:lists+read:library:public+read:users+write:lists). The Metadata setup screen lists what each scope is for. Details are in [reading accounts](docs/READING-ACCOUNTS.md). To let Authentik, Pocket ID, or Authelia manage later sign-ins, see [OpenID Connect](docs/OIDC.md). To let a household sign in with Plex, see [Plex sign-in](docs/PLEX.md).
 
-Dewarr creates its encryption key in `/config` on first start. Keep that folder and the PostgreSQL volume when updating.
+Bookadarr creates its encryption key in `/config` on first start. Keep that folder and the PostgreSQL volume when updating.
 
 [Settings, folders, backups, and upgrades](docs/DOCKER.md) · [Metadata and discovery sources](docs/METADATA-SOURCES.md) · [Download clients](docs/DOWNLOAD-CLIENTS.md) · [MAM proxy setup](docs/MAM-PROXY.md) · [Request quotas](docs/REQUEST-QUOTAS.md) · [Contributing](docs/DEVELOPMENT.md)
 
 ## Screenshots
 
-Actual Dewarr UI captured with an isolated demo account. Connected services and library contents depend on your setup.
+Actual Bookadarr UI captured with an isolated demo account. Connected services and library contents depend on your setup.
 
 ### Browse books
 ![Browse discovery shelves](docs/images/browse.png)
@@ -186,7 +186,7 @@ docker compose pull
 docker compose up -d
 ```
 
-Back up `config` and PostgreSQL first. Dewarr applies database migrations automatically. [Backup instructions](docs/DOCKER.md#backups).
+Back up `config` and PostgreSQL first. Bookadarr applies database migrations automatically. [Backup instructions](docs/DOCKER.md#backups).
 
 ## Contributors
 

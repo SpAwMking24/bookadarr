@@ -260,7 +260,7 @@ function OidcSettingsPanel() {
                   Administrator default grants full control to every new account
                   or synchronized account with no matching group. Choose it only
                   when everyone admitted by this provider should administer
-                  Dewarr.
+                  Bookadarr.
                 </p>
               )}
             {mapsGroups && (

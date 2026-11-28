@@ -1,4 +1,4 @@
-"""Keep library items Dewarr could not fully read so they can be reviewed."""
+"""Keep library items Bookadarr could not fully read so they can be reviewed."""
 
 import sqlalchemy as sa
 from alembic import op

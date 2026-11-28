@@ -895,7 +895,7 @@ function CollectionPage({ id, canEdit }: { id: string; canEdit: boolean }) {
           <p className="explore-footnote">
             {c.kind === "listopia"
               ? "Books load from Goodreads as you scroll."
-              : `Verified ${new Date(c.updated_at).toLocaleDateString()} · ${c.refresh_mode === "app-update" ? "Official award facts are updated with Dewarr releases." : "Collections refresh daily while followed."}`}
+              : `Verified ${new Date(c.updated_at).toLocaleDateString()} · ${c.refresh_mode === "app-update" ? "Official award facts are updated with Bookadarr releases." : "Collections refresh daily while followed."}`}
           </p>
         </>
       )}

@@ -276,8 +276,8 @@ export default function BookCover({
               key={kind}
               to={href}
               className={className}
-              aria-label={`${verb} ${work?.title ?? title} in Dewarr`}
-              title={`${verb} in Dewarr`}
+              aria-label={`${verb} ${work?.title ?? title} in Bookadarr`}
+              title={`${verb} in Bookadarr`}
             >
               {content}
             </Link>

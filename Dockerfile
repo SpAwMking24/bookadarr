@@ -29,7 +29,7 @@ COPY alembic.ini ./
 COPY docs/notices/ ./docs/notices/
 COPY LICENSE ./
 COPY --from=web /build/dist ./apps/web/dist/
-LABEL org.opencontainers.image.title="Dewarr" \
+LABEL org.opencontainers.image.title="Bookadarr" \
       org.opencontainers.image.description="Audiobook discovery, reading lists and downloads" \
       org.opencontainers.image.source="https://github.com/logabell/dewarr" \
       org.opencontainers.image.licenses="MIT"

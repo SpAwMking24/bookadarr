@@ -357,7 +357,7 @@ class QbitClient:
                 FailureKind.UNCERTAIN if mutating else FailureKind.TIMEOUT,
                 "qBittorrent submission outcome is unknown. Reconcile before submitting again."
                 if mutating
-                else "qBittorrent was slow to respond. Dewarr will check again.",
+                else "qBittorrent was slow to respond. Bookadarr will check again.",
             ) from error
         except httpx.HTTPError as error:
             raise AdapterError(

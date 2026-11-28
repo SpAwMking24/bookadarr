@@ -119,7 +119,7 @@ def _parse_progress(row: ReadingProgress | None) -> ReadingProgressView | None:
 
 
 async def _recorded_files(db, asset: LibraryAsset) -> list[dict]:
-    """Use the exact paths Dewarr recorded when it published this audiobook."""
+    """Use the exact paths Bookadarr recorded when it published this audiobook."""
     clauses = [ImportEntry.asset_id == asset.id]
     if asset.version_id:
         clauses.append(ImportEntry.version_id == asset.version_id)
@@ -309,7 +309,7 @@ def _note(error: Exception, root_path: str, rel: str) -> None:
     ):
         LAST_ERROR["permission"] = (
             f"Permission denied reading {root_path}/{rel} "
-            f"(Dewarr runs as uid {os.geteuid()}, gid {os.getegid()})."
+            f"(Bookadarr runs as uid {os.geteuid()}, gid {os.getegid()})."
         )
 
 
@@ -492,7 +492,7 @@ async def listen_track(
         raise HTTPException(
             404,
             LAST_ERROR.get("permission")
-            or "Audio file is not available in a folder Dewarr can read "
+            or "Audio file is not available in a folder Bookadarr can read "
             f"(looked for {info['path']}). Mount the audiobooks folder into the container.",
         )
     fd, size, _ = opened

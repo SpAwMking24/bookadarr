@@ -473,7 +473,7 @@ export function AudioPlayerProvider({ children }: { children: ReactNode }) {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: loadedBook.title,
         artist: loadedBook.authors.join(", "),
-        album: "Dewarr",
+        album: "Bookadarr",
         artwork: loadedBook.cover_url
           ? [{ src: loadedBook.cover_url, sizes: "512x512" }]
           : [],

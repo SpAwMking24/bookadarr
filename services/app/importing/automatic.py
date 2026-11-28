@@ -784,7 +784,7 @@ async def plan_ready(db, row, selection, inspection, approver, destination, curr
     if not choices:
         # Whenever a completed single-book download cannot be automatically imported
         # (wrong book, corrupt/encrypted file, incomplete, ambiguous, or missing files),
-        # reject it so Dewarr automatically moves on to the next candidate release.
+        # reject it so Bookadarr automatically moves on to the next candidate release.
         if not continuation:
             release_rejection = True
         if release_rejection:

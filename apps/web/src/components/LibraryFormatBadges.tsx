@@ -41,7 +41,7 @@ export default function LibraryFormatBadges({ work }: { work: Work }) {
               <Link
                 className="format-open"
                 to={openHref}
-                aria-label={`${medium === "audio" ? "Listen to" : "Read"} ${work.title} in Dewarr`}
+                aria-label={`${medium === "audio" ? "Listen to" : "Read"} ${work.title} in Bookadarr`}
               >
                 {label}
               </Link>

@@ -1665,3 +1665,8 @@ a {
     border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   }
 }
+
+.sidebar .brand img {
+  display: block;
+  object-fit: contain;
+}

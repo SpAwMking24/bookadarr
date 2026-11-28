@@ -130,19 +130,7 @@ export default function ProviderSearch({
     }) || [];
   return (
     <>
-      {!embedded && (
-        <div className="page-heading">
-          <div>
-            <p className="eyebrow">FIND YOUR NEXT BOOK</p>
-            <h1>Search books</h1>
-            <p className="muted">
-              Find books in your collection and discover new titles. Your
-              library status stays visible as you browse.
-            </p>
-          </div>
-          <Link to="/settings#catalog">Metadata settings</Link>
-        </div>
-      )}
+      {!embedded && <h1 className="sr-only">Search books</h1>}
       {embedded && <h3>Find the correct catalog record</h3>}
       {!embedded && (
         <SearchFormatTabs
@@ -179,7 +167,7 @@ export default function ProviderSearch({
             </small>
           )}
         </label>
-        <label>
+        <label hidden={!embedded}>
           Catalog provider
           <select
             value={provider}
@@ -197,7 +185,11 @@ export default function ProviderSearch({
             )}
           </select>
         </label>
-        <button className="primary" disabled={!input.trim()}>
+        <button
+          className="primary"
+          hidden={!embedded}
+          disabled={!input.trim()}
+        >
           <Search size={16} />
           Search books
         </button>

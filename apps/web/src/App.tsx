@@ -459,7 +459,8 @@ function Shell({ auth }: { auth: Auth }) {
             {!bookPath && !(
               (location.pathname === "/discover" &&
                 !new URLSearchParams(location.search).get("view")) ||
-              location.pathname === "/library"
+              location.pathname === "/library" ||
+              location.pathname === "/search"
             ) && (
               <form className="search" role="search" onSubmit={searchSubmit}>
                 <Search size={18} aria-hidden="true" />

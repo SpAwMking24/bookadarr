@@ -21,6 +21,7 @@ import {
   LogOut,
   Search,
   Settings,
+  ArrowLeft,
 } from "lucide-react";
 import {
   Navigate,
@@ -410,6 +411,7 @@ function Shell({ auth }: { auth: Auth }) {
   useEffect(() => setMobileMenu(false), [location.pathname]);
   const [addingList, setAddingList] = useState(false);
   const listsRefresh = useRefreshReadingLists();
+  const bookPath = /^\/(discover\/)?books\//.test(location.pathname);
   const listPath =
     /^\/(discover(?:\/collections\/[^/]+)?|lists(?:\/.*)?|following(?:\/.*)?)$/.test(
       location.pathname,
@@ -579,7 +581,17 @@ function Shell({ auth }: { auth: Auth }) {
               !listPath && location.pathname === "/library" ? "true" : undefined
             }
           >
-            {!(
+            {bookPath && (
+              <button
+                type="button"
+                className="topbar-back"
+                aria-label="Back"
+                onClick={() => navigate(-1)}
+              >
+                <ArrowLeft size={20} aria-hidden="true" />
+              </button>
+            )}
+            {!bookPath && !(
               (location.pathname === "/discover" &&
                 !new URLSearchParams(location.search).get("view")) ||
               location.pathname === "/library"

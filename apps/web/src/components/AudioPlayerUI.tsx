@@ -8,6 +8,7 @@ import {
 import {
   Check,
   ChevronDown,
+  Gauge,
   List,
   Moon,
   Pause,
@@ -78,6 +79,7 @@ export function AudioPlayerUI() {
   const [popover, setPopover] = useState<PopoverState | null>(null);
   const [draggingBook, setDraggingBook] = useState<number | null>(null);
   const [draggingChapter, setDraggingChapter] = useState<number | null>(null);
+  const [chaptersOpen, setChaptersOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const activeChapterRef = useRef<HTMLLIElement>(null);
 
@@ -342,6 +344,24 @@ export function AudioPlayerUI() {
         <div
           className={`nn-np-main${chapters.length > 0 ? " has-chapters" : ""}`}
         >
+          <div className="nn-np-stats">
+            <div className="nn-np-stats-row">
+              <b>{(bookFrac * 100).toFixed(1)}%</b>
+              {chapters.length > 0 && chapterIndex >= 0 && (
+                <b>
+                  Ch {chapterIndex + 1} / {chapters.length}
+                </b>
+              )}
+            </div>
+            <div className="nn-np-stats-bar" aria-hidden="true">
+              <span>{fmtTime(displayTime)}</span>
+              <i>
+                <u style={{ width: `${bookFrac * 100}%` }} />
+              </i>
+              <span>-{fmtTime(bookRemaining)}</span>
+            </div>
+          </div>
+
           <div className="nn-np-art">
             <PlayerCover
               src={book.cover_url}
@@ -499,6 +519,24 @@ export function AudioPlayerUI() {
               )}
             </div>
 
+            <div className="nn-np-grid">
+              {chapters.length > 0 && (
+                <button type="button" onClick={() => setChaptersOpen(true)}>
+                  <List size={16} aria-hidden="true" /> Chapters
+                </button>
+              )}
+              <button type="button" onClick={(e) => openPopover("speed", e)}>
+                <Gauge size={16} aria-hidden="true" /> {speed}×
+              </button>
+              <button type="button" onClick={(e) => openPopover("sleep", e)}>
+                <Moon size={16} aria-hidden="true" /> {sleepLabel === "Sleep" ? "Sleep timer" : sleepLabel}
+              </button>
+              <button type="button" onClick={player.toggleFinished}>
+                <Check size={16} aria-hidden="true" />{" "}
+                {finished ? "Finished" : "Mark finished"}
+              </button>
+            </div>
+
             <div className="nn-np-extras">
               <button
                 type="button"
@@ -524,9 +562,20 @@ export function AudioPlayerUI() {
           </div>
 
           {chapters.length > 0 && (
-            <aside className="nn-np-chapters" aria-label="Chapters">
+            <aside
+              className={`nn-np-chapters${chaptersOpen ? " open" : ""}`}
+              aria-label="Chapters"
+            >
               <h4>
                 Chapters <small>{chapters.length}</small>
+                <button
+                  type="button"
+                  className="nn-np-chapters-close"
+                  onClick={() => setChaptersOpen(false)}
+                  aria-label="Close chapters"
+                >
+                  <X size={16} />
+                </button>
               </h4>
               <ol>
                 {chapters.map((ch) => {
@@ -539,7 +588,10 @@ export function AudioPlayerUI() {
                     >
                       <button
                         type="button"
-                        onClick={() => void player.seek(ch.start, true)}
+                        onClick={() => {
+                          setChaptersOpen(false);
+                          void player.seek(ch.start, true);
+                        }}
                       >
                         <span className="n">{ch.index + 1}</span>
                         <span className="t">{ch.title}</span>

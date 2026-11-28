@@ -299,3 +299,207 @@
     margin: 6px 0 4px;
   }
 }
+
+/* Now Playing sheet on phones: percent and chapter on top, square cover,
+   chapter pill, big controls and a 2x2 button grid. */
+@media (max-width: 720px) {
+  .nn-np-top {
+    padding: 10px 12px 0;
+  }
+  .nn-np-top > span,
+  .nn-np-top > .nn-p-chip {
+    display: none;
+  }
+  .nn-np-main,
+  .nn-np-main.has-chapters {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 0 18px calc(28px + env(safe-area-inset-bottom));
+  }
+  .nn-np-stats {
+    display: block;
+    order: 0;
+  }
+  .nn-np-stats-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 22px;
+    color: #fff;
+  }
+  .nn-np-stats-row b:last-child {
+    font-size: 18px;
+  }
+  .nn-np-stats-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 2px;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.6);
+    font-variant-numeric: tabular-nums;
+  }
+  .nn-np-stats-bar i {
+    flex: 1;
+    height: 3px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+  }
+  .nn-np-stats-bar u {
+    display: block;
+    height: 100%;
+    background: #fff;
+  }
+  .nn-np-art {
+    order: 1;
+  }
+  .nn-np-info {
+    order: 2;
+    margin-top: 0;
+    max-width: none;
+  }
+  .nn-np-cover,
+  .nn-np.is-playing .nn-np-cover {
+    width: min(64vw, 280px);
+    border-radius: 18px;
+    transform: none;
+  }
+  .nn-np-info h2,
+  .nn-np-by,
+  .nn-np-extras {
+    display: none;
+  }
+  .nn-np-chapter {
+    margin: 0;
+    padding: 13px 18px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    font-size: 16px;
+    text-align: center;
+  }
+  .nn-np-scrub {
+    margin-top: 8px;
+  }
+  .nn-np-controls {
+    margin-top: 18px;
+    justify-content: space-between;
+  }
+  .nn-np-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 28px;
+  }
+  .nn-np-grid button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 50px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.07);
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .nn-np-chapters,
+  .nn-np-main.has-chapters .nn-np-chapters {
+    display: none;
+  }
+  .nn-np-chapters.open,
+  .nn-np-main.has-chapters .nn-np-chapters.open {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    max-height: none;
+    margin: 0;
+    padding: 16px 10px 10px;
+    border-radius: 0;
+    background: rgba(14, 13, 17, 0.97);
+    overflow: hidden;
+  }
+  .nn-np-chapters.open ol {
+    overflow-y: auto;
+    flex: 1;
+  }
+  .nn-np-chapters-close {
+    display: inline-grid;
+    place-items: center;
+    float: right;
+    width: 32px;
+    height: 32px;
+    margin-top: -8px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+  }
+}
+
+/* Book view: smaller cover beside the title and actions */
+@media (max-width: 720px) {
+  .app-shell .reader-hero.nn-book-card,
+  .app-shell .reader-page .book-detail-hero.nn-book-card {
+    display: flow-root;
+    padding: 14px;
+  }
+  .app-shell .nn-book-card .reader-cover-wrap {
+    float: left;
+    width: 104px;
+    margin: 0 14px 8px 0;
+  }
+  .app-shell .nn-book-card .reader-hero-copy {
+    display: block;
+  }
+  .app-shell .nn-book-card h1,
+  .app-shell .reader-page .book-detail-hero h1:not(.reader-title-long) {
+    font-size: 17px;
+    line-height: 1.2;
+  }
+  .app-shell .nn-book-card .nn-book-author {
+    margin: 4px 0 8px;
+    font-size: 13px;
+  }
+  .app-shell .nn-book-actions {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .app-shell .nn-book-actions > *,
+  .app-shell .nn-book-actions button,
+  .app-shell .nn-book-actions a {
+    min-height: 38px;
+    font-size: 13px;
+  }
+  .app-shell .nn-book-card .nn-book-synopsis {
+    clear: both;
+    padding-top: 8px;
+  }
+}
+.topbar-back {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+@media (max-width: 720px) {
+  .nn-np-chapters.open h4 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .nn-np-chapters-close {
+    float: none;
+    margin-top: 0;
+  }
+}

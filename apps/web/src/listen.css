@@ -819,3 +819,10 @@ body.has-audio-player .workspace {
     height: 66px;
   }
 }
+
+/* Phone-only Now Playing pieces (see mobile.css) */
+.nn-np-stats,
+.nn-np-grid,
+.nn-np-chapters-close {
+  display: none;
+}

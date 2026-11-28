@@ -1,3 +1,4 @@
+import { useFavourite } from "../hooks/useFavourites";
 import ContentSkeleton from "../components/ContentSkeleton";
 import { AuthorFollows } from "../components/FollowCatalog";
 import QuickAdd from "../components/QuickAdd";
@@ -131,6 +132,7 @@ function BookDetailContent({
       : metadata.data?.sources[0]);
   const hardcover = acceptedHardcover || (matchedBook ? source : undefined);
   const matching = !!metadata.data && !acceptedHardcover && match.isPending;
+  const favourite = useFavourite(book.data?.id);
   const community = useReaderDetails(hardcover?.external_id);
   const provider = useQuery({
     queryKey: ["provider-book", source?.provider, source?.external_id],
@@ -227,14 +229,8 @@ function BookDetailContent({
         work={work}
         cover={cover}
         description={description}
-        onAddToList={
-          canEdit
-            ? () => {
-                add.reset();
-                setAction("list");
-              }
-            : undefined
-        }
+        onAddToList={canEdit ? () => favourite.toggle(work.id) : undefined}
+        favourite={favourite.active}
         details={community.data}
         headingRef={heading}
         authorFollow={

@@ -1,3 +1,4 @@
+import { useFavourite } from "../hooks/useFavourites";
 import EditionFormatSelect, {
   type EditionFormat,
 } from "../components/EditionFormatSelect";
@@ -141,6 +142,7 @@ function BookPage({
   useEffect(() => {
     if (action && work) actionPanel.current?.scrollIntoView({ block: "start" });
   }, [action, work?.id]);
+  const favourite = useFavourite(work?.id);
   const save = useMutation({
     mutationFn: async () =>
       result(
@@ -246,7 +248,18 @@ function BookPage({
             work={work}
             cover={book.cover_url}
             description={book.description}
-            onAddToList={canEdit ? () => choose("list") : undefined}
+            onAddToList={
+              canEdit
+                ? () =>
+                    work
+                      ? favourite.toggle(work.id)
+                      : save
+                          .mutateAsync()
+                          .then((value) => favourite.toggleAsync(value.id))
+                          .catch(() => undefined)
+                : undefined
+            }
+            favourite={favourite.active}
             authorFollow={
               canEdit && !!community.data?.authors?.length ? (
                 <AuthorFollows authors={community.data.authors} />

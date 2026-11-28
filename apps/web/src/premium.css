@@ -1482,3 +1482,29 @@ a {
 .nn-carousel {
   gap: 44px;
 }
+
+.nn-book-heart {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  color: var(--accent);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 150ms, color 150ms, transform 150ms;
+}
+.nn-book-heart:hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  transform: scale(1.08);
+}
+.nn-book-heart.is-active {
+  color: #e5566b;
+  border-color: #e5566b;
+}
+.nn-book-heart.is-active svg {
+  fill: #e5566b;
+}

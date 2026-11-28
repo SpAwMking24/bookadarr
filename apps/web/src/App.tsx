@@ -14,6 +14,7 @@ import {
   Download,
   BookOpen,
   Compass,
+  Heart,
   ListPlus,
   RefreshCw,
   ChevronDown,
@@ -50,6 +51,7 @@ const Series = lazy(() => import("./pages/Series"));
 const Lists = lazy(() => import("./pages/Lists"));
 const RequestsPage = lazy(() => import("./pages/Requests"));
 const SourceArtifact = lazy(() => import("./pages/SourceArtifact"));
+const Favourites = lazy(() => import("./pages/Favourites"));
 const MyLibrary = lazy(() => import("./pages/MyLibrary"));
 const ProviderSearch = lazy(() => import("./pages/ProviderSearch"));
 const ImportReview = lazy(() => import("./pages/ImportReview"));
@@ -492,6 +494,10 @@ function Shell({ auth }: { auth: Auth }) {
               <BookOpen size={19} />
               Library
             </NavLink>
+            <NavLink to="/favourites">
+              <Heart size={19} />
+              Favourites
+            </NavLink>
             <NavLink
               to="/requests"
               aria-label="Downloads"
@@ -772,6 +778,7 @@ function Shell({ auth }: { auth: Auth }) {
                   path="/accounts"
                   element={<SettingsRedirect to="/settings#accounts" />}
                 />
+                <Route path="/favourites" element={<Favourites />} />
                 <Route
                   path="/library"
                   element={

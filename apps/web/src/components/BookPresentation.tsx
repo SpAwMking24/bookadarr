@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { Link } from "react-router-dom";
-import { ListPlus, Star } from "lucide-react";
+import { Heart, Star } from "lucide-react";
 import type { Work } from "../api/client";
 import type { components } from "../api/schema";
 import BookCover from "./BookCover";
@@ -29,6 +29,7 @@ export function BookHero({
   details,
   description,
   onAddToList,
+  favourite = false,
   headingRef,
   authorFollow,
   children,
@@ -44,6 +45,7 @@ export function BookHero({
   details?: ReaderDetails;
   description?: string | null;
   onAddToList?: () => void;
+  favourite?: boolean;
   year?: number | null;
   language?: string | null;
   editions?: number;
@@ -114,12 +116,15 @@ export function BookHero({
           {onAddToList && (
             <button
               type="button"
-              className="nn-book-diamond"
+              className={`nn-book-heart${favourite ? " is-active" : ""}`}
               onClick={onAddToList}
-              aria-label="Add to reading list"
-              title="Add to reading list"
+              aria-pressed={favourite}
+              aria-label={
+                favourite ? "Remove from favourites" : "Add to favourites"
+              }
+              title={favourite ? "Remove from favourites" : "Add to favourites"}
             >
-              <ListPlus size={16} aria-hidden="true" />
+              <Heart size={18} aria-hidden="true" />
             </button>
           )}
         </div>

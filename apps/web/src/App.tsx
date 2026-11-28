@@ -398,21 +398,22 @@ function Shell({ auth }: { auth: Auth }) {
                 setMobileMenu(false);
             }}
           >
-            <NavLink to="/discover">
+            <NavLink to="/discover" data-label="Discover">
               <Compass size={19} />
               Discover
             </NavLink>
-            <NavLink to="/library" end>
+            <NavLink to="/library" end data-label="Library">
               <BookOpen size={19} />
               Library
             </NavLink>
-            <NavLink to="/favourites">
+            <NavLink to="/favourites" data-label="Favourites">
               <Heart size={19} />
               Favourites
             </NavLink>
             <NavLink
               to="/requests"
               aria-label="Downloads"
+              data-label="Downloads"
               title={`${waiting} active requests`}
             >
               <Download size={19} />
@@ -424,7 +425,7 @@ function Shell({ auth }: { auth: Auth }) {
                 </span>
               )}
             </NavLink>
-            <NavLink to="/settings">
+            <NavLink to="/settings" data-label="Settings">
               <Settings size={19} />
               Settings
             </NavLink>

@@ -6,6 +6,7 @@ import App from "./App";
 import SelectMenu from "./components/SelectMenu";
 import "./app.css";
 import "./premium.css";
+import "./mobile.css";
 
 document.documentElement.dataset.theme =
   localStorage.getItem("dewarr:theme") === "light" ? "light" : "dark";

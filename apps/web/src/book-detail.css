@@ -642,3 +642,12 @@
     box-shadow: 0 24px 60px rgb(0 0 0 / 55%);
   }
 }
+
+.catalog-follow-control .follow-icon-only {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 999px;
+}

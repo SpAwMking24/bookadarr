@@ -34,11 +34,13 @@ export default function FollowCatalog({
   externalId,
   name,
   compact,
+  iconOnly,
 }: {
   kind: "author" | "series";
   externalId: string;
   name: string;
   compact?: boolean;
+  iconOnly?: boolean;
 }) {
   const followedButton = useRef<HTMLButtonElement>(null);
   const cache = useQueryClient();
@@ -111,12 +113,14 @@ export default function FollowCatalog({
       ) : (
         <button
           type="button"
-          className="primary"
+          className={iconOnly ? "primary follow-icon-only" : "primary"}
           disabled={query.isPending || !!query.error || saving}
           onClick={() => follow.mutate()}
+          aria-label={iconOnly ? "Follow " + name : undefined}
+          title={iconOnly ? "Follow " + name : undefined}
         >
-          <Plus size={14} aria-hidden="true" />
-          {saving
+          <Plus size={iconOnly ? 16 : 14} aria-hidden="true" />
+          {iconOnly ? null : saving
             ? "Following…"
             : kind === "author"
               ? compact
@@ -302,6 +306,7 @@ export function AuthorFollows({
         kind="author"
         externalId={authors[0].external_id}
         name={authors[0].name}
+        iconOnly
       />
     );
   return (

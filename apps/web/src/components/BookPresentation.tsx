@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { Link } from "react-router-dom";
-import { Plus } from "lucide-react";
+import { ListPlus } from "lucide-react";
 import type { Work } from "../api/client";
 import type { components } from "../api/schema";
 import BookCover from "./BookCover";
-import { HardcoverRating } from "./BookReaderDetails";
 
 type ReaderDetails = components["schemas"]["ReaderDetails"];
 
@@ -114,7 +113,7 @@ export function BookHero({
               aria-label="Add to reading list"
               title="Add to reading list"
             >
-              <Plus size={14} aria-hidden="true" />
+              <ListPlus size={16} aria-hidden="true" />
             </button>
           )}
         </div>
@@ -148,7 +147,6 @@ export function BookHero({
             Narrated by {work.availability.primary_audio_narrators.join(", ")}
           </p>
         ) : null}
-        <HardcoverRating details={details} />
         {blurb && <p className="nn-book-synopsis">{blurb}</p>}
         {children}
       </div>

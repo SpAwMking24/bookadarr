@@ -18,7 +18,6 @@ type CarouselEntry = {
 /** NovelNest-style horizontal shelf carousel below a book, with the selected book slightly larger. */
 export default function RelatedCarousel({
   work,
-  cover,
 }: {
   work: Work;
   cover?: string | null;
@@ -64,22 +63,38 @@ export default function RelatedCarousel({
       ),
   });
 
-  const seen = new Set<string>([work.id, work.title.toLowerCase()]);
+  const norm = (t: string) =>
+    t
+      .toLowerCase()
+      .replace(/^[\d\s.#:-]+/, "")
+      .replace(/\(.*?\)/g, "")
+      .trim();
+  const seen = new Set<string>([
+    work.id,
+    work.title.toLowerCase(),
+    norm(work.title),
+  ]);
   const others: CarouselEntry[] = [];
 
   for (const item of related.data?.items || []) {
-    const id = item.work?.id || `${item.book.provider}:${item.book.external_id}`;
-    if (seen.has(id) || seen.has(item.book.title.toLowerCase())) continue;
+    const id =
+      item.work?.id || `${item.book.provider}:${item.book.external_id}`;
+    if (
+      seen.has(id) ||
+      seen.has(item.book.title.toLowerCase()) ||
+      seen.has(norm(item.book.title))
+    )
+      continue;
     seen.add(id);
+    seen.add(norm(item.book.title));
     others.push({
       key: id,
       title: item.book.title,
       cover: item.book.cover_url,
       work: item.work,
-      providerBook:
-        item.book.external_id
-          ? { provider: item.book.provider, external_id: item.book.external_id }
-          : undefined,
+      providerBook: item.book.external_id
+        ? { provider: item.book.provider, external_id: item.book.external_id }
+        : undefined,
       to: item.work
         ? `/books/${item.work.id}`
         : item.book.provider && item.book.external_id
@@ -91,8 +106,14 @@ export default function RelatedCarousel({
   for (const list of [byAuthor.data?.items, recentCatalog.data?.items]) {
     for (const w of list || []) {
       if (others.length >= 10) break;
-      if (seen.has(w.id) || seen.has(w.title.toLowerCase())) continue;
+      if (
+        seen.has(w.id) ||
+        seen.has(w.title.toLowerCase()) ||
+        seen.has(norm(w.title))
+      )
+        continue;
       seen.add(w.id);
+      seen.add(norm(w.title));
       others.push({
         key: w.id,
         title: w.title,
@@ -103,23 +124,9 @@ export default function RelatedCarousel({
     }
   }
 
-  const currentEntry: CarouselEntry = {
-    key: `current:${work.id}`,
-    title: work.title,
-    cover,
-    work,
-    to: `/books/${work.id}`,
-    current: true,
-  };
+  const entries = others;
 
-  // Place the selected book in the second slot when other books exist (matching NovelNest)
-  const entries =
-    others.length > 0
-      ? [others[0], currentEntry, ...others.slice(1)]
-      : [currentEntry];
-
-  if (entries.length < 2 && related.isPending) return null;
-
+  if (entries.length === 0) return null;
   return (
     <section className="nn-carousel-section" aria-label="Related books">
       <div className="nn-carousel" role="list">

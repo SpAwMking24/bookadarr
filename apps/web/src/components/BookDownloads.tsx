@@ -28,6 +28,7 @@ export default function BookDownloads({
     },
     refetchInterval: 15_000,
   });
+  if (query.data && !query.data.items?.length) return null;
   return (
     <section
       id="downloads"

@@ -96,14 +96,11 @@ test("manual search shares defaults and confirmed Quick Add feedback retires", a
   await expect(
     page.getByRole("tab", { name: "Downloads", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
-  const query = page.getByRole("textbox", { name: "Release search query" });
-  await expect(query).toHaveValue("Enshittification");
   expect(searches).toHaveLength(1);
   expect(searches[0]).not.toHaveProperty("q");
-  await query.fill("Enshittification Cory Doctorow epub");
   await page.getByRole("button", { name: "Refresh source results" }).click();
   await expect.poll(() => searches.length).toBe(2);
-  expect(searches[1].q).toBe("Enshittification Cory Doctorow epub");
+  expect(searches[1].q).toBe("Enshittification");
   // The API returns no current receipt after inventory confirms every format.
   // The banner must disappear on the open page, without a manual reload.
   await page.getByRole("tab", { name: "Overview", exact: true }).click();
@@ -113,7 +110,6 @@ test("manual search shares defaults and confirmed Quick Add feedback retires", a
   await expect(feedback).toHaveCount(0);
   await page.goto(new URL(page.url()).pathname + "?tab=sources");
   await page.reload();
-  await expect(query).toHaveValue("Enshittification Cory Doctorow epub");
   expect(searches).toHaveLength(2);
   await expect(feedback).toHaveCount(0);
   // A request for an ebook must not reopen the audiobook search from that

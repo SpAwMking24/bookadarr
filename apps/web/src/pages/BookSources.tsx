@@ -179,15 +179,6 @@ export default function BookSources({
         }}
       >
         <label>
-          <span className="sr-only">Release search query</span>
-          <input
-            value={q}
-            onChange={(event) => setQ(event.target.value)}
-            required
-            maxLength={300}
-          />
-        </label>
-        <label>
           <span className="sr-only">Release medium</span>
           <select
             value={medium}

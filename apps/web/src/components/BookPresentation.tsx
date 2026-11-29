@@ -175,7 +175,7 @@ export function BookHero({
         {children}
         {blurb && (
           <>
-            <p className="nn-desc-label">Description</p>
+            <p className="nn-desc-label">Synopsis</p>
             <p className="nn-book-synopsis">{blurb}</p>
           </>
         )}

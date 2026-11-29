@@ -33,7 +33,9 @@ from app.domain.work_graph import acquisition_lock, canonical_work
 from app.jobs.queue import enqueue
 
 KIND = "lists.acquire"
-CONCURRENT_BOOKS = 3
+BLOCK_SIZE = 5  # books worked together
+MAX_TRIES = 5  # search rounds per book before the block moves on
+LOOP_PAUSE = timedelta(minutes=30)  # rest before a finished pass starts again
 
 
 def next_tick(now):
@@ -143,7 +145,9 @@ async def schedule():
             policy.next_check_at = next_tick(now)
 
 
-async def backoff_or_alternate(db, user, spec, book, target, progress, medium, now):
+async def backoff_or_alternate(
+    db, user, spec, book, target, progress, medium, now, *, capped=False
+):
     progress.pop("refined", None)
     tried = set(progress.get("tried", [])) | {medium}
     if target.slot == "either" and len(tried) == 1:
@@ -156,6 +160,17 @@ async def backoff_or_alternate(db, user, spec, book, target, progress, medium, n
         progress.update(
             search_id=None, selection_id=None, tried=list(tried), next_at=now.isoformat()
         )
+    elif capped:
+        # Try again quickly up to MAX_TRIES; then park the book until the pass
+        # over the rest of its block and list has finished.
+        tries = progress.get("tries", 0) + 1
+        if tries >= MAX_TRIES:
+            next_at = now + LOOP_PAUSE
+            progress.update(tries=tries, exhausted=True)
+        else:
+            next_at = next_tick(now)
+            progress["tries"] = tries
+        progress.update(search_id=None, selection_id=None, tried=[], next_at=next_at.isoformat())
     else:
         next_at = retry_at(progress.get("round", 1), now)
         progress.update(search_id=None, selection_id=None, tried=[], next_at=next_at.isoformat())
@@ -254,12 +269,16 @@ async def advance_target(db, user, policy, book, target, progress, now, *, serie
             progress.update(refined=True, search_id=None, selection_id=None)
             progress.pop("next_at", None)
         else:
-            await backoff_or_alternate(db, user, spec, book, target, progress, medium, now)
+            await backoff_or_alternate(
+                db, user, spec, book, target, progress, medium, now, capped=not series_authority
+            )
             return "wanted", operation.message, datetime.fromisoformat(progress["next_at"])
     if progress.get("search_id"):
         search = await db.get(Operation, UUID(progress["search_id"]))
         if datetime.fromisoformat(search.payload["expires_at"]) <= now:
-            await backoff_or_alternate(db, user, spec, book, target, progress, medium, now)
+            await backoff_or_alternate(
+                db, user, spec, book, target, progress, medium, now, capped=not series_authority
+            )
             return (
                 "wanted",
                 "Search expired; another search is scheduled",
@@ -447,6 +466,17 @@ async def advance_book(db, user, policy, book, now):
         "available": 5,
     }
     state, message, _ = min(outcomes, key=lambda item: priority[item[0]])
+    stuck = [t for t, o in zip(targets, outcomes, strict=True) if o[0] == "wanted"]
+    if (
+        stuck
+        and all(o[0] in {"wanted", "available"} for o in outcomes)
+        and all(progress.get(t.slot, {}).get("exhausted") for t in stuck)
+    ):
+        progress["exhausted"] = True
+        message = f"No release found after {MAX_TRIES} attempts; trying the next books first"
+    else:
+        progress.pop("exhausted", None)
+    book.progress = progress
     book.state, book.message = state, message
     due = [item[2] for item in outcomes if item[2]]
     book.next_check_at = min(due) if due else None
@@ -504,36 +534,46 @@ async def run(identifier):
             ListAcquisitionBook.id.in_(leaders),
         )
 
-        # Several books run side by side so a whole author catalogue starts promptly
-        # instead of one book per several-minute search cycle.
-        active_books = list(
-            await db.scalars(
-                base.where(ListAcquisitionBook.state.in_(["searching", "selecting"]))
-                .order_by(ListAcquisitionBook.created_at, ListAcquisitionBook.id)
-                .limit(CONCURRENT_BOOKS)
-            )
+        # Work in blocks: the first BLOCK_SIZE unfinished books are searched together,
+        # each retried up to MAX_TRIES times. A book that is downloading or has used
+        # its tries gives way to the next book in line. When every book has had its
+        # turn, the pass starts again after a short rest.
+        all_books = list(
+            await db.scalars(base.order_by(ListAcquisitionBook.created_at, ListAcquisitionBook.id))
         )
-        books = [
-            item for item in active_books if item.next_check_at is None or item.next_check_at <= now
-        ]
-        free = CONCURRENT_BOOKS - len(active_books)
+        horizon = now + timedelta(hours=2)
+
+        def unfinished(item):
+            if item.state in {"available", "pending"} or item.progress.get("exhausted"):
+                return False
+            if item.state == "held" and item.next_check_at is None:
+                return False
+            return item.next_check_at is None or item.next_check_at <= horizon
+
+        queue = [item for item in all_books if unfinished(item)]
+        parked = [item for item in all_books if item.progress.get("exhausted")]
+        if not queue and parked and min(item.next_check_at or now for item in parked) <= now:
+            for item in parked:
+                progress = deepcopy(item.progress)
+                progress.pop("exhausted", None)
+                for value in progress.values():
+                    if isinstance(value, dict):
+                        for key in ("tries", "exhausted", "next_at", "tried"):
+                            value.pop(key, None)
+                item.progress = progress
+                item.state, item.message, item.next_check_at = (
+                    "wanted",
+                    "Starting another pass over this list",
+                    now,
+                )
+            queue = parked
+        block = queue[:BLOCK_SIZE]
+        books = [item for item in block if item.next_check_at is None or item.next_check_at <= now]
         from app.domain.prowlarr_network import cooling_until
 
-        if free > 0 and await cooling_until():
+        if await cooling_until():
             # Prowlarr is resting after a rate limit: finish what is running, open nothing new.
-            free = 0
-        if free > 0:
-            # A queued download (pending) does not hold up the next book.
-            books.extend(
-                await db.scalars(
-                    base.where(
-                        ListAcquisitionBook.state.in_(["held", "wanted"]),
-                        ListAcquisitionBook.next_check_at <= now,
-                    )
-                    .order_by(ListAcquisitionBook.next_check_at, ListAcquisitionBook.id)
-                    .limit(free)
-                )
-            )
+            books = [item for item in books if item.state in {"searching", "selecting"}]
 
         checked = 0
         for book in books:

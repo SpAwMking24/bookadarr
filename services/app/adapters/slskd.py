@@ -436,6 +436,10 @@ class SlskdClient:
             )
         if response.status_code == 404:
             raise AdapterError(FailureKind.NOT_FOUND, "slskd could not find that peer or batch")
+        if response.status_code == 429:
+            from app.domain.search_pressure import note_slskd_busy
+
+            note_slskd_busy()
         if response.status_code == 409 and path == "/searches":
             raise AdapterError(
                 FailureKind.RATE_LIMIT, "slskd is already running this search", retry_after=5

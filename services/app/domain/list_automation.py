@@ -35,7 +35,11 @@ from app.jobs.queue import enqueue
 KIND = "lists.acquire"
 BLOCK_SIZE = 5  # books worked together
 MAX_TRIES = 5  # search rounds per book before the block moves on
-LOOP_PAUSE = timedelta(minutes=30)  # rest before a finished pass starts again
+# Rest before each retry (minutes), then before a finished pass starts again. Both are
+# multiplied while Prowlarr or slskd are pushing back (see search_pressure).
+RETRY_WAITS = (5, 10, 20, 30, 45)
+LOOP_PAUSE = timedelta(minutes=60)
+MAX_WAIT = timedelta(hours=6)
 
 
 def next_tick(now):
@@ -163,12 +167,16 @@ async def backoff_or_alternate(
     elif capped:
         # Try again quickly up to MAX_TRIES; then park the book until the pass
         # over the rest of its block and list has finished.
+        from app.domain import search_pressure
+
+        pressure = await search_pressure.factor()
         tries = progress.get("tries", 0) + 1
         if tries >= MAX_TRIES:
-            next_at = now + LOOP_PAUSE
+            next_at = now + min(LOOP_PAUSE * pressure, MAX_WAIT)
             progress.update(tries=tries, exhausted=True)
         else:
-            next_at = next_tick(now)
+            wait = timedelta(minutes=RETRY_WAITS[min(tries, len(RETRY_WAITS)) - 1])
+            next_at = now + min(wait * pressure, MAX_WAIT)
             progress["tries"] = tries
         progress.update(search_id=None, selection_id=None, tried=[], next_at=next_at.isoformat())
     else:
@@ -567,7 +575,9 @@ async def run(identifier):
                     now,
                 )
             queue = parked
-        block = queue[:BLOCK_SIZE]
+        from app.domain import search_pressure
+
+        block = queue[: search_pressure.block_size(BLOCK_SIZE, await search_pressure.factor())]
         books = [item for item in block if item.next_check_at is None or item.next_check_at <= now]
         from app.domain.prowlarr_network import cooling_until
 

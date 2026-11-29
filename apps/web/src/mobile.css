@@ -509,3 +509,39 @@
     display: none;
   }
 }
+
+.nn-synopsis-more {
+  display: none;
+}
+@media (max-width: 720px) {
+  .app-shell .nn-synopsis-wrap {
+    position: relative;
+    margin-bottom: 18px;
+  }
+  .app-shell .nn-synopsis-wrap .nn-book-synopsis {
+    margin-bottom: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    overflow: hidden;
+  }
+  .app-shell .nn-synopsis-wrap[data-open="true"] .nn-book-synopsis {
+    display: block;
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+    overflow: visible;
+  }
+  .app-shell .nn-synopsis-more {
+    display: inline-block;
+    margin-top: 4px;
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+  }
+}

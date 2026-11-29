@@ -8,6 +8,37 @@ import BookCover from "./BookCover";
 
 type ReaderDetails = components["schemas"]["ReaderDetails"];
 
+function ClampedSynopsis({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(false);
+  const [clipped, setClipped] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || open) return;
+    const measure = () => setClipped(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [text, open]);
+  return (
+    <div className="nn-synopsis-wrap" data-open={open ? "true" : undefined}>
+      <p ref={ref} className="nn-book-synopsis">
+        {text}
+      </p>
+      {(clipped || open) && (
+        <button
+          type="button"
+          className="nn-synopsis-more"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "Less" : "… more"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function releaseIsAhead(
   releaseDate?: string | null,
   year?: number | null,
@@ -172,13 +203,13 @@ export function BookHero({
             Narrated by {work.availability.primary_audio_narrators.join(", ")}
           </p>
         ) : null}
-        {children}
         {blurb && (
           <>
             <p className="nn-desc-label">Synopsis</p>
-            <p className="nn-book-synopsis">{blurb}</p>
+            <ClampedSynopsis text={blurb} />
           </>
         )}
+        {children}
       </div>
     </header>
   );

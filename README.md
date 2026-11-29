@@ -1,55 +1,74 @@
-<p align="center"><img src="apps/web/public/assets/bookadarr.png" width="88" alt="Bookadarr logo"></p>
+<p align="center"><img src="apps/web/public/assets/bookadarr.png" width="96" alt="Bookadarr logo"></p>
 <h1 align="center">Bookadarr</h1>
-<p align="center">Your reading lists, audiobook library, and downloads in one place.</p>
+<p align="center">A self-hosted home for your ebooks and audiobooks: find them, download them, import them, and read or listen in the same app.</p>
 
-![Bookadarr For you page](docs/images/for-you.png)
+<p align="center">
+  <img src="docs/images/library.png" alt="Bookadarr library on desktop" width="720">
+</p>
 
-## Features
+<p align="center">
+  <img src="docs/images/library-mobile.png" alt="Bookadarr library on a phone" width="220">
+  <img src="docs/images/reading-accounts-mobile.png" alt="Bookadarr reading accounts on a phone" width="220">
+</p>
 
-- **Library integration** — connect Audiobookshelf or Grimmory, see what you own, and import completed downloads into verified library folders.
-- **Chapterized M4B** — merge a multi-file MP3 download into one audiobook, with a chapter per file, before library import. The download itself stays unchanged.
-- **Goodreads sync** — follow shelves, import CSV exports, and check for new books automatically.
-- **Author and series follows** — monitor future books with reviewed back-catalog selection, filters, exclusions, and release-day acquisition.
-- **Hardcover sync** — track your lists and lists you follow, including private lists your account can access.
-- **Custom Goodreads lists** — add public lists, track changes, and pin them to your discovery page.
-- **For you** — personalize shelves with followed lists, recommendations, trending books, and new releases.
-- **Auto download** — find and select eligible releases using list policies and approved import routes.
-- **Download priorities** — rank sources and formats, apply size and seed preferences, and control download capacity.
-- **Book discovery** — browse collections, awards, authors, and series.
-- **Download sources** — connect MyAnonamouse, Prowlarr, and AudiobookBay; send transfers to qBittorrent.
-- **Notifications** — personal and installation alerts through Discord, ntfy, Apprise, and JSON webhooks, with discovery digests. [Setup and payload documentation](docs/NOTIFICATIONS.md).
-- **Shared library** — individual accounts, reading lists, permissions, and download activity.
-- **Self-hosted** — Docker, PostgreSQL, and an MIT license.
+Screenshots use demo data and generated covers, not a real library.
 
-Early release. Automatic downloads are off by default. Goodreads RSS imports can be partial; CSV import fills historical gaps. See [reading accounts](docs/READING-ACCOUNTS.md) for sync behavior.
+## What it does
 
-## Quick start
+Bookadarr connects the pieces of a self-hosted book setup so you do not have to. Tell it which books you want, and it searches your sources, picks a release, sends it to your download client, imports the result into your library, and makes it readable and playable straight away.
 
-Run **Bookadarr + PostgreSQL**. Bookadarr handles migrations and background jobs automatically. No Git, Python, setup script, or `.env` file is required.
+### Reading and listening
+- **Built-in ebook reader** with saved progress, so there is no separate reading server to run.
+- **Audiobook player** with a full-screen player sheet, saved progress and chapter support.
+- **Chapterized M4B** merging, which turns a multi-file MP3 download into one audiobook with a chapter per file before import.
+- **Installable on phones** as a full-screen app on Android and iOS, with a layout built around a bottom tab bar.
 
-`latest` tracks stable releases; use a `vX.Y.Z` tag to pin a release. The optional `edge` tag follows checked builds of main.
+### Finding books
+- **Discover** shelves for collections, awards, trending books, new releases and recommendations based on the lists you follow.
+- **Author and series follows** that watch for future books, with reviewed back-catalogue selection and release-day requests.
+- **Library views** by book, author or series, with a compact grid and filters kept out of the way until you ask for them.
 
-Choose an option below. Set both database passwords to the same value. For access from another computer, change `PUBLIC_URL` to `http://your-server:8000`.
+### Reading accounts
+- **Hardcover guided setup:** paste one API token, then choose which status shelves to track (Want to Read, Currently Reading, Read, Paused, Did Not Finish). Your own Hardcover lists can be followed too.
+- **Open Library:** enter a username and pick from the public reading-log shelves.
+- **Coming from Goodreads or StoryGraph?** Goodreads closed its feeds and StoryGraph has no public API. Export from either, upload the file to Hardcover, and Bookadarr follows it from there.
 
-<details open>
-<summary><strong>Docker Compose — recommended</strong></summary>
+### Downloads
+- **Automatic acquisition:** eligible releases are chosen by your source and format priorities and sent on without manual review. Automatic downloads are off until you turn them on.
+- **Sources:** Prowlarr, MyAnonamouse, AudiobookBay and Soulseek (slskd). **Download client:** qBittorrent.
+- **Paced requests,** with cooldowns so indexers do not rate-limit you, and author and list downloads run in small blocks.
+- **Import reliability tools** for downloads that stop at the library check, with recovery screens.
 
-Save this as `compose.yaml`. Adjust `PUID`, `PGID`, and the folders to match your server.
+### Household and operations
+- Individual accounts, permissions and request quotas.
+- Sign-in with OpenID Connect (Authentik, Pocket ID, Authelia) or Plex.
+- Notifications through Discord, ntfy, Apprise and JSON webhooks.
+- PostgreSQL storage, with migrations and background jobs handled by the container.
+
+## Install
+
+You need Docker and a folder for your configuration and books. Bookadarr runs as two containers: the app and PostgreSQL. No Git, Python or `.env` file is required.
+
+The image is published as `ghcr.io/spawmking24/bookadarr`. Use `latest` for the newest stable release, a `vX.Y.Z` tag to pin one, or `dev` to follow the newest build of main.
+
+### Docker Compose (recommended)
+
+Save this as `compose.yaml`. Change both passwords to the same value, set `PUBLIC_URL` to the address you will use in your browser, and adjust `PUID`, `PGID` and the folders to suit your server.
 
 ```yaml
-name: dewarr
+name: bookadarr
 
 services:
-  dewarr:
-    image: ghcr.io/logabell/dewarr:latest
+  bookadarr:
+    image: ghcr.io/spawmking24/bookadarr:latest
     environment:
       PUID: 1000
       PGID: 1000
       TZ: Etc/UTC
       PUBLIC_URL: http://localhost:8000
       DB_HOST: postgres
-      DB_NAME: dewarr
-      DB_USER: dewarr
+      DB_NAME: bookadarr
+      DB_USER: bookadarr
       DB_PASSWORD: change-me
     volumes:
       - ./config:/config
@@ -65,13 +84,13 @@ services:
   postgres:
     image: postgres:18
     environment:
-      POSTGRES_DB: dewarr
-      POSTGRES_USER: dewarr
+      POSTGRES_DB: bookadarr
+      POSTGRES_USER: bookadarr
       POSTGRES_PASSWORD: change-me
     volumes:
       - postgres:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dewarr -d dewarr"]
+      test: ["CMD-SHELL", "pg_isready -U bookadarr -d bookadarr"]
       interval: 5s
       timeout: 5s
       retries: 12
@@ -86,113 +105,44 @@ mkdir -p config data
 docker compose up -d
 ```
 
-</details>
+Open `http://localhost:8000` (or your server's address) and create the first account.
 
-<details>
-<summary><strong>Docker CLI — download the Compose file</strong></summary>
+### TrueNAS and other app managers
 
-```sh
-mkdir dewarr
-cd dewarr
-curl -fsSL https://raw.githubusercontent.com/logabell/dewarr/main/compose.yaml -o compose.yaml
-```
+Create two apps from the same images: PostgreSQL 18, and `ghcr.io/spawmking24/bookadarr` with the environment variables above. Map `/config` and `/data` to persistent datasets, and publish port 8000. Pull a specific tag with `sudo docker pull ghcr.io/spawmking24/bookadarr:<tag>` and set the same tag in the app's image settings.
 
-Edit the passwords, `PUBLIC_URL`, and folder paths in `compose.yaml`, then start:
+### First setup
 
-```sh
-mkdir -p config data
-docker compose up -d
-```
+1. **Settings, Libraries:** add the folders where finished ebooks and audiobooks should live.
+2. **Settings, Download sources and clients:** connect Prowlarr (or MyAnonamouse, AudiobookBay, slskd) and qBittorrent.
+3. **Settings, Metadata:** add a Hardcover token. When creating it, enable `read:catalog`, `read:me:content`, `read:lists`, `read:library:public`, `read:users`, and `write:lists`. If status-shelf sync is refused, also enable `read:library`. [Create a token with those scopes selected](https://hardcover.app/account/api/keys/new?scope=read:catalog+read:me:content+read:lists+read:library:public+read:users+write:lists).
+4. **Settings, Reading accounts:** connect Hardcover or Open Library and choose the shelves to track.
+5. Optional: switch on automatic downloads once you are happy with your source priorities.
 
-</details>
+### Install it as a phone app
 
-<details>
-<summary><strong>Docker run — without Compose</strong></summary>
+Open Bookadarr in your phone's browser over HTTPS. On Android (Chrome), open the menu and choose Install app. On iOS (Safari), tap Share and then Add to Home Screen. It opens full screen without the browser's address bar. Bookadarr does not cache the library offline, so it needs a connection.
 
-Change both `change-me` passwords to the same value before running these commands.
+### Keeping safe and updating
 
-```sh
-mkdir -p config data
-docker network create dewarr
-docker volume create dewarr-postgres
-
-docker run -d \
-  --name dewarr-postgres \
-  --network dewarr \
-  -e POSTGRES_DB=dewarr \
-  -e POSTGRES_USER=dewarr \
-  -e POSTGRES_PASSWORD=change-me \
-  -v dewarr-postgres:/var/lib/postgresql \
-  --restart unless-stopped \
-  postgres:18
-
-docker run -d \
-  --name dewarr \
-  --network dewarr \
-  -e PUID=1000 \
-  -e PGID=1000 \
-  -e TZ=Etc/UTC \
-  -e PUBLIC_URL=http://localhost:8000 \
-  -e DB_HOST=dewarr-postgres \
-  -e DB_NAME=dewarr \
-  -e DB_USER=dewarr \
-  -e DB_PASSWORD=change-me \
-  -p 8000:8000 \
-  -v "$PWD/config:/config" \
-  -v "$PWD/data:/data" \
-  --stop-timeout 35 \
-  --restart unless-stopped \
-  ghcr.io/logabell/dewarr:latest
-```
-
-Already have PostgreSQL? Skip its container and use your existing database host, name, user, and password in the Bookadarr command.
-
-</details>
-
-Open [localhost:8000](http://localhost:8000), or your server's address, and create your first account. Connect Audiobookshelf or Grimmory, Goodreads, Hardcover, and download clients in **Settings**.
-
-Before creating a Hardcover token, enable `read:catalog`, `read:me:content`, `read:lists`, `read:library:public`, `read:users`, and `write:lists`. [Create a token with those scopes selected](https://hardcover.app/account/api/keys/new?scope=read:catalog+read:me:content+read:lists+read:library:public+read:users+write:lists). The Metadata setup screen lists what each scope is for. Details are in [reading accounts](docs/READING-ACCOUNTS.md). To let Authentik, Pocket ID, or Authelia manage later sign-ins, see [OpenID Connect](docs/OIDC.md). To let a household sign in with Plex, see [Plex sign-in](docs/PLEX.md).
-
-Bookadarr creates its encryption key in `/config` on first start. Keep that folder and the PostgreSQL volume when updating.
-
-[Settings, folders, backups, and upgrades](docs/DOCKER.md) · [Metadata and discovery sources](docs/METADATA-SOURCES.md) · [Download clients](docs/DOWNLOAD-CLIENTS.md) · [MAM proxy setup](docs/MAM-PROXY.md) · [Request quotas](docs/REQUEST-QUOTAS.md) · [Contributing](docs/DEVELOPMENT.md)
-
-## Screenshots
-
-Actual Bookadarr UI captured with an isolated demo account. Connected services and library contents depend on your setup.
-
-### Browse books
-![Browse discovery shelves](docs/images/browse.png)
-
-### Collections and awards
-![Book collections](docs/images/collections.png)
-![Reading awards](docs/images/awards.png)
-
-### Reading accounts
-![Goodreads and Hardcover connections](docs/images/reading-accounts.png)
-
-### Download preferences
-![Download preferences and priorities](docs/images/download-preferences.png)
-
-### Library connections
-![Audiobookshelf library settings](docs/images/library-settings.png)
-
-
-
-## Updates
+Bookadarr creates its encryption key in `/config` on first start. Keep that folder and the PostgreSQL volume safe, and back them up before upgrading.
 
 ```sh
 docker compose pull
 docker compose up -d
 ```
 
-Back up `config` and PostgreSQL first. Bookadarr applies database migrations automatically. [Backup instructions](docs/DOCKER.md#backups).
+## Documentation
 
-## Contributors
+[Settings, folders, backups and upgrades](docs/DOCKER.md) · [Reading accounts](docs/READING-ACCOUNTS.md) · [Metadata and discovery sources](docs/METADATA-SOURCES.md) · [Download clients](docs/DOWNLOAD-CLIENTS.md) · [MAM proxy setup](docs/MAM-PROXY.md) · [Request quotas](docs/REQUEST-QUOTAS.md) · [Notifications](docs/NOTIFICATIONS.md) · [OpenID Connect](docs/OIDC.md) · [Plex sign-in](docs/PLEX.md) · [Development](docs/DEVELOPMENT.md)
 
-Thanks to [@Porthorion](https://github.com/Porthorion) for contributing AudiobookBay fixes through [#42](https://github.com/logabell/dewarr/pull/42), [#43](https://github.com/logabell/dewarr/pull/43), and [#44](https://github.com/logabell/dewarr/pull/44): retrying capitalized searches, matching series-numbered releases, and linking completed downloads to their catalog books. Their changes were adapted with additional identity safeguards in [16879ba](https://github.com/logabell/dewarr/commit/16879bac26137d6e9548ecefd0532a0d544c2dc2) and shipped in [v0.3.5](https://github.com/logabell/dewarr/releases/tag/v0.3.5).
+## Status
 
-See also [all commit contributors](https://github.com/logabell/dewarr/graphs/contributors) and the contributor acknowledgments in our [release notes](https://github.com/logabell/dewarr/releases).
+Early release, run by one person for a personal setup. Expect rough edges. Some pages in `docs/` still describe features inherited from the original project and are being reviewed.
+
+## Origins and thanks
+
+Bookadarr began as a fork of [logabell/dewarr](https://github.com/logabell/dewarr) and keeps its MIT licence and history. Thanks to the original author and contributors, and to [@Porthorion](https://github.com/Porthorion) for the AudiobookBay fixes that were adapted upstream.
 
 ## License
 

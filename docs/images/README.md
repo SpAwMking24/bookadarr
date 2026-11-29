@@ -1,9 +1,11 @@
-# UI screenshots
+# Screenshots
 
-Captured from the actual Bookadarr frontend with an isolated browser-test account and the bundled discovery catalog. Book covers and provider names belong to their respective owners. These are UI examples, not evidence of a connected production library or completed downloads.
+The images here show the real Bookadarr interface running against demo data and generated covers. They are not a connected library.
 
-The old `screenshots.spec.ts` capture script was retired in the September 2026 test
-audit: it tried to bootstrap an account after the foundation project had already
-created one, and it provided no screenshot comparisons. Refresh documentation images
-deliberately from the current UI using synthetic data. Documentation capture is not
-part of the regression suite.
+Regenerate them with:
+
+```sh
+cd apps/web
+npm run build
+DOCS_SHOTS=1 npx playwright test -c playwright.ui.config.ts tests/ui/docs-screenshots.spec.ts
+```

@@ -20,7 +20,7 @@ FROM python:3.13.14-slim-bookworm@sha256:67a1e1f215ccda113cfc024e8639049257e88f2
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg tini tzdata && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ARG BOOK_BUILD_VERSION=
-ARG BOOK_RELEASE_REPOSITORY=logabell/dewarr
+ARG BOOK_RELEASE_REPOSITORY=SpAwMking24/bookadarr
 ENV BOOK_BUILD_VERSION=$BOOK_BUILD_VERSION BOOK_RELEASE_REPOSITORY=$BOOK_RELEASE_REPOSITORY
 ENV PATH="/app/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY --from=backend /app/.venv /app/.venv
@@ -31,7 +31,7 @@ COPY LICENSE ./
 COPY --from=web /build/dist ./apps/web/dist/
 LABEL org.opencontainers.image.title="Bookadarr" \
       org.opencontainers.image.description="Audiobook discovery, reading lists and downloads" \
-      org.opencontainers.image.source="https://github.com/logabell/dewarr" \
+      org.opencontainers.image.source="https://github.com/SpAwMking24/bookadarr" \
       org.opencontainers.image.licenses="MIT"
 EXPOSE 8000
 ENV PUID=1000 PGID=1000 TZ=Etc/UTC

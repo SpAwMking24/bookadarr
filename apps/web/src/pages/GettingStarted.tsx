@@ -130,7 +130,7 @@ export default function GettingStarted({ role }: { role: string }) {
     <div className="onboarding-page">
       <header className="onboarding-header">
         <span className="brand">
-          <img src="/assets/bookadarr-mark.png" width="40" height="40" alt="" />
+          <img src="/assets/bookadarr-mark.png?v=2" width="40" height="40" alt="" />
           <span>Bookadarr</span>
         </span>
         <button disabled={update.isPending} onClick={() => leave("deferred")}>

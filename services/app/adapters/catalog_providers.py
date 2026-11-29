@@ -229,6 +229,16 @@ class Hardcover:
 
         return await choices(self.query, mode, cursor)
 
+    async def shelf_choices(self):
+        from app.adapters.reading_shelves import hardcover_choices
+
+        return await hardcover_choices(self.query)
+
+    async def shelf_page(self, status, cursor=0):
+        from app.adapters.reading_shelves import hardcover_page
+
+        return await hardcover_page(self.query, status, cursor)
+
     async def test(self):
         # Catalog-only token does not require access to private profile fields.
         await self.search("Dune", 1)
@@ -396,6 +406,16 @@ class Hardcover:
 class OpenLibrary:
     def __init__(self, request):
         self.request = request
+
+    async def reading_choices(self, username):
+        from app.adapters.reading_shelves import openlibrary_choices
+
+        return await openlibrary_choices(self.request, username)
+
+    async def reading_page(self, username, shelf, page=1):
+        from app.adapters.reading_shelves import openlibrary_page
+
+        return await openlibrary_page(self.request, username, shelf, page)
 
     async def search(self, query: str, page: int, language: str | None = None) -> SearchPage:
         data = await self.request(

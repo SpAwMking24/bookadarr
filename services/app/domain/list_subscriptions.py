@@ -367,7 +367,7 @@ async def apply_records(db, row, owner, items):
     for record in items:
         observation = observed.get(record["external_id"])
         if not observation:
-            if row.provider == "hardcover":
+            if row.provider in {"hardcover", "hardcover_shelf"}:
                 from app.domain.hardcover_subscriptions import catalog_match as hardcover_match
 
                 work = await hardcover_match(db, owner, record)
@@ -426,6 +426,10 @@ async def run(operation_id):
         from app.domain.hardcover_subscriptions import run as run_hardcover
 
         return await run_hardcover(operation_id)
+    if provider in {"openlibrary", "hardcover_shelf"}:
+        from app.domain.reading_shelf_subscriptions import run as run_shelf
+
+        return await run_shelf(operation_id)
     if provider == "storygraph":
         from app.domain.storygraph_subscriptions import run as run_storygraph
 

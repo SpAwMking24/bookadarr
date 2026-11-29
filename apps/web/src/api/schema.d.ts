@@ -2543,6 +2543,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/reading-accounts/hardcover-shelves": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Hardcover Shelves */
+    get: operations["hardcover_shelves_api_reading_accounts_hardcover_shelves_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/reading-accounts/openlibrary/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Check Openlibrary */
+    post: operations["check_openlibrary_api_reading_accounts_openlibrary_check_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/reading-accounts/storygraph": {
     parameters: {
       query?: never;
@@ -8860,7 +8894,7 @@ export interface components {
        * Provider
        * @enum {string}
        */
-      provider: "goodreads" | "hardcover" | "storygraph";
+      provider: "goodreads" | "hardcover" | "storygraph" | "openlibrary" | "hardcover_shelf";
       /** External Id */
       external_id: string;
       /**
@@ -14496,6 +14530,27 @@ export interface components {
       /** Remember Token */
       remember_token: string;
     };
+    /** ShelfChoice */
+    ShelfChoice: {
+      /** External Id */
+      external_id: string;
+      /** Name */
+      name: string;
+      /** Count */
+      count: number;
+    };
+    /** OpenLibraryCheck */
+    OpenLibraryCheck: {
+      /** Username */
+      username: string;
+    };
+    /** OpenLibraryShelves */
+    OpenLibraryShelves: {
+      /** Username */
+      username: string;
+      /** Shelves */
+      shelves: components["schemas"]["ShelfChoice"][];
+    };
     /** StorygraphShelf */
     StorygraphShelf: {
       /** External Id */
@@ -14518,7 +14573,7 @@ export interface components {
     /** SubscriptionInput */
     SubscriptionInput: {
       /** Provider */
-      provider?: ("goodreads" | "hardcover" | "storygraph") | null;
+      provider?: ("goodreads" | "hardcover" | "storygraph" | "openlibrary" | "hardcover_shelf") | null;
       /** Hardcover List Id */
       hardcover_list_id?: number | null;
       /** Feed Url */
@@ -14545,7 +14600,7 @@ export interface components {
        * Provider
        * @enum {string}
        */
-      provider: "goodreads" | "hardcover" | "storygraph";
+      provider: "goodreads" | "hardcover" | "storygraph" | "openlibrary" | "hardcover_shelf";
       /** Hardcover List Id */
       hardcover_list_id?: number | null;
       /** Present Count */
@@ -20629,6 +20684,50 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["StorygraphAccountView"];
+        };
+      };
+    };
+  };
+  hardcover_shelves_api_reading_accounts_hardcover_shelves_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ShelfChoice"][];
+        };
+      };
+    };
+  };
+  check_openlibrary_api_reading_accounts_openlibrary_check_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OpenLibraryCheck"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenLibraryShelves"];
         };
       };
     };

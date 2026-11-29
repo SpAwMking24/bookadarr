@@ -5,13 +5,20 @@ import { randomUUID } from "../randomUUID";
 
 const active = (state: string) => ["queued", "running"].includes(state);
 
-export type ReadingProvider = "goodreads" | "storygraph" | "hardcover";
+export type ReadingProvider =
+  "goodreads" | "storygraph" | "hardcover" | "openlibrary" | "hardcover_shelf";
 
-const providers: ReadingProvider[] = ["goodreads", "storygraph", "hardcover"];
+const providers: ReadingProvider[] = [
+  "hardcover",
+  "hardcover_shelf",
+  "openlibrary",
+];
 const names: Record<ReadingProvider, string> = {
   goodreads: "Goodreads",
   storygraph: "StoryGraph",
   hardcover: "Hardcover",
+  openlibrary: "Open Library",
+  hardcover_shelf: "Hardcover shelf",
 };
 
 type Scope = ReadingProvider | "reading";

@@ -151,7 +151,7 @@ async def provider_call(
         scope,
         token,
         force=force,
-        cache=operation not in {"list_page", "list_choices"},
+        cache=operation not in {"list_page", "list_choices", "shelf_choices", "reading_choices"},
         on_stale=refresh if background and not force else None,
     ) as gateway:
         from app.adapters.audible import Audible

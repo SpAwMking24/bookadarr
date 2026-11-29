@@ -10,6 +10,12 @@ import ListWriteback from "./ListWriteback";
 import { randomUUID } from "../randomUUID";
 
 type Subscription = components["schemas"]["SubscriptionView"];
+type ListProvider = Subscription["provider"];
+const linkedProviders: ListProvider[] = [
+  "storygraph",
+  "openlibrary",
+  "hardcover_shelf",
+];
 
 export default function ListSubscription({
   listId,
@@ -19,9 +25,7 @@ export default function ListSubscription({
   onMembershipChange?: () => void;
 }) {
   const cache = useQueryClient();
-  const [choice, setChoice] = useState<
-    "goodreads" | "hardcover" | "storygraph"
-  >("goodreads");
+  const [choice, setChoice] = useState<ListProvider>("hardcover");
   const key = useRef(randomUUID());
   const path = { list_id: listId };
   const subscription = useQuery({
@@ -73,8 +77,7 @@ export default function ListSubscription({
         await api.PUT("/api/lists/{list_id}/subscription", {
           params: { path },
           body: {
-            provider: String(fields.get("provider")) as
-              "goodreads" | "hardcover" | "storygraph",
+            provider: String(fields.get("provider")) as ListProvider,
             hardcover_list_id: fields.get("hardcover_id")
               ? Number(fields.get("hardcover_id"))
               : null,
@@ -107,7 +110,7 @@ export default function ListSubscription({
   const data = subscription.data;
   const provider = data?.provider || choice;
   const hardcover = provider === "hardcover";
-  const storygraph = provider === "storygraph";
+  const storygraph = linkedProviders.includes(provider);
   const busy =
     sync.isPending || data?.state === "queued" || data?.state === "running";
   return (
@@ -117,7 +120,7 @@ export default function ListSubscription({
         hardcover
           ? "Hardcover list subscription"
           : storygraph
-            ? "StoryGraph list subscription"
+            ? "Linked shelf subscription"
             : "Goodreads shelf subscription"
       }
     >
@@ -205,8 +208,8 @@ function SubscriptionSettings({
 }: {
   data: Subscription | null | undefined;
   pending: boolean;
-  provider: "goodreads" | "hardcover" | "storygraph";
-  onProvider: (provider: "goodreads" | "hardcover" | "storygraph") => void;
+  provider: ListProvider;
+  onProvider: (provider: ListProvider) => void;
   onSave: (form: HTMLFormElement) => void;
 }) {
   return (
@@ -219,8 +222,8 @@ function SubscriptionSettings({
           onSave(event.currentTarget);
         }}
       >
-        {provider === "storygraph" ? (
-          <input type="hidden" name="provider" value="storygraph" />
+        {linkedProviders.includes(provider) ? (
+          <input type="hidden" name="provider" value={provider} />
         ) : (
           <label>
             List provider
@@ -228,20 +231,20 @@ function SubscriptionSettings({
               aria-label="List provider"
               value={provider}
               disabled={!!data}
-              onChange={(e) =>
-                onProvider(e.target.value as "goodreads" | "hardcover")
-              }
+              onChange={(e) => onProvider(e.target.value as ListProvider)}
             >
-              <option value="goodreads">Goodreads RSS</option>
+              {provider === "goodreads" && (
+                <option value="goodreads">Goodreads RSS (retired)</option>
+              )}
               <option value="hardcover">Hardcover</option>
             </select>
             <input type="hidden" name="provider" value={provider} />
           </label>
         )}
-        {provider === "storygraph" ? (
+        {linkedProviders.includes(provider) ? (
           <p className="muted">
-            This list stays linked to the StoryGraph shelf or tag you followed.
-            Reconnect StoryGraph in Reading accounts if checks stop.
+            This list stays linked to the shelf you chose in Reading accounts.
+            Reconnect that account there if checks stop.
           </p>
         ) : provider === "hardcover" ? (
           <HardcoverChoice data={data} />

@@ -24,11 +24,13 @@ from app.domain.visibility import visible_work
 from app.domain.work_graph import canonical_map, canonical_work, family_ids, graph_lock
 from app.security import decrypt_secrets, encrypt_secrets
 
+Provider = Literal["goodreads", "hardcover", "storygraph", "openlibrary", "hardcover_shelf"]
+
 router = APIRouter(prefix="/lists/{list_id}/subscription", tags=["list-subscriptions"])
 
 
 class SubscriptionInput(BaseModel):
-    provider: Literal["goodreads", "hardcover", "storygraph"] | None = None
+    provider: Provider | None = None
     hardcover_list_id: int | None = Field(default=None, ge=1, le=2147483647, strict=True)
     feed_url: str | None = Field(default=None, max_length=2000)
     enabled: bool = True
@@ -42,7 +44,7 @@ class SubscriptionInput(BaseModel):
 
 
 class SubscriptionView(BaseModel):
-    provider: Literal["goodreads", "hardcover", "storygraph"]
+    provider: Provider
     hardcover_list_id: int | None = None
     present_count: int
     id: UUID
@@ -112,6 +114,9 @@ async def view(db, row):
         completeness = "verified-observation" if config.get("complete") else "not-observed"
     elif row.provider == "storygraph":
         shelf = config.get("name") or config.get("id") or "StoryGraph"
+        completeness = "partial-feed"
+    elif row.provider in {"openlibrary", "hardcover_shelf"}:
+        shelf = config.get("name") or "Reading shelf"
         completeness = "partial-feed"
     else:
         shelf = feed_identity(config["url"])[1]

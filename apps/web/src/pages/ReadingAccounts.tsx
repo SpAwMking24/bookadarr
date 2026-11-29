@@ -23,31 +23,12 @@ import { api, result } from "../api/client";
 import type { components } from "../api/schema";
 import { Loading, Notice } from "../components";
 import { randomUUID } from "../randomUUID";
-import { useTrackStoryGraphToRead } from "../hooks/useTrackStoryGraphToRead";
 
 const ReadingListDetails = lazy(() => import("./ReadingListDetails"));
 
 type Subscription = components["schemas"]["ReadingSubscription"];
 type Choice = { external_id: string; name: string; count: number | null };
-type Provider = "goodreads" | "hardcover" | "storygraph";
-
-function ConnectionEditor({
-  connected,
-  openLabel,
-  children,
-}: {
-  connected: boolean;
-  openLabel: string;
-  children: ReactNode;
-}) {
-  if (!connected) return children;
-  return (
-    <details>
-      <summary>{openLabel}</summary>
-      {children}
-    </details>
-  );
-}
+type Provider = components["schemas"]["FollowReadingList"]["provider"];
 
 function ReadingSection({
   label,
@@ -120,19 +101,16 @@ export default function ReadingAccounts({
       </div>
       <Notice error={subscriptions.error} />
       {subscriptions.isPending && <Loading />}
-      <GoodreadsConnection
-        subscriptions={subscriptions.data || []}
-        ready={subscriptions.isSuccess}
-      />
-      <StoryGraphConnection
-        subscriptions={subscriptions.data || []}
-        ready={subscriptions.isSuccess}
-      />
       <HardcoverConnection
         onConfigure={onConfigureHardcover}
         subscriptions={subscriptions.data || []}
         ready={subscriptions.isSuccess}
       />
+      <OpenLibraryConnection
+        subscriptions={subscriptions.data || []}
+        ready={subscriptions.isSuccess}
+      />
+      <RetiredConnections subscriptions={subscriptions.data || []} />
       {inSettings && subscriptions.isSuccess && (
         <LocalLists subscriptions={subscriptions.data} />
       )}
@@ -151,376 +129,264 @@ export default function ReadingAccounts({
   );
 }
 
-function GoodreadsConnection({
-  subscriptions,
-  ready,
-}: {
-  subscriptions: Subscription[];
-  ready: boolean;
-}) {
-  const cache = useQueryClient();
-  const [profile, setProfile] = useState("");
-  const account = useQuery({
-    queryKey: ["goodreads-account"],
-    queryFn: async () =>
-      result(await api.GET("/api/reading-accounts/goodreads")),
-  });
-  const connect = useMutation({
-    mutationFn: async () =>
-      result(
-        await api.PUT("/api/reading-accounts/goodreads", { body: { profile } }),
-      ),
-    onSuccess: (value) => {
-      cache.setQueryData(["goodreads-account"], value);
-      setProfile("");
-    },
-  });
-  const discover = useMutation({
-    mutationFn: async () =>
-      result(await api.POST("/api/reading-accounts/goodreads/discover")),
-    onSuccess: (value) => cache.setQueryData(["goodreads-account"], value),
-  });
-  const data = account.data;
-  return (
-    <ReadingSection
-      label="Goodreads connection"
-      title="Goodreads"
-      help={
-        <SettingHelp label="Goodreads">
-          Paste your profile, My Books address, user ID or shelf RSS link.
-          Goodreads feeds may contain only part of a shelf.
-        </SettingHelp>
-      }
-      status={
-        account.isPending
-          ? "checking"
-          : account.isError
-            ? "unavailable"
-            : data
-              ? "connected"
-              : "not-configured"
-      }
-    >
-      <div className="reading-connection-tools">
-        {data && (
-          <a href={data.profile_url} target="_blank" rel="noopener noreferrer">
-            {data.name} ↗
-          </a>
-        )}
-        <a
-          className="reading-sign-in"
-          href="https://www.goodreads.com/review/list"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {data ? "Open Goodreads books ↗" : "Sign in to Goodreads ↗"}
-        </a>
-      </div>
-      <Notice error={account.error || connect.error || discover.error} />
+const HARDCOVER_API = "https://hardcover.app/account/api";
+const HARDCOVER_IMPORTS = "https://hardcover.app/account/imports";
 
-      {account.isPending && <Loading />}
-      {data && (
-        <>
-          {data.warning && <p className="notice">{data.warning}</p>}
-          <ShelfChoices
-            key={data.user_id + data.discovered_at}
-            provider="goodreads"
-            choices={data.shelves}
-            subscriptions={subscriptions.filter(
-              (s) => s.subscription.provider === "goodreads",
-            )}
-            ready={ready}
-            accountId={data.user_id}
-            initial={data.selected || "to-read"}
-            actions={
-              <button
-                disabled={discover.isPending || connect.isPending}
-                onClick={() => discover.mutate()}
-              >
-                {discover.isPending ? (
-                  "Looking for shelves…"
-                ) : (
-                  <>
-                    <RefreshCw size={14} aria-hidden="true" /> Refresh shelves
-                  </>
-                )}
-              </button>
-            }
-          />
-        </>
-      )}
-      {!data &&
-        subscriptions
-          .filter((entry) => entry.subscription.provider === "goodreads")
-          .map((entry) => <TrackedList key={entry.list_id} entry={entry} />)}
-      <ConnectionEditor
-        openLabel="Change Goodreads connection"
-        connected={!!data}
-      >
-        <form
-          className="editor reading-connect-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            connect.mutate();
-          }}
-        >
-          <label>
-            Goodreads profile or books link
-            <input
-              value={profile}
-              onChange={(event) => setProfile(event.target.value)}
-              autoComplete="off"
-              required
-              maxLength={2000}
-              placeholder="https://www.goodreads.com/user/show/…"
-            />
-          </label>
-          <button
-            className="primary"
-            disabled={connect.isPending || discover.isPending}
-          >
-            {connect.isPending
-              ? "Finding your shelves…"
-              : data
-                ? "Update Goodreads connection"
-                : "Connect Goodreads"}
-          </button>
-        </form>
-      </ConnectionEditor>
-    </ReadingSection>
-  );
-}
-
-function StoryGraphSetupGuide() {
+function ImportGuide() {
   return (
-    <details className="storygraph-setup">
-      <summary>How to copy these values</summary>
-      <ol>
+    <details className="reading-guide">
+      <summary>Bringing books from Goodreads or StoryGraph?</summary>
+      <p className="muted">
+        Goodreads no longer shares shelves with other apps, and StoryGraph has
+        no sign-in for them. Both let you export your library, and Hardcover
+        imports it in one go. Do this once and Bookadarr follows Hardcover from
+        then on.
+      </p>
+      <ol className="reading-steps">
         <li>
+          Export your library:{" "}
           <a
-            href="https://app.thestorygraph.com/users/sign_in"
+            href="https://www.goodreads.com/review/import"
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noreferrer"
           >
-            Sign in to StoryGraph ↗
+            Goodreads export ↗
           </a>{" "}
-          and leave that tab open.
+          or{" "}
+          <a
+            href="https://app.thestorygraph.com/user-export"
+            target="_blank"
+            rel="noreferrer"
+          >
+            StoryGraph export ↗
+          </a>
         </li>
         <li>
-          On that tab, open the cookies for <code>app.thestorygraph.com</code>:
-          <ul>
-            <li>Chrome, Edge, or Brave: Inspect → Application → Cookies</li>
-            <li>Firefox: Inspect → Storage → Cookies</li>
-            <li>
-              Safari: Settings → Advanced → Show features for web developers,
-              then Develop → Show Web Inspector → Storage → Cookies
-            </li>
-          </ul>
-        </li>
-        <li>
-          Copy the Value of <code>_storygraph_session</code> into the first
-          field, and the Value of <code>remember_user_token</code> into the
-          second. Extra spaces or a copied row are fine.
+          Upload the file at{" "}
+          <a href={HARDCOVER_IMPORTS} target="_blank" rel="noreferrer">
+            Hardcover imports ↗
+          </a>
         </li>
       </ol>
     </details>
   );
 }
 
-function StoryGraphConnection({
+function HardcoverSetup({ onDone }: { onDone: () => void }) {
+  const cache = useQueryClient();
+  const [token, setToken] = useState("");
+  const connect = useMutation({
+    mutationFn: async () => {
+      result(
+        await api.PUT("/api/metadata/account", {
+          body: { token: token.trim(), enabled: true },
+        }),
+      );
+      return result(await api.POST("/api/metadata/account/test"));
+    },
+    onSuccess: (value) => {
+      cache.setQueryData(["metadata-account"], value);
+      void cache.invalidateQueries({ queryKey: ["reading-hardcover-lists"] });
+      void cache.invalidateQueries({ queryKey: ["hardcover-shelves"] });
+      setToken("");
+      onDone();
+    },
+  });
+  const failed =
+    connect.data && connect.data.status !== "connected"
+      ? connect.data.last_error ||
+        "Hardcover did not accept that token. Copy it again and retry."
+      : "";
+  return (
+    <form
+      className="reading-setup"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (token.trim()) connect.mutate();
+      }}
+    >
+      <ol className="reading-steps">
+        <li>
+          <a href={HARDCOVER_API} target="_blank" rel="noreferrer">
+            Open your Hardcover API page ↗
+          </a>{" "}
+          (sign in or create a free account) and copy the token.
+        </li>
+        <li>
+          <label>
+            Paste it here
+            <input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={token}
+              onChange={(event) => setToken(event.target.value)}
+              placeholder="Hardcover API token"
+            />
+          </label>
+        </li>
+      </ol>
+      <Notice error={connect.error} />
+      {failed && <p className="notice error">{failed}</p>}
+      <div className="button-row">
+        <button
+          className="primary"
+          type="submit"
+          disabled={!token.trim() || connect.isPending}
+        >
+          {connect.isPending ? "Checking…" : "Connect Hardcover"}
+        </button>
+      </div>
+      <ImportGuide />
+    </form>
+  );
+}
+
+function OpenLibraryConnection({
   subscriptions,
   ready,
 }: {
   subscriptions: Subscription[];
   ready: boolean;
 }) {
-  const cache = useQueryClient();
-  const [sessionCookie, setSessionCookie] = useState("");
-  const [rememberToken, setRememberToken] = useState("");
-  const account = useQuery({
-    queryKey: ["storygraph-account"],
-    queryFn: async () =>
-      result(await api.GET("/api/reading-accounts/storygraph")),
-  });
-  const connect = useMutation({
+  const saved = subscriptions.filter(
+    (entry) => entry.subscription.provider === "openlibrary",
+  );
+  const [name, setName] = useState(saved[0]?.account_id || "");
+  const find = useMutation({
     mutationFn: async () =>
       result(
-        await api.PUT("/api/reading-accounts/storygraph", {
-          body: {
-            session_cookie: sessionCookie,
-            remember_token: rememberToken,
-          },
+        await api.POST("/api/reading-accounts/openlibrary/check", {
+          body: { username: name.trim() },
         }),
       ),
-    onSuccess: (value) => {
-      cache.setQueryData(["storygraph-account"], value);
-      setSessionCookie("");
-      setRememberToken("");
-    },
   });
-  const discover = useMutation({
-    mutationFn: async () =>
-      result(await api.POST("/api/reading-accounts/storygraph/discover")),
-    onSuccess: (value) => cache.setQueryData(["storygraph-account"], value),
-  });
-  const disconnect = useMutation({
-    mutationFn: async () => {
-      result(await api.DELETE("/api/reading-accounts/storygraph"));
-    },
-    onSuccess: () => cache.setQueryData(["storygraph-account"], null),
-  });
-  const toRead = useTrackStoryGraphToRead();
-  const data = account.data;
+  const shown = find.data;
   return (
     <ReadingSection
-      label="StoryGraph connection"
-      title="StoryGraph"
+      label="Open Library connection"
+      title="Open Library"
       help={
-        <SettingHelp label="StoryGraph">
-          Paste the _storygraph_session and remember_user_token cookies from
-          app.thestorygraph.com. They are a full StoryGraph login. Bookadarr stores
-          them encrypted and does not show them again. Shelves, tags, and lists
-          you paste stay in sync with that session.
+        <SettingHelp label="Open Library">
+          Reads the public reading log on your Open Library profile. It needs
+          only your username, with no sign-in.
         </SettingHelp>
       }
-      status={
-        account.isPending
-          ? "checking"
-          : account.isError
-            ? "unavailable"
-            : data
-              ? "connected"
-              : "not-configured"
-      }
+      status={saved.length ? "connected" : "not-configured"}
     >
-      <div className="reading-connection-tools">
-        {data ? (
-          <a href={data.profile_url} target="_blank" rel="noopener noreferrer">
-            {data.username} ↗
-          </a>
-        ) : (
-          <>
-            <a
-              className="reading-sign-in"
-              href="https://app.thestorygraph.com/users/sign_in"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Sign in to StoryGraph ↗
-            </a>
-            <p className="muted">Then copy your session values below.</p>
-          </>
-        )}
-      </div>
-      <Notice
-        error={
-          account.error ||
-          connect.error ||
-          discover.error ||
-          disconnect.error ||
-          toRead.error
-        }
-      />
-      {account.isPending && <Loading />}
-      {data && (
-        <>
-          <ShelfChoices
-            key={data.username + data.discovered_at}
-            provider="storygraph"
-            choices={data.shelves}
-            subscriptions={subscriptions.filter(
-              (s) => s.subscription.provider === "storygraph",
-            )}
-            ready={ready}
-            accountId={data.username}
-            initial="to-read"
-            actions={
-              <>
-                <button
-                  disabled={discover.isPending || connect.isPending}
-                  onClick={() => discover.mutate()}
-                >
-                  {discover.isPending ? (
-                    "Looking for lists…"
-                  ) : (
-                    <>
-                      <RefreshCw size={14} aria-hidden="true" /> Refresh lists
-                    </>
-                  )}
-                </button>
-                <button
-                  disabled={disconnect.isPending}
-                  onClick={() => disconnect.mutate()}
-                >
-                  Disconnect
-                </button>
-              </>
-            }
-          />
-          <p className="muted">
-            Disconnecting removes the saved login. Lists you already follow stay
-            here, and their checks wait until you connect again.
-          </p>
-        </>
-      )}
-      {!data &&
-        subscriptions
-          .filter((entry) => entry.subscription.provider === "storygraph")
-          .map((entry) => <TrackedList key={entry.list_id} entry={entry} />)}
-      <ConnectionEditor
-        openLabel="Change StoryGraph connection"
-        connected={!!data}
+      <form
+        className="reading-setup"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (name.trim()) find.mutate();
+        }}
       >
-        <form
-          className="editor reading-connect-form reading-connect-form-pair"
-          onSubmit={(event) => {
-            event.preventDefault();
-            connect.mutate();
-          }}
-        >
-          <label>
-            _storygraph_session
-            <input
-              value={sessionCookie}
-              onChange={(event) => setSessionCookie(event.target.value)}
-              autoComplete="off"
-              required
-              maxLength={4096}
-              type="password"
-            />
-          </label>
-          <label>
-            remember_user_token
-            <input
-              value={rememberToken}
-              onChange={(event) => setRememberToken(event.target.value)}
-              autoComplete="off"
-              required
-              maxLength={4096}
-              type="password"
-            />
-          </label>
+        <label>
+          Open Library username
+          <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="username or openlibrary.org/people/… link"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </label>
+        <p className="muted">
+          Your reading log must be public. In Open Library, open Settings and
+          set the reading log to public.
+        </p>
+        <div className="button-row">
           <button
             className="primary"
-            disabled={connect.isPending || discover.isPending}
+            type="submit"
+            disabled={!name.trim() || find.isPending}
           >
-            {connect.isPending
-              ? "Finding your lists…"
-              : data
-                ? "Update StoryGraph connection"
-                : "Connect StoryGraph"}
+            {find.isPending ? "Looking…" : "Find my shelves"}
           </button>
-        </form>
-      </ConnectionEditor>
-      <StoryGraphSetupGuide />
+        </div>
+      </form>
+      <Notice error={find.error} />
+      {shown ? (
+        <ShelfChoices
+          provider="openlibrary"
+          accountId={shown.username}
+          choices={shown.shelves}
+          subscriptions={subscriptions}
+          ready={ready}
+        />
+      ) : (
+        saved.map((entry) => <TrackedList key={entry.list_id} entry={entry} />)
+      )}
     </ReadingSection>
+  );
+}
+
+function RetiredConnections({
+  subscriptions,
+}: {
+  subscriptions: Subscription[];
+}) {
+  const old = subscriptions.filter((entry) =>
+    ["goodreads", "storygraph"].includes(entry.subscription.provider),
+  );
+  if (!old.length) return null;
+  return (
+    <ReadingSection
+      label="Older connections"
+      title="Goodreads and StoryGraph"
+      status="disabled"
+      help={
+        <SettingHelp label="Goodreads and StoryGraph">
+          These lists keep their books but can no longer be updated. Import your
+          library into Hardcover to keep them current.
+        </SettingHelp>
+      }
+    >
+      <p className="reading-connection-note muted">
+        Goodreads and StoryGraph can no longer be read by Bookadarr. These lists
+        keep the books they already have. To keep new books arriving, import
+        your library into Hardcover and track its shelves instead.
+      </p>
+      {old.map((entry) => (
+        <TrackedList key={entry.list_id} entry={entry} />
+      ))}
+    </ReadingSection>
+  );
+}
+
+function HardcoverStatusShelves({
+  subscriptions,
+  ready,
+}: {
+  subscriptions: Subscription[];
+  ready: boolean;
+}) {
+  const shelves = useQuery({
+    queryKey: ["hardcover-shelves"],
+    queryFn: async () =>
+      result(await api.GET("/api/reading-accounts/hardcover-shelves")),
+    retry: false,
+    staleTime: 60000,
+  });
+  return (
+    <>
+      <Notice error={shelves.error} />
+      {shelves.isPending && <Loading />}
+      {shelves.data && (
+        <ShelfChoices
+          provider="hardcover_shelf"
+          choices={shelves.data}
+          subscriptions={subscriptions}
+          ready={ready}
+        />
+      )}
+    </>
   );
 }
 
 function HardcoverConnection({
   subscriptions,
   ready,
-  onConfigure,
 }: {
   subscriptions: Subscription[];
   ready: boolean;
@@ -530,14 +396,16 @@ function HardcoverConnection({
     queryKey: ["metadata-account"],
     queryFn: async () => result(await api.GET("/api/metadata/account")),
   });
+  const connected = !!account.data?.enabled;
   return (
     <ReadingSection
       label="Hardcover connection"
       title="Hardcover"
       help={
-        <SettingHelp label="Hardcover lists">
-          Uses the connection in Metadata. Choose your own or followed lists to
-          track here.
+        <SettingHelp label="Hardcover">
+          Hardcover is the recommended way to bring in shelves from Goodreads or
+          StoryGraph. Track your Want to Read, Reading and Read shelves, or any
+          of your lists.
         </SettingHelp>
       }
       status={
@@ -550,30 +418,29 @@ function HardcoverConnection({
               : account.data?.status || "not-configured"
       }
     >
-      {account.data?.enabled && (
-        <p className="reading-connection-note muted">
-          Uses your Hardcover connection from Metadata. Choose the lists to keep
-          in sync.
-        </p>
-      )}
       <Notice error={account.error} />
       {account.isPending && <Loading />}
-      {account.data &&
-        !account.data.enabled &&
-        (onConfigure ? (
-          <button type="button" onClick={onConfigure}>
-            Set up Hardcover
-          </button>
-        ) : (
-          <Link to="/settings#catalog">Set up Hardcover →</Link>
-        ))}
-      {account.data?.enabled ? (
-        <HardcoverShelves subscriptions={subscriptions} ready={ready} />
-      ) : (
+      {account.data && !connected && (
+        <HardcoverSetup onDone={() => void account.refetch()} />
+      )}
+      {connected && (
+        <>
+          <p className="reading-connection-note muted">
+            Choose the shelves to keep in sync. New books are added to a list of
+            the same name.
+          </p>
+          <HardcoverStatusShelves subscriptions={subscriptions} ready={ready} />
+          <details className="reading-guide">
+            <summary>Your Hardcover lists</summary>
+            <HardcoverShelves subscriptions={subscriptions} ready={ready} />
+          </details>
+          <ImportGuide />
+        </>
+      )}
+      {!connected &&
         subscriptions
           .filter((entry) => entry.subscription.provider === "hardcover")
-          .map((entry) => <TrackedList key={entry.list_id} entry={entry} />)
-      )}
+          .map((entry) => <TrackedList key={entry.list_id} entry={entry} />)}
     </ReadingSection>
   );
 }

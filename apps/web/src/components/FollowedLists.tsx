@@ -14,10 +14,7 @@ import ListDownloads from "./ListDownloads";
 import ShelfPagination from "./ShelfPagination";
 import { randomUUID } from "../randomUUID";
 
-function isAuthorShelf(
-  name: string,
-  items: { authors?: string[] }[],
-): boolean {
+function isAuthorShelf(name: string, items: { authors?: string[] }[]): boolean {
   const target = name.trim().toLowerCase();
   if (!target || !items.length) return false;
   const withAuthors = items.filter((w) => w.authors && w.authors.length > 0);
@@ -78,7 +75,7 @@ export default function FollowedLists({
         <div className="explore-empty">
           <p>Your reading lists belong here.</p>
           <Link className="back-link" to="/settings#reading">
-            Connect Goodreads, StoryGraph, or Hardcover <ArrowRight size={15} />
+            Connect Hardcover or Open Library <ArrowRight size={15} />
           </Link>
         </div>
       )}

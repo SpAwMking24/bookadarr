@@ -8,10 +8,10 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 
-from app.adapters import goodreads_profile, storygraph
+from app.adapters import goodreads_profile, reading_shelves, storygraph
 from app.adapters.contracts import AdapterError
 from app.api.dependencies import Database, Member
-from app.api.list_subscriptions import SubscriptionView
+from app.api.list_subscriptions import Provider, SubscriptionView
 from app.api.list_subscriptions import view as subscription_view
 from app.api.metadata import adapter_http_error, current_actor, provider_call
 from app.config import get_settings
@@ -83,9 +83,48 @@ class ReadingSubscription(BaseModel):
 
 
 class FollowReadingList(BaseModel):
-    provider: Literal["goodreads", "hardcover", "storygraph"]
+    provider: Provider
     external_id: str = Field(min_length=1, max_length=200)
     interval_minutes: int = Field(default=60, ge=30, le=1440)
+
+
+class ShelfChoice(BaseModel):
+    external_id: str
+    name: str
+    count: int
+
+
+class OpenLibraryCheck(BaseModel):
+    username: str = Field(min_length=1, max_length=300)
+
+
+class OpenLibraryShelves(BaseModel):
+    username: str
+    shelves: list[ShelfChoice]
+
+
+@router.get("/hardcover-shelves", response_model=list[ShelfChoice])
+async def hardcover_shelves(user: Member, db: Database):
+    try:
+        value, _, _ = await provider_call(db, user.id, "hardcover", "shelf_choices", force=True)
+    except AdapterError as error:
+        raise adapter_http_error(error) from error
+    return value
+
+
+@router.post("/openlibrary/check", response_model=OpenLibraryShelves)
+async def check_openlibrary(body: OpenLibraryCheck, user: Member, db: Database):
+    try:
+        username = reading_shelves.openlibrary_username(body.username)
+    except AdapterError as error:
+        raise HTTPException(422, str(error)) from error
+    try:
+        value, _, _ = await provider_call(
+            db, user.id, "openlibrary", "reading_choices", username, force=True
+        )
+    except AdapterError as error:
+        raise adapter_http_error(error) from error
+    return OpenLibraryShelves(username=username, shelves=value)
 
 
 class ReadingFollowResult(BaseModel):
@@ -308,6 +347,10 @@ async def subscriptions(user: Member, db: Database):
         elif sub.provider == "storygraph":
             account_id = config.get("username") or "storygraph"
             external_id = config.get("id") or "storygraph"
+        elif sub.provider == "hardcover_shelf":
+            account_id, external_id = None, config["status_id"]
+        elif sub.provider == "openlibrary":
+            account_id, external_id = config["username"], f"{config['username']}/{config['shelf']}"
         else:
             account_id, external_id = None, config["external_id"]
         results.append(
@@ -358,6 +401,35 @@ async def follow(body: FollowReadingList, user: Member, db: Database):
         }
         identity = storygraph.identity(source_config)
         lock = f"storygraph-follow:{user.id}:{identity}"
+    elif body.provider == "hardcover_shelf":
+        try:
+            status = reading_shelves.hardcover_status(body.external_id)
+            await provider_call(db, user.id, "hardcover", "shelf_choices", force=True)
+        except AdapterError as error:
+            raise adapter_http_error(error) from error
+        user = await current_actor(db, user_id, edit=True)
+        name = f"Hardcover: {reading_shelves.HARDCOVER_SHELVES[status]}"
+        source_config = {"status_id": status, "name": name}
+        identity = status
+        lock = f"hardcover-shelf-follow:{user.id}:{identity}"
+    elif body.provider == "openlibrary":
+        try:
+            username, _, shelf = body.external_id.partition("/")
+            username = reading_shelves.openlibrary_username(username)
+            reading_shelves.openlibrary_shelf(shelf)
+        except AdapterError as error:
+            raise HTTPException(422, str(error)) from error
+        try:
+            await provider_call(
+                db, user.id, "openlibrary", "reading_page", username, shelf, 1, force=True
+            )
+        except AdapterError as error:
+            raise adapter_http_error(error) from error
+        user = await current_actor(db, user_id, edit=True)
+        name = f"Open Library: {reading_shelves.OPENLIBRARY_SHELVES[shelf]}"
+        source_config = {"username": username, "shelf": shelf, "name": name}
+        identity = f"{username}/{shelf}"
+        lock = f"openlibrary-follow:{user.id}:{identity}"
     else:
         if (
             not body.external_id.isascii()
@@ -394,6 +466,10 @@ async def follow(body: FollowReadingList, user: Member, db: Database):
             saved_identity = f"{source['user_id']}:{source['selected']}"
         elif body.provider == "storygraph":
             saved_identity = storygraph.identity(saved)
+        elif body.provider == "hardcover_shelf":
+            saved_identity = saved["status_id"]
+        elif body.provider == "openlibrary":
+            saved_identity = f"{saved['username']}/{saved['shelf']}"
         else:
             saved_identity = saved["external_id"]
         if saved_identity == identity:

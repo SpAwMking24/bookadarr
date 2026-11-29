@@ -66,7 +66,7 @@ export default function GettingStarted({ role }: { role: string }) {
     catalog:
       "Connect Hardcover for discovery, or use Open Library without an account.",
     reading:
-      "Connect Goodreads, StoryGraph, or Hardcover once, then choose the lists you want to keep up with.",
+      "Connect Hardcover or Open Library once, then choose the shelves you want to keep up with. Goodreads and StoryGraph libraries can be imported into Hardcover.",
     libraries:
       "Connect Audiobookshelf or Grimmory to see the books you already own.",
     sources: "Choose where to find ebook and audiobook releases.",

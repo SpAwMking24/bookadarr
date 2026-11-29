@@ -163,7 +163,7 @@ export default function LibraryGroups({
       {!active.error && active.data && (
         <>
           {group ? (
-            <div className="book-grid">
+            <div className="book-grid library-grid">
               {books.data?.items.map((work) => (
                 <BookCard
                   key={work.id}

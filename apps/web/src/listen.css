@@ -385,19 +385,41 @@ body.has-audio-player .workspace {
 /* ---- Full-screen Now Playing sheet -------------------------------------- */
 
 .nn-np {
+  --np-fg: #ffffff;
+  --np-bg: #141317;
+}
+
+:root[data-theme="light"] .nn-np {
+  --np-fg: #1c1a16;
+  --np-bg: #f6f3ed;
+}
+
+:root[data-theme="light"] .nn-np-bg div {
+  filter: blur(80px) saturate(1.2) brightness(1.2);
+  opacity: 0.5;
+  background-color: #efe8dc;
+}
+
+:root[data-theme="light"] .nn-np-error {
+  color: #7a1c12;
+  background: rgba(220, 68, 55, 0.12);
+  border-color: rgba(190, 50, 40, 0.4);
+}
+
+.nn-np {
   position: fixed;
   inset: 0;
   z-index: 70;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: #141317;
+  background: var(--np-bg);
   transform: translateY(100%);
   visibility: hidden;
   pointer-events: none;
   transition:
     transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
     visibility 0.45s;
-  color: #fff;
+  color: var(--np-fg);
 }
 
 .nn-np.open {
@@ -429,8 +451,8 @@ body.has-audio-player .workspace {
   inset: 0;
   background: radial-gradient(
     120% 80% at 50% 0%,
-    rgba(16, 14, 18, 0.15),
-    rgba(10, 9, 12, 0.82)
+    color-mix(in srgb, var(--np-bg) 15%, transparent),
+    color-mix(in srgb, var(--np-bg) 84%, transparent)
   );
 }
 
@@ -447,50 +469,50 @@ body.has-audio-player .workspace {
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.7);
+  color: color-mix(in srgb, var(--np-fg) 70%, transparent);
 }
 
 .nn-np .nn-p-btn {
-  color: #fff;
+  color: var(--np-fg);
 }
 
 .nn-np .nn-p-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--np-fg) 12%, transparent);
 }
 
 .nn-np .nn-p-chip {
-  color: rgba(255, 255, 255, 0.88);
-  border-color: rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.08);
+  color: color-mix(in srgb, var(--np-fg) 88%, transparent);
+  border-color: color-mix(in srgb, var(--np-fg) 20%, transparent);
+  background: color-mix(in srgb, var(--np-fg) 8%, transparent);
 }
 
 .nn-np .nn-p-chip:hover {
-  background: rgba(255, 255, 255, 0.16);
-  color: #fff;
+  background: color-mix(in srgb, var(--np-fg) 16%, transparent);
+  color: var(--np-fg);
 }
 
 .nn-np .nn-p-play {
-  background: #ebcda7;
-  color: #1a1612;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .nn-np .nn-p-play:hover {
-  background: #f3dcbe;
+  background: var(--accent-strong);
 }
 
 .nn-np .nn-range::-webkit-slider-runnable-track {
   background: linear-gradient(
     90deg,
-    #ebcda7 var(--fill),
-    rgba(255, 255, 255, 0.22) var(--fill)
+    var(--accent) var(--fill),
+    color-mix(in srgb, var(--np-fg) 22%, transparent) var(--fill)
   );
 }
 
 .nn-np .nn-range::-moz-range-track {
   background: linear-gradient(
     90deg,
-    #ebcda7 var(--fill),
-    rgba(255, 255, 255, 0.22) var(--fill)
+    var(--accent) var(--fill),
+    color-mix(in srgb, var(--np-fg) 22%, transparent) var(--fill)
   );
 }
 
@@ -544,7 +566,7 @@ body.has-audio-player .workspace {
 .nn-np-chapter {
   font-size: 13px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.68);
+  color: color-mix(in srgb, var(--np-fg) 68%, transparent);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -557,12 +579,12 @@ body.has-audio-player .workspace {
   line-height: 1.15;
   letter-spacing: -0.015em;
   margin: 8px 0 0;
-  color: #fff;
+  color: var(--np-fg);
 }
 
 .nn-np-by {
   margin-top: 8px;
-  color: rgba(255, 255, 255, 0.72);
+  color: color-mix(in srgb, var(--np-fg) 72%, transparent);
   font-size: 14.5px;
 }
 
@@ -599,7 +621,7 @@ body.has-audio-player .workspace {
   margin-top: 6px;
   font-size: 12.5px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.65);
+  color: color-mix(in srgb, var(--np-fg) 65%, transparent);
   font-variant-numeric: tabular-nums;
 }
 
@@ -632,7 +654,7 @@ body.has-audio-player .workspace {
 
 .nn-np-left {
   font-size: 13px;
-  color: rgba(255, 255, 255, 0.65);
+  color: color-mix(in srgb, var(--np-fg) 65%, transparent);
   margin-left: 4px;
 }
 
@@ -643,8 +665,8 @@ body.has-audio-player .workspace {
   grid-row: 1 / span 2;
   padding: 20px 10px 10px;
   border-radius: 22px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: color-mix(in srgb, var(--np-fg) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--np-fg) 11%, transparent);
   max-height: calc(100vh - 130px);
   display: flex;
   flex-direction: column;
@@ -657,7 +679,7 @@ body.has-audio-player .workspace {
   font-size: 11.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.6);
+  color: color-mix(in srgb, var(--np-fg) 60%, transparent);
   font-weight: 700;
 }
 
@@ -683,15 +705,15 @@ body.has-audio-player .workspace {
   border: 0;
   border-radius: 12px;
   background: none;
-  color: rgba(255, 255, 255, 0.76);
+  color: color-mix(in srgb, var(--np-fg) 76%, transparent);
   text-align: left;
   cursor: pointer;
   font-size: 13.5px;
 }
 
 .nn-np-chapters button:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
+  background: color-mix(in srgb, var(--np-fg) 8%, transparent);
+  color: var(--np-fg);
 }
 
 .nn-np-chapters .n {
@@ -714,14 +736,14 @@ body.has-audio-player .workspace {
 }
 
 .nn-np-chapters li.on button {
-  background: rgba(255, 255, 255, 0.13);
-  color: #fff;
+  background: color-mix(in srgb, var(--np-fg) 13%, transparent);
+  color: var(--np-fg);
   font-weight: 600;
 }
 
 .nn-np-chapters li.on .n {
   opacity: 1;
-  color: #ebcda7;
+  color: var(--accent);
 }
 
 /* ---- Direct /listen/:assetId route fallback ----------------------------- */
@@ -734,11 +756,18 @@ body.has-audio-player .workspace {
   text-align: center;
 }
 
+.nn-p-btn.nn-p-mini-close {
+  display: none;
+}
+
 /* ---- Responsive breakpoints --------------------------------------------- */
 
 @media (max-width: 1080px) {
   .nn-player {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .nn-p-btn.nn-p-mini-close {
+    display: grid;
   }
   .nn-p-center .nn-p-scrub {
     display: none;

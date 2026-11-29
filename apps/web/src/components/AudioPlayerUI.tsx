@@ -291,6 +291,16 @@ export function AudioPlayerUI() {
           </button>
         </div>
 
+        <button
+          type="button"
+          className="nn-p-btn nn-p-mini-close"
+          title="Close player"
+          aria-label="Close player"
+          onClick={player.close}
+        >
+          <X size={20} strokeWidth={1.8} />
+        </button>
+
         <div className="nn-p-mini-progress" aria-hidden="true">
           <i style={{ width: `${bookFrac * 100}%` }} />
         </div>
@@ -338,6 +348,15 @@ export function AudioPlayerUI() {
             ) : (
               "Mark finished"
             )}
+          </button>
+          <button
+            type="button"
+            className="nn-p-btn nn-np-exit"
+            onClick={player.close}
+            aria-label="Close player"
+            title="Close player"
+          >
+            <X size={22} strokeWidth={2} />
           </button>
         </header>
 

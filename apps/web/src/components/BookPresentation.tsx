@@ -178,13 +178,13 @@ export function BookHero({
             Narrated by {work.availability.primary_audio_narrators.join(", ")}
           </p>
         ) : null}
+        {children}
         {blurb && (
           <>
             <p className="nn-desc-label">Description</p>
             <p className="nn-book-synopsis">{blurb}</p>
           </>
         )}
-        {children}
       </div>
     </header>
   );

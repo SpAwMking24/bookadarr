@@ -2,7 +2,7 @@ name: bookadarr
 
 services:
   bookadarr:
-    image: ghcr.io/spawmking24/bookadarr:latest
+    image: ghcr.io/spawmking24/bookadarr:dev
     environment:
       PUID: 1000
       PGID: 1000

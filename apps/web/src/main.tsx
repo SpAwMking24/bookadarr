@@ -7,6 +7,7 @@ import SelectMenu from "./components/SelectMenu";
 import "./app.css";
 import "./premium.css";
 import "./mobile.css";
+import "./top-pills.css";
 
 document.documentElement.dataset.theme =
   localStorage.getItem("dewarr:theme") === "light" ? "light" : "dark";

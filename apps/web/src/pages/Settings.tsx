@@ -1,7 +1,9 @@
 import { Suspense, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, LogOut } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { api, result, setCsrf } from "../api/client";
 import { Link, Navigate, useLocation } from "react-router-dom";
-import { Loading } from "../components";
+import { Loading, Notice } from "../components";
 import { settingsSections } from "./SettingsSections";
 
 export default function Settings({
@@ -12,6 +14,15 @@ export default function Settings({
   permissions?: string[];
 }) {
   const sections = settingsSections(role, permissions);
+  const client = useQueryClient();
+  const logout = useMutation({
+    mutationFn: async () => result(await api.POST("/api/auth/logout")),
+    onSuccess: () => {
+      setCsrf("");
+      client.clear();
+      window.location.assign("/");
+    },
+  });
   const location = useLocation();
   const tabs = useRef<HTMLElement>(null);
   const [overflow, setOverflow] = useState({ left: false, right: false });
@@ -130,6 +141,18 @@ export default function Settings({
             {selected.content}
           </Suspense>
         </div>
+      </section>
+      <section className="settings-signout" aria-label="Account">
+        <Notice error={logout.error} />
+        <button
+          type="button"
+          className="settings-signout-button"
+          onClick={() => logout.mutate()}
+          disabled={logout.isPending}
+        >
+          <LogOut size={16} aria-hidden="true" />
+          {logout.isPending ? "Signing out…" : "Sign out"}
+        </button>
       </section>
     </div>
   );

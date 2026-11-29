@@ -1,0 +1,93 @@
+/* Top-bar tabs share the pill style of the All / Ebooks / Audiobooks chips. */
+.page-tabs,
+.app-shell .page-tabs {
+  gap: 8px;
+  border-bottom: 0;
+  align-items: center;
+  padding: 2px 0;
+}
+.page-tabs-bar {
+  border-bottom: 0;
+  align-items: center;
+}
+.page-tabs :is(a, button),
+.page-tabs-bar > .page-tabs :is(a, button) {
+  min-height: 34px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.page-tabs :is(a, button):hover {
+  background: transparent;
+  color: var(--text, inherit);
+}
+.page-tabs :is(a, button)[aria-current="page"],
+.page-tabs :is(a, button)[aria-current="page"]:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+.settings-signout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.settings-signout-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.settings-signout-button:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+}
+@media (max-width: 720px) {
+  /* Drop the logo row; keep the theme toggle floating top right. */
+  .app-shell .sidebar {
+    position: static;
+    padding: 0;
+    border-bottom: 0;
+    min-height: 0;
+  }
+  .app-shell .sidebar .brand {
+    display: none;
+  }
+  .app-shell .sidebar .nav-theme {
+    position: fixed;
+    top: calc(8px + env(safe-area-inset-top));
+    right: 12px;
+    z-index: 35;
+    width: 34px;
+    height: 34px;
+    flex-basis: 34px;
+    border: 1px solid var(--line);
+    background: var(--bg, #0d1016);
+    color: var(--muted);
+  }
+  .app-shell .main-content,
+  .app-shell .workspace {
+    padding-top: env(safe-area-inset-top);
+  }
+  .app-shell .page-tabs-bar {
+    padding-right: 46px;
+    margin-top: 0;
+  }
+}

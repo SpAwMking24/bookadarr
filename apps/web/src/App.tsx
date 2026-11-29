@@ -385,14 +385,6 @@ function Shell({ auth }: { auth: Auth }) {
             <img src="/assets/bookadarr-mark.png" width="40" height="40" alt="" />
             <span>Bookadarr</span>
           </NavLink>
-          <button
-            className="icon-button mobile-signout"
-            aria-label="Sign out"
-            onClick={() => logout.mutate()}
-            disabled={logout.isPending}
-          >
-            <LogOut size={18} />
-          </button>
           <nav
             id="main-navigation"
             aria-label="Main navigation"

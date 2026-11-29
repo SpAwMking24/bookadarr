@@ -57,15 +57,27 @@ interface PopoverState {
 
 function PlayerCover({
   src,
+  fallback,
   title,
   className,
 }: {
   src: string | null;
+  fallback?: string | null;
   title: string;
   className: string;
 }) {
-  if (src) {
-    return <img className={className} src={src} alt="" />;
+  const sources = [src, fallback].filter((value): value is string => !!value);
+  const [failed, setFailed] = useState(0);
+  const current = sources[failed];
+  if (current) {
+    return (
+      <img
+        className={className}
+        src={current}
+        alt=""
+        onError={() => setFailed((count) => count + 1)}
+      />
+    );
   }
   return (
     <div className={`${className} nn-p-faux`} aria-hidden="true">
@@ -116,6 +128,9 @@ export function AudioPlayerUI() {
 
   const { book, playing, buffering, finished, sheetOpen, duration, speed, sleep, chapters, chapterIndex, chapterBounds } =
     player;
+  const libraryCover = book.work_id
+    ? `/api/catalog/works/${book.work_id}/cover?medium=audio`
+    : null;
   const activeChapter = chapterIndex >= 0 ? chapters[chapterIndex] : null;
   const [chStart, chEnd] = chapterBounds;
   const chDuration = Math.max(0, chEnd - chStart);
@@ -175,6 +190,7 @@ export function AudioPlayerUI() {
         >
           <PlayerCover
             src={book.cover_url}
+            fallback={libraryCover}
             title={book.title}
             className="nn-p-cover"
           />
@@ -318,8 +334,10 @@ export function AudioPlayerUI() {
         <div className="nn-np-bg" aria-hidden="true">
           <div
             style={
-              book.cover_url
-                ? { backgroundImage: `url(${JSON.stringify(book.cover_url)})` }
+              book.cover_url || libraryCover
+                ? {
+                    backgroundImage: `url(${JSON.stringify(book.cover_url || libraryCover)})`,
+                  }
                 : undefined
             }
           />
@@ -384,6 +402,7 @@ export function AudioPlayerUI() {
           <div className="nn-np-art">
             <PlayerCover
               src={book.cover_url}
+              fallback={libraryCover}
               title={book.title}
               className="nn-np-cover"
             />
@@ -548,11 +567,11 @@ export function AudioPlayerUI() {
                 <Gauge size={16} aria-hidden="true" /> {speed}×
               </button>
               <button type="button" onClick={(e) => openPopover("sleep", e)}>
-                <Moon size={16} aria-hidden="true" /> {sleepLabel === "Sleep" ? "Sleep timer" : sleepLabel}
+                <Moon size={16} aria-hidden="true" /> {sleepLabel}
               </button>
               <button type="button" onClick={player.toggleFinished}>
                 <Check size={16} aria-hidden="true" />{" "}
-                {finished ? "Finished" : "Mark finished"}
+                {finished ? "Finished" : "Finish"}
               </button>
             </div>
 

@@ -1671,22 +1671,8 @@ a {
   object-fit: contain;
 }
 
-/* Author tiles: covers sit side by side, no overlap */
-.library-author-tile .library-group-covers {
-  width: auto;
-  flex: 1 1 0;
-  min-width: 0;
-  gap: 10px;
-  justify-content: flex-end;
-  align-items: center;
-}
-.library-author-tile .library-group-covers .book-cover,
-.library-author-tile .library-group-covers .book-cover + .book-cover,
-.library-author-tile .library-group-covers .book-cover:nth-child(3) {
-  flex: 0 1 84px;
-  width: auto;
-  min-width: 0;
-  max-width: 84px;
-  margin: 0;
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
+/* Overlapping cover stacks: keep each book's spine highlight inside its own cover */
+.library-group-covers .book-cover {
+  position: relative;
+  isolation: isolate;
 }

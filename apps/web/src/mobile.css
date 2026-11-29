@@ -503,3 +503,9 @@
     margin-top: 0;
   }
 }
+
+@media (max-width: 720px) {
+  .app-shell .sidebar .brand span {
+    display: none;
+  }
+}

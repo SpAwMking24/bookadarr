@@ -463,6 +463,7 @@ function Shell({ auth }: { auth: Auth }) {
               (location.pathname === "/discover" &&
                 !new URLSearchParams(location.search).get("view")) ||
               location.pathname === "/library" ||
+              location.pathname === "/requests" ||
               location.pathname === "/search"
             ) && (
               <form className="search" role="search" onSubmit={searchSubmit}>

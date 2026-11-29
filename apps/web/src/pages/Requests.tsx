@@ -66,29 +66,6 @@ export default function Requests({
             Completed
           </button>
         </div>
-        <div className="page-tabs-tools">
-          <label className="request-sort">
-            <span className="sr-only">Sort</span>
-            <select
-              aria-label="Sort downloads"
-              value={sort}
-              onChange={(event) =>
-                navigate(
-                  queryFor(
-                    status,
-                    event.target.value === "title" ? "title" : "newest",
-                  ),
-                )
-              }
-            >
-              <option value="newest">Newest</option>
-              <option value="title">Title</option>
-            </select>
-          </label>
-          <Link className="hero-button solid" to="/discover">
-            Find books
-          </Link>
-        </div>
       </div>
       <form
         className="request-search"

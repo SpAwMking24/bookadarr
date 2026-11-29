@@ -1,0 +1,133 @@
+/* Book cover appearance: html[data-cover-style] is set from Settings > General.
+   The default "3d" look is the base styling in premium.css. */
+
+/* Flat: no spine, page edge or depth */
+html[data-cover-style="flat"] .book-cover,
+html[data-cover-style="flat"] .request-cover,
+html[data-cover-style="flat"] .detail-cover {
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+html[data-cover-style="flat"] .book-cover::before,
+html[data-cover-style="flat"] .book-cover::after,
+html[data-cover-style="flat"] .detail-cover::before,
+html[data-cover-style="flat"] .detail-cover::after {
+  display: none;
+}
+html[data-cover-style="flat"] .book-card:hover .book-cover {
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.38);
+}
+
+/* Angled: turned so the spine and the cover are both visible */
+html[data-cover-style="angled"] .book-cover {
+  border-radius: 2px 6px 6px 2px;
+  transform: perspective(700px) rotateY(24deg);
+  transform-origin: 50% 50%;
+  margin-left: 9px;
+  box-shadow:
+    -2px 1px 0 #4a4036,
+    -4px 2px 0 #3b332b,
+    -6px 3px 0 #2e2822,
+    -8px 4px 0 #231f1a,
+    -14px 14px 22px rgba(0, 0, 0, 0.5);
+}
+html[data-cover-style="angled"] .book-cover::before {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.5) 0%,
+    rgba(255, 255, 255, 0.16) 3%,
+    rgba(0, 0, 0, 0.32) 6.5%,
+    rgba(255, 255, 255, 0.1) 9%,
+    transparent 14%,
+    transparent 92%,
+    rgba(0, 0, 0, 0.3) 100%
+  );
+}
+html[data-cover-style="angled"] .book-card:hover .book-cover {
+  transform: perspective(700px) rotateY(24deg) translateY(-5px);
+}
+
+/* Settings previews */
+.cover-style-setting {
+  border: 0;
+  padding: 0;
+  margin: 0 0 28px;
+}
+.cover-style-setting legend {
+  font-size: 15px;
+  font-weight: 700;
+  padding: 0;
+  margin-bottom: 4px;
+}
+.cover-style-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+  max-width: 560px;
+}
+.cover-style-option {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 14px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  cursor: pointer;
+  text-align: center;
+}
+.cover-style-option:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.cover-style-option input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  cursor: pointer;
+}
+.cover-style-option b {
+  font-size: 14px;
+}
+.cover-style-option small {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.25;
+}
+.cover-style-demo {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 92px;
+}
+.cover-style-demo i {
+  display: block;
+  position: relative;
+  width: 54px;
+  height: 80px;
+  background: linear-gradient(160deg, #b9854a, #6f4524);
+}
+.demo-flat i {
+  border-radius: 6px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.demo-3d i {
+  border-radius: 2px 6px 6px 2px;
+  box-shadow:
+    -3px 8px 14px rgba(0, 0, 0, 0.5),
+    inset 6px 0 0 -2px rgba(0, 0, 0, 0.35),
+    inset 8px 0 0 -4px rgba(255, 255, 255, 0.22);
+}
+.demo-angled i {
+  margin-left: 8px;
+  border-radius: 2px 6px 6px 2px;
+  transform: perspective(300px) rotateY(24deg);
+  box-shadow:
+    -2px 1px 0 #4a4036,
+    -4px 2px 0 #3b332b,
+    -6px 3px 0 #2e2822,
+    -8px 4px 0 #231f1a,
+    -10px 10px 14px rgba(0, 0, 0, 0.5);
+}

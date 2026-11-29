@@ -8,6 +8,7 @@ import "./app.css";
 import "./premium.css";
 import "./mobile.css";
 import "./top-pills.css";
+import "./cover-styles.css";
 
 document.documentElement.dataset.theme =
   localStorage.getItem("dewarr:theme") === "light" ? "light" : "dark";

@@ -605,3 +605,34 @@
     cursor: pointer;
   }
 }
+
+/* One cover size everywhere on phones: three across in every grid */
+@media (max-width: 720px) {
+  .app-shell .book-grid,
+  .app-shell .explore-books {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px 10px;
+  }
+  .app-shell .explore-books .cover-quick-add,
+  .app-shell .explore-books .quick-add,
+  .app-shell .explore-books .cover-formats,
+  .app-shell .explore-books .cover-owned,
+  .app-shell .book-grid .cover-quick-add,
+  .app-shell .book-grid .quick-add,
+  .app-shell .book-grid .cover-formats,
+  .app-shell .book-grid .cover-owned {
+    display: none;
+  }
+  .app-shell .explore-books .book-card h3,
+  .app-shell .book-grid .book-card h3 {
+    font-size: 12px;
+    margin-top: 6px;
+  }
+  .app-shell .explore-books .book-card p,
+  .app-shell .book-grid .book-card p {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

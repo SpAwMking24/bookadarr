@@ -1578,16 +1578,29 @@ a {
     padding: 12px;
     justify-content: center;
   }
+  .sidebar .brand span,
   .sidebar:hover .brand span,
   .sidebar:focus-within .brand span,
   .sidebar:hover .nav-count,
   .sidebar:focus-within .nav-count {
     display: none;
   }
+  .sidebar .brand,
   .sidebar:hover .brand,
   .sidebar:focus-within .brand {
     justify-content: center;
     padding: 0;
+    gap: 0;
+  }
+  .sidebar:hover .nav-theme,
+  .sidebar:focus-within .nav-theme {
+    font-size: 0;
+    justify-content: center;
+    padding: 10px;
+  }
+  .sidebar:hover .nav-theme::before,
+  .sidebar:focus-within .nav-theme::before {
+    display: inline;
   }
   .sidebar:hover .application-release,
   .sidebar:focus-within .application-release {
@@ -1675,4 +1688,28 @@ a {
 .library-group-covers .book-cover {
   position: relative;
   isolation: isolate;
+}
+
+.nn-book-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  color: var(--accent);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 150ms, color 150ms, transform 150ms;
+}
+.nn-book-icon-btn:hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  transform: scale(1.08);
+}
+.nn-book-icon-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }

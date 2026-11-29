@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { Link } from "react-router-dom";
-import { Heart, Star } from "lucide-react";
+import { Heart, Pencil, Star } from "lucide-react";
 import type { Work } from "../api/client";
 import type { components } from "../api/schema";
 import BookCover from "./BookCover";
@@ -30,6 +30,8 @@ export function BookHero({
   description,
   onAddToList,
   favourite = false,
+  onEditMetadata,
+  editingMetadata = false,
   headingRef,
   authorFollow,
   children,
@@ -46,6 +48,8 @@ export function BookHero({
   description?: string | null;
   onAddToList?: () => void;
   favourite?: boolean;
+  onEditMetadata?: () => void;
+  editingMetadata?: boolean;
   year?: number | null;
   language?: string | null;
   editions?: number;
@@ -125,6 +129,22 @@ export function BookHero({
               title={favourite ? "Remove from favourites" : "Add to favourites"}
             >
               <Heart size={18} aria-hidden="true" />
+            </button>
+          )}
+          {onEditMetadata && (
+            <button
+              type="button"
+              className={`nn-book-icon-btn${editingMetadata ? " is-active" : ""}`}
+              onClick={onEditMetadata}
+              aria-pressed={editingMetadata}
+              aria-label={
+                editingMetadata ? "Close metadata editor" : "Edit metadata"
+              }
+              title={
+                editingMetadata ? "Close metadata editor" : "Edit metadata"
+              }
+            >
+              <Pencil size={16} aria-hidden="true" />
             </button>
           )}
         </div>

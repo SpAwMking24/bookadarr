@@ -58,10 +58,13 @@ function ThemeToggle() {
   const [theme, setTheme] = useState(
     () => document.documentElement.dataset.theme || "dark",
   );
+  const label = theme === "light" ? "Dark theme" : "Light theme";
   return (
     <button
       type="button"
       className="nav-theme"
+      aria-label={label}
+      title={label}
       onClick={() => {
         const next = theme === "light" ? "dark" : "light";
         document.documentElement.dataset.theme = next;
@@ -69,7 +72,7 @@ function ThemeToggle() {
         setTheme(next);
       }}
     >
-      {theme === "light" ? "Dark theme" : "Light theme"}
+      {label}
     </button>
   );
 }

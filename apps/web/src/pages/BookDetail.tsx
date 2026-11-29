@@ -67,7 +67,7 @@ function BookDetailContent({
   canEdit: boolean;
   admin: boolean;
 }) {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const location = useLocation();
   const legacy =
     location.hash.slice(1) === "library-copies"
@@ -231,6 +231,17 @@ function BookDetailContent({
         description={description}
         onAddToList={canEdit ? () => favourite.toggle(work.id) : undefined}
         favourite={favourite.active}
+        onEditMetadata={
+          admin
+            ? () => {
+                const next = new URLSearchParams(params);
+                if (tab === "manage") next.delete("tab");
+                else next.set("tab", "manage");
+                setParams(next);
+              }
+            : undefined
+        }
+        editingMetadata={tab === "manage"}
         details={community.data}
         headingRef={heading}
         authorFollow={

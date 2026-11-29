@@ -203,7 +203,7 @@ function SignIn({ onSuccess }: { onSuccess: (auth: Auth) => void }) {
     <main className="auth-page">
       <div className="auth-intro">
         <div className="brand">
-          <img src="/assets/bookadarr-mark.png?v=2" width="40" height="40" alt="" />
+          <img src="/assets/bookadarr-mark.png?v=3" width="40" height="40" alt="" />
           <span>Bookadarr</span>
         </div>
         <h1>
@@ -382,7 +382,7 @@ function Shell({ auth }: { auth: Auth }) {
             {mobileMenu ? "Close menu" : "Menu"}
           </button>
           <NavLink to="/" className="brand">
-            <img src="/assets/bookadarr-mark.png?v=2" width="40" height="40" alt="" />
+            <img src="/assets/bookadarr-mark.png?v=3" width="40" height="40" alt="" />
             <span>Bookadarr</span>
           </NavLink>
           <nav

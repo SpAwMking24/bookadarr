@@ -649,9 +649,6 @@ function RequestCard({
           ) ?? request.reasons.find((item) => item.active)
         )?.id
       : undefined;
-  const cancelIndex = request.targets.findIndex(
-    (target) => target.state !== "satisfied",
-  );
   return (
     <tbody
       id={`request-${request.id}`}
@@ -755,19 +752,6 @@ function RequestCard({
                   )}
                   {mediumLabel(target.slot)}
                 </span>
-                {cancelReason && index === cancelIndex && (
-                  <button
-                    type="button"
-                    className="request-cancel"
-                    aria-label="Cancel request"
-                    title="Cancel request"
-                    data-danger
-                    disabled={busy}
-                    onClick={() => setWithdrawReason(cancelReason)}
-                  >
-                    <X size={12} aria-hidden />
-                  </button>
-                )}
               </td>
               <td>
                 {!actionOnly && (
@@ -869,33 +853,50 @@ function RequestCard({
                 </div>
               </td>
               <td>
-                <div className="request-transfer-progress">
-                  {target.state === "satisfied" ? (
-                    <span className="muted">Verified in library</span>
-                  ) : progress === 1 ? (
-                    <span className="muted">Download complete</span>
-                  ) : progress !== null ? (
-                    <>
-                      <span className="request-percent">
-                        {Math.round(progress * 100)}%
-                      </span>
-                      <progress
-                        max={1}
-                        value={progress}
-                        aria-label={`${request.work_title} ${mediumLabel(target.slot).toLowerCase()} download progress`}
-                      />
-                    </>
-                  ) : active ? (
-                    <span className="muted">Connecting…</span>
-                  ) : (
-                    <span className="muted">—</span>
+                <div className="request-progress-line">
+                  <div className="request-progress-body">
+                    <div className="request-transfer-progress">
+                      {target.state === "satisfied" ? (
+                        <span className="muted">Verified in library</span>
+                      ) : progress === 1 ? (
+                        <span className="muted">Download complete</span>
+                      ) : progress !== null ? (
+                        <>
+                          <span className="request-percent">
+                            {Math.round(progress * 100)}%
+                          </span>
+                          <progress
+                            max={1}
+                            value={progress}
+                            aria-label={`${request.work_title} ${mediumLabel(target.slot).toLowerCase()} download progress`}
+                          />
+                        </>
+                      ) : active ? (
+                        <span className="muted">Connecting…</span>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </div>
+                    {telemetry && (
+                      <p className="request-transfer-telemetry muted">
+                        {telemetry}
+                      </p>
+                    )}
+                  </div>
+                  {cancelReason && target.state !== "satisfied" && (
+                    <button
+                      type="button"
+                      className="request-cancel"
+                      aria-label="Cancel request"
+                      title="Cancel request"
+                      data-danger
+                      disabled={busy}
+                      onClick={() => setWithdrawReason(cancelReason)}
+                    >
+                      <X size={12} aria-hidden />
+                    </button>
                   )}
                 </div>
-                {telemetry && (
-                  <p className="request-transfer-telemetry muted">
-                    {telemetry}
-                  </p>
-                )}
               </td>
             </tr>
             {isExpanded && (

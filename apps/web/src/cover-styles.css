@@ -494,3 +494,22 @@ dialog,
     box-shadow: 14px 22px 40px rgb(0 0 0 / 38%);
   }
 }
+
+/* Downloads: cancel X sits at the far right of each line; medium text follows the theme. */
+.request-ledger .request-medium {
+  color: var(--text);
+}
+.request-ledger .request-progress-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.request-ledger .request-progress-body {
+  min-width: 0;
+  flex: 1;
+}
+.request-ledger .request-progress-line .request-cancel {
+  flex: none;
+  margin: 0;
+}

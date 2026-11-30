@@ -475,3 +475,22 @@ dialog,
   --request-surface: var(--frost);
   --request-header: color-mix(in srgb, var(--surface) 70%, transparent);
 }
+
+/* Book page (wide screens): a narrower glass box with a larger jacket that
+   overhangs its top-right corner. */
+@media (min-width: 900px) {
+  .reader-page .book-detail-hero.nn-book-card {
+    width: 76%;
+    max-width: 880px;
+    grid-template-columns: minmax(0, 1fr) 130px;
+    overflow: visible;
+    margin-top: 28px;
+  }
+  .book-detail-hero.nn-book-card .reader-cover-wrap {
+    width: 250px;
+    margin: -56px -120px 0 0;
+  }
+  .book-detail-hero.nn-book-card .reader-cover-wrap .book-cover {
+    box-shadow: 14px 22px 40px rgb(0 0 0 / 38%);
+  }
+}

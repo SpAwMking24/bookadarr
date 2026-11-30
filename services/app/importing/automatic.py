@@ -903,6 +903,16 @@ async def run(identifier):
                 if isinstance(error, HTTPException)
                 else "File evidence changed; review this automatic import"
             )
+            retries = int((row.evidence or {}).get("evidence_retries", 0))
+            if not isinstance(error, HTTPException) and retries < 3:
+                # Files changed under the plan (for example a late rescan): re-check
+                # them from scratch a few times before asking anyone to look.
+                row.evidence = {**(row.evidence or {}), "evidence_retries": retries + 1}
+                row.state = "inspecting"
+                row.message = "Files changed during the check; checking them again"
+                operation.job_id = await enqueue(
+                    db, "organization.automatic", automatic_id=str(row.id)
+                )
         operation.status = (
             "failed"
             if row.state == "held"

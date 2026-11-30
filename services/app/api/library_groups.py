@@ -65,7 +65,11 @@ def group_rows(user, kind, medium, library_id):
             .join(listed, true())
             .subquery()
         )
-        names = func.regexp_split_to_table(credits.c.credit, CREDIT_SPLIT).table_valued("value")
+        names = (
+            func.regexp_split_to_table(credits.c.credit, CREDIT_SPLIT)
+            .table_valued("value")
+            .render_derived()
+        )
         raw = (
             select(
                 credits.c.work_id,

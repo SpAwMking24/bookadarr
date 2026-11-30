@@ -522,7 +522,11 @@ dialog,
   font-size: 15px;
 }
 
-/* Book page box: stronger blur than other frosted boxes. */
+/* Book page box: keep content above the full-page cover backdrop and blur it strongly. */
+.reader-page:has(.book-backdrop) > :not(.book-backdrop) {
+  position: relative;
+  z-index: 1;
+}
 .reader-page .book-detail-hero.nn-book-card,
 .reader-hero.nn-book-card {
   background: var(--frost);

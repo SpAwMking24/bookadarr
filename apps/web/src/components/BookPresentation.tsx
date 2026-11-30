@@ -147,7 +147,7 @@ export function BookHero({
     return () => node.removeEventListener("load", sync, true);
   }, [title, cover, work?.id]);
   return (
-    <header className="reader-hero book-detail-hero nn-book-card">
+    <>
       {backdrop && (
         <div
           className="book-backdrop"
@@ -155,6 +155,7 @@ export function BookHero({
           style={{ backgroundImage: `url("${backdrop.replace(/"/g, "%22")}")` }}
         />
       )}
+      <header className="reader-hero book-detail-hero nn-book-card">
       <div className="reader-cover-wrap" ref={coverWrap}>
         <BookCover
           detail
@@ -260,7 +261,8 @@ export function BookHero({
         {children}
         <BookPreview title={title} author={authors[0]} isbns={isbns} />
       </div>
-    </header>
+      </header>
+    </>
   );
 }
 

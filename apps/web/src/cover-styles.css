@@ -209,21 +209,20 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
   }
 }
 
-/* Same number of covers across Discover and My library: 5 on desktop, 4 on tablets, 3 on phones. */
+/* Same cover sizing across Discover and My library; 4 on tablets, 3 on phones. */
+/* On desktop the count follows the screen: covers keep a steady size, so wide
+   monitors show more per row (5 at about 1200px wide). */
 .book-grid,
 .explore-books,
 .library-grid {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 26px 20px;
 }
 .discovery-shelf,
 .explore .discovery-shelf {
   --shelf-gap: 20px;
-  --shelf-cols: 5;
   gap: var(--shelf-gap);
-  grid-auto-columns: calc(
-    (100% - (var(--shelf-cols) - 1) * var(--shelf-gap)) / var(--shelf-cols)
-  );
+  grid-auto-columns: 170px;
 }
 @media (max-width: 1000px) {
   .book-grid,
@@ -234,6 +233,9 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
   .discovery-shelf,
   .explore .discovery-shelf {
     --shelf-cols: 4;
+    grid-auto-columns: calc(
+      (100% - (var(--shelf-cols) - 1) * var(--shelf-gap)) / var(--shelf-cols)
+    );
   }
 }
 @media (max-width: 720px) {
@@ -247,6 +249,9 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
   .explore .discovery-shelf {
     --shelf-gap: 10px;
     --shelf-cols: 3;
+    grid-auto-columns: calc(
+      (100% - (var(--shelf-cols) - 1) * var(--shelf-gap)) / var(--shelf-cols)
+    );
   }
 }
 

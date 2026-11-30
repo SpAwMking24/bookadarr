@@ -455,9 +455,7 @@ a {
   grid-template-columns: minmax(150px, 196px) minmax(0, 1fr);
   gap: 32px;
   align-items: start;
-  background: color-mix(in srgb, var(--surface) 50%, transparent);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
   border-radius: 20px;
   padding: 28px 32px;
@@ -1424,9 +1422,7 @@ a {
     gap: 40px;
     padding: 30px 40px 32px;
     align-items: start;
-    background: color-mix(in srgb, var(--bg-2) 46%, transparent);
-    -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px);
+    background: color-mix(in srgb, var(--bg-2) 70%, transparent);
     border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
     border-radius: 28px;
     box-shadow: 0 18px 50px rgb(0 0 0 / 38%);

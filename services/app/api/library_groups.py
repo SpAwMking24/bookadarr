@@ -37,7 +37,7 @@ class LibraryGroupPage(BaseModel):
 
 
 # Splits joint credits on commas, semicolons, ampersands and "and", but keeps "Name, Jr.".
-CREDIT_SPLIT = r"(?i)\s*(?:[;&]|,(?!\s*(?:jr|sr|ii|iii|iv)\b)|\s+and\s+)\s*"
+CREDIT_SPLIT = r"(?i)\s*(?:[;&]|,(?!\s*(?:jr|sr|ii|iii|iv)\y)|\s+and\s+)\s*"
 
 
 def normalized(value):
@@ -59,15 +59,21 @@ def group_rows(user, kind, medium, library_id):
     if kind == "authors":
         # "Clive Cussler and Dirk Cussler" is two people: every co-author gets the book.
         listed = func.jsonb_array_elements_text(Work.authors).table_valued("value")
-        names = func.regexp_split_to_table(listed.c.value, CREDIT_SPLIT).table_valued("value")
+        credits = (
+            select(Work.id.label("work_id"), listed.c.value.label("credit"))
+            .select_from(Work)
+            .join(listed, true())
+            .subquery()
+        )
+        names = func.regexp_split_to_table(credits.c.credit, CREDIT_SPLIT).table_valued("value")
         raw = (
             select(
-                Work.id.label("work_id"),
+                credits.c.work_id,
                 names.c.value.label("name"),
                 cast(literal(None), Text).label("external_id"),
             )
-            .join(owned, owned.c.work_id == Work.id)
-            .join(listed, true())
+            .select_from(credits)
+            .join(owned, owned.c.work_id == credits.c.work_id)
             .join(names, true())
         ).subquery()
     else:

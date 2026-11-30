@@ -1,7 +1,7 @@
 name: Publish container
 on:
   push:
-    branches: [main]
+    # Release images are published on version tags only; main builds use "Publish dev image".
     tags: ['v*']
   workflow_dispatch:
 permissions:

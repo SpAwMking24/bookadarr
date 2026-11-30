@@ -158,3 +158,53 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
   border-radius: 10px;
   background: #fff;
 }
+
+/* Book card header: title with heart and pencil on line one, author on line two. */
+.nn-book-title-row {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 10px;
+}
+.nn-book-title-row h1 {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nn-book-title-row > button,
+.nn-book-title-row > a {
+  flex: 0 0 auto;
+}
+.nn-book-card .nn-book-author {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.nn-book-card .nn-book-author > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nn-book-card .nn-book-author > :last-child:not(span),
+.nn-book-card .nn-book-author > details,
+.nn-book-card .nn-book-author > button {
+  flex: 0 0 auto;
+}
+.nn-carousel-heading {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+@media (max-width: 720px) {
+  /* Synopsis label sits directly above its text, below the cover. */
+  .app-shell .nn-book-card .nn-desc-label {
+    clear: both;
+    padding-top: 6px;
+  }
+  .app-shell .nn-book-card .nn-book-title-row h1 {
+    font-size: 17px;
+  }
+}

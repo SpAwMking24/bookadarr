@@ -129,6 +129,7 @@ export default function RelatedCarousel({
   if (entries.length === 0) return null;
   return (
     <section className="nn-carousel-section" aria-label="Related books">
+      <h2 className="nn-carousel-heading">Related books</h2>
       <div className="nn-carousel" role="list">
         {entries.map((entry) => (
           <Link

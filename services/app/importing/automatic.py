@@ -472,8 +472,7 @@ def content_reason(group, files, release, *, omitted_audio_paths=None):
             return "This ebook grouping needs completeness review"
         return None
     if any(
-        file["extension"] not in {"m4b", "mp3", "flac", "aac", "ogg", "opus"}
-        for file in selected
+        file["extension"] not in {"m4b", "mp3", "flac", "aac", "ogg", "opus"} for file in selected
     ):
         return "This audio format needs completeness review"
     if omitted_audio_paths is not None:
@@ -597,9 +596,7 @@ async def plan_ready(db, row, selection, inspection, approver, destination, curr
     requested_works = [await canonical_work(db, work_id) for work_id in works]
     requested_titles = [work.title for work in requested_works]
     requested_authors = [name for work in requested_works for name in (work.authors or [])]
-    groups, ignored = relevant_groups(
-        grouping.groups, files, requested_titles, requested_authors
-    )
+    groups, ignored = relevant_groups(grouping.groups, files, requested_titles, requested_authors)
     skipped.extend(ignored)
     ignored_paths = sorted({path for item in ignored for path in item.get("paths", [])})
     for group in groups:
@@ -612,7 +609,9 @@ async def plan_ready(db, row, selection, inspection, approver, destination, curr
         from app.importing.collection_recordings import conflict as recording_conflict
 
         reason = reason or recording_conflict(members, group, match.evidence)
-        if reason and ("partial content" in reason or "incomplete" in reason):
+        if reason and (
+            "partial content" in reason or "incomplete" in reason or "larger recording" in reason
+        ):
             release_rejection = True
         if not reason:
             unresolved.append(match)
@@ -884,9 +883,7 @@ async def run(identifier):
                 else:
                     inspection = await db.get(DownloadInspection, row.inspection_id)
                     if inspection.state == "failed":
-                        raise HTTPException(
-                            422, "File inspection failed; trying next download"
-                        )
+                        raise HTTPException(422, "File inspection failed; trying next download")
                     if inspection.state == "ready":
                         await plan_ready(
                             db, row, selection, inspection, approver, destination, current

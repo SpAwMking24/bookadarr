@@ -542,3 +542,9 @@ dialog,
 .hero-desc p {
   -webkit-line-clamp: 4;
 }
+
+/* Dark theme: frosted boxes at 75% opacity. */
+:root:not([data-theme="light"]) {
+  --frost: color-mix(in srgb, var(--surface) 75%, transparent);
+  --request-surface: var(--frost);
+}

@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, result } from "../api/client";
 import { browseCache } from "../queryPolicies";
 import { coverImage } from "../coverImages";
 import { useCollections } from "./DiscoveryCollections";
 
-const GENRES = [
+export const GENRES = [
   { slug: "romance", label: "Romance", bg: "linear-gradient(135deg, #9b2c4e, #661932)" },
   { slug: "mystery", label: "Mystery", bg: "linear-gradient(135deg, #4b478b, #2a2757)" },
   { slug: "fantasy", label: "Fantasy", bg: "linear-gradient(135deg, #1e605b, #113936)" },
@@ -18,7 +18,7 @@ const GENRES = [
 ] as const;
 
 /** Words that place a book or collection in each genre tile. */
-const GENRE_TERMS: Record<string, string[]> = {
+export const GENRE_TERMS: Record<string, string[]> = {
   romance: ["romance", "romantasy"],
   mystery: ["mystery", "detective", "whodunit"],
   fantasy: ["fantasy", "romantasy"],
@@ -41,7 +41,7 @@ type HighlightAuthor = {
   image_url?: string | null;
 };
 
-function AuthorAvatar({ author }: { author: HighlightAuthor }) {
+export function AuthorAvatar({ author }: { author: HighlightAuthor }) {
   const [failed, setFailed] = useState(false);
   const src =
     author.image_url && !failed
@@ -64,6 +64,62 @@ function AuthorAvatar({ author }: { author: HighlightAuthor }) {
   );
 }
 
+export type TrendingAuthor = HighlightAuthor & { genres: string[] };
+
+/** Authors of the trending books, with the genres their books carry. */
+export function useTrendingAuthors(pages: number) {
+  const queries = useQueries({
+    queries: Array.from({ length: pages }, (_, i) => ({
+      queryKey: ["trending-authors", i + 1],
+      ...browseCache,
+      staleTime: 300_000,
+      retry: false,
+      queryFn: async ({ signal }: { signal: AbortSignal }) =>
+        result(
+          await api.GET("/api/discovery/hardcover/{shelf}", {
+            signal,
+            params: { path: { shelf: "trending" }, query: { page: i + 1 } },
+          }),
+        ),
+    })),
+  });
+  const seen = new Map<string, TrendingAuthor>();
+  for (const q of queries) {
+    for (const item of q.data?.items || []) {
+      const genres = (item.book.genres || []).map((g) => g.toLowerCase());
+      const names: HighlightAuthor[] = [
+        ...(item.book.author_profiles || []).map((p) => ({
+          name: (p.name || "").trim(),
+          external_id: p.external_id,
+          image_url: p.image_url,
+        })),
+        ...(item.book.authors || []).map((n) => ({ name: n.trim() })),
+      ];
+      for (const a of names) {
+        if (!a.name) continue;
+        const key = a.name.toLowerCase();
+        const existing = seen.get(key);
+        if (!existing) seen.set(key, { ...a, genres: [...genres] });
+        else {
+          existing.external_id ||= a.external_id;
+          existing.image_url ||= a.image_url;
+          for (const g of genres)
+            if (!existing.genres.includes(g)) existing.genres.push(g);
+        }
+      }
+    }
+  }
+  return {
+    authors: Array.from(seen.values()),
+    loading: queries.some((q) => q.isPending),
+  };
+}
+
+export function authorHasGenre(author: TrendingAuthor, slug: string) {
+  const terms = GENRE_TERMS[slug] || [slug.replace(/-/g, " ")];
+  return author.genres.some((g) => terms.some((t) => g.includes(t)));
+}
+
 /** NovelNest-style Authors avatar strip and 4x2 coloured Genre tiles. */
 export default function DiscoverHighlights() {
   const trending = useQuery({
@@ -81,41 +137,8 @@ export default function DiscoverHighlights() {
   });
 
   const items = trending.data?.items || [];
-  const seen = new Map<string, HighlightAuthor>();
-  for (const item of items) {
-    const profiles = item.book.author_profiles || [];
-    for (const profile of profiles) {
-      const name = profile.name?.trim();
-      if (!name) continue;
-      const key = name.toLowerCase();
-      const existing = seen.get(key);
-      if (!existing) {
-        if (seen.size >= 8) break;
-        seen.set(key, {
-          name,
-          external_id: profile.external_id,
-          image_url: profile.image_url,
-        });
-      } else {
-        if (!existing.external_id && profile.external_id) {
-          existing.external_id = profile.external_id;
-        }
-        if (!existing.image_url && profile.image_url) {
-          existing.image_url = profile.image_url;
-        }
-      }
-    }
-    for (const raw of item.book.authors || []) {
-      const name = raw.trim();
-      if (!name) continue;
-      const key = name.toLowerCase();
-      if (!seen.has(key)) {
-        if (seen.size >= 8) break;
-        seen.set(key, { name });
-      }
-    }
-  }
-  const authors = Array.from(seen.values()).slice(0, 8);
+  // More authors than one row holds; the row shows as many as the screen fits.
+  const authors = useTrendingAuthors(2).authors.slice(0, 40);
 
   const collections = useCollections({ limit: 100 });
   // Two or three covers that really belong to the genre, rotated daily so the
@@ -149,7 +172,7 @@ export default function DiscoverHighlights() {
         <section className="nn-section" aria-label="Featured authors">
           <div className="nn-section-head">
             <h2>Authors</h2>
-            <Link className="shelf-action" to="/discover?view=browse">
+            <Link className="shelf-action" to="/discover?view=authors">
               view all
             </Link>
           </div>

@@ -363,3 +363,33 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
     transform-origin: right bottom;
   }
 }
+
+/* Home authors: one row that shows as many authors as the screen fits. */
+.nn-highlights .nn-authors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 84px);
+  grid-template-rows: auto;
+  grid-auto-rows: 0;
+  justify-content: space-between;
+  gap: 0 24px;
+  overflow: hidden;
+  padding-bottom: 8px;
+}
+.nn-highlights .nn-authors .nn-author {
+  width: 84px;
+}
+@media (max-width: 720px) {
+  .nn-highlights .nn-authors {
+    display: flex;
+    overflow-x: auto;
+  }
+}
+/* Authors page. */
+.nn-authors-page .library-media-chips {
+  margin-bottom: 22px;
+}
+.nn-authors-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 26px 16px;
+}

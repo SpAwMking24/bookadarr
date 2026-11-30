@@ -45,6 +45,7 @@ import {
   genreLabel,
   useCollections,
 } from "../components/DiscoveryCollections";
+import AuthorsBrowse from "../components/AuthorsBrowse";
 import ReleaseCalendar, { UpcomingShelf } from "./ReleaseCalendar";
 
 const views = [
@@ -80,6 +81,8 @@ export default function Discover({ canEdit = true }: { canEdit?: boolean }) {
         />
       ) : view === "home" ? (
         <Home canEdit={canEdit} />
+      ) : view === "authors" ? (
+        <AuthorsBrowse />
       ) : view === "browse" ? (
         <Browse />
       ) : view === "calendar" ? (

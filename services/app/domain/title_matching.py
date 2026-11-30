@@ -73,6 +73,28 @@ def primary(value):
     return tokens
 
 
+_SERIES_TAIL = re.compile(
+    r"(?:book|volume|vol|part)\s+(?:\d+|[a-z]+)\s+(?:of|in)\s+(?:the\s+)?[^\W\d_][\w\s'’-]*"
+)
+
+
+def _names_series_position(longer, shorter):
+    """True when a title is the other plus 'Book N of the <Series>'.
+
+    Listings often append the series position to the title. The base title must
+    match exactly, and titles that contain numbers themselves are left alone.
+    """
+    a, b = words(longer), words(shorter)
+    if not b or len(a) <= len(b) or any(c.isdigit() for v in b for c in v):
+        return False
+    base_a = primary(" ".join(a))
+    base_b = primary(" ".join(b))
+    if base_a[: len(base_b)] != base_b:
+        return False
+    tail = " ".join(base_a[len(base_b) :])
+    return bool(_SERIES_TAIL.fullmatch(tail))
+
+
 def compatible_title(left, right, *, identified=False, allow_extra_subtitle=False):
     """Accept omitted descriptive subtitles; minor variants need a verified ID.
 
@@ -83,6 +105,8 @@ def compatible_title(left, right, *, identified=False, allow_extra_subtitle=Fals
     if not left or not right:
         return False
     if words(left) == words(right):
+        return True
+    if _names_series_position(left, right) or _names_series_position(right, left):
         return True
     if distinct_work_subtitle(left) or distinct_work_subtitle(right):
         return False

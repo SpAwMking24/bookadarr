@@ -260,6 +260,18 @@ export default function ActivityRequests({
     },
     onSuccess: refresh,
   });
+  // Requests whose every format is verified in the library are tidied away.
+  const visible = (requests.data?.items ?? []).filter(
+    (request) =>
+      status === "library" ||
+      !(
+        request.targets.length > 0 &&
+        request.targets.every((target) => target.state === "satisfied") &&
+        request.reasons.some((reason) => reason.active) &&
+        request.approval_status !== "pending" &&
+        request.approval_status !== "declined"
+      ),
+  );
   return (
     <section className="requests-board" aria-label="Requests">
       <Notice
@@ -281,13 +293,17 @@ export default function ActivityRequests({
         <>
           <p className="requests-count muted" role="status">
             {requestCountLabel(
-              requests.data.items.length,
-              requests.data.total,
+              visible.length,
+              Math.max(
+                visible.length,
+                requests.data.total -
+                  (requests.data.items.length - visible.length),
+              ),
               !!requests.data.total_bounded,
               requests.hasNextPage,
             )}
           </p>
-          {!requests.data.items.length && !requests.hasNextPage && (
+          {!visible.length && !requests.hasNextPage && (
             <p className="requests-empty">{emptyCopy[status]}</p>
           )}
           <div className="request-ledger-scroll">
@@ -303,7 +319,7 @@ export default function ActivityRequests({
                   <th>Progress</th>
                 </tr>
               </thead>
-              {requests.data.items.map((request) => (
+              {visible.map((request) => (
                 <RequestCard
                   key={request.id}
                   request={request}

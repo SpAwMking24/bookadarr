@@ -276,3 +276,11 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
   overflow: visible;
   text-overflow: clip;
 }
+
+/* Downloads follows the app theme instead of its own navy palette. */
+.requests-page {
+  --request-surface: color-mix(in srgb, var(--surface) 70%, transparent);
+  --request-header: color-mix(in srgb, var(--surface) 90%, transparent);
+  --request-text: var(--text);
+  --request-accent: var(--accent);
+}

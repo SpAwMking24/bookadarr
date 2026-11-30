@@ -24,6 +24,25 @@ MAX_EXPANDED = 512 * 1024 * 1024
 MAX_PIXELS = 32_000_000
 IMAGE_FORMATS = {"jpg": "JPEG", "jpeg": "JPEG", "png": "PNG", "webp": "WEBP"}
 
+# Scanner and archiver leftovers that never affect the pages themselves.
+HARMLESS_CBZ_EXTRAS = {
+    "txt",
+    "nfo",
+    "xml",
+    "db",
+    "ini",
+    "url",
+    "json",
+    "sfv",
+    "md5",
+    "sha1",
+    "nomedia",
+    "log",
+    "htm",
+    "html",
+    "thumbs",
+}
+
 
 def text(value):
     return value.strip()[:600] if isinstance(value, str) and value.strip() else None
@@ -118,7 +137,9 @@ def inspect_cbz(fd):
                 if comic_info is not None or entry.file_size > 1024 * 1024:
                     raise InspectionError("CBZ metadata is ambiguous or exceeds supported limits")
                 comic_info = entry
-            elif extension not in {"txt", "nfo", "xml"}:
+            elif extension not in HARMLESS_CBZ_EXTRAS and not PurePosixPath(
+                entry.filename
+            ).name.startswith((".", "~")):
                 raise InspectionError("CBZ contains unsupported page or embedded file types")
         if not 0 < len(pages) <= MAX_PAGES:
             raise InspectionError("CBZ needs readable image pages within supported limits")

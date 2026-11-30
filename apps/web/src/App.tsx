@@ -471,7 +471,7 @@ function Shell({ auth }: { auth: Auth }) {
               </form>
             )}
             <div className="topbar-actions">
-              <ConnectionHealth />
+              {auth.user.role === "admin" && <ConnectionHealth />}
               <div className="topbar-profile">
                 <div
                   className="avatar"

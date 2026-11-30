@@ -431,7 +431,12 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
   color: var(--muted, var(--text));
 }
 
-/* Frosted-glass boxes: translucent surface with a soft blur behind. */
+/* Frosted-glass boxes: one shared level (matches the release search progress box). */
+:root {
+  --frost: color-mix(in srgb, var(--surface) 58%, transparent);
+  --frost-line: color-mix(in srgb, var(--line) 80%, transparent);
+  --frost-blur: blur(18px) saturate(140%);
+}
 .notice,
 .download-review,
 .library-filters,
@@ -443,9 +448,30 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
 .source-table-scroll,
 .recovery-panel,
 details.panel,
-.panel {
-  background: color-mix(in srgb, var(--surface) 38%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  backdrop-filter: blur(18px) saturate(140%);
-  border-color: color-mix(in srgb, var(--line) 70%, transparent);
+.panel,
+dialog,
+[role="dialog"],
+.activity-row,
+.import-flow,
+.library-group-card,
+.review-report,
+.listen-embedded,
+.settings-section-body,
+.settings-section-body .panel,
+.reviews-summary,
+.metadata-workflow .book-match,
+.release-media-info,
+.list-refresh-menu,
+.application-release-dialog,
+.collection-actions,
+.collection-extra,
+.mam-network {
+  background: var(--frost);
+  -webkit-backdrop-filter: var(--frost-blur);
+  backdrop-filter: var(--frost-blur);
+  border-color: var(--frost-line);
+}
+:root {
+  --request-surface: var(--frost);
+  --request-header: color-mix(in srgb, var(--surface) 70%, transparent);
 }

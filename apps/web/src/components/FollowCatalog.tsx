@@ -90,10 +90,30 @@ export default function FollowCatalog({
     if (follow.isSuccess)
       followedButton.current?.focus({ preventScroll: true });
   }, [follow.isSuccess]);
+  const [confirmed, setConfirmed] = useState(false);
+  useEffect(() => {
+    if (!iconOnly || !follow.isSuccess) return;
+    setConfirmed(true);
+    const timer = window.setTimeout(() => setConfirmed(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [iconOnly, follow.isSuccess]);
   const error = follow.error || unfollow.error || query.error;
   return (
     <span className="catalog-follow-control">
-      {existing ? (
+      {existing && iconOnly ? (
+        <button
+          ref={followedButton}
+          type="button"
+          className={`following-toggle follow-icon-only is-following${confirmed ? " is-confirmed" : ""}`}
+          disabled={saving}
+          onClick={() => unfollow.mutate(existing.list_id)}
+          aria-label={"Following " + name + ". Press to unfollow."}
+          title={"Following " + name + ". Press to unfollow."}
+        >
+          <Check size={11} aria-hidden="true" />
+          {confirmed && <span className="follow-word">Following</span>}
+        </button>
+      ) : existing ? (
         <button
           ref={followedButton}
           type="button"
@@ -119,7 +139,7 @@ export default function FollowCatalog({
           aria-label={iconOnly ? "Follow " + name : undefined}
           title={iconOnly ? "Follow " + name : undefined}
         >
-          <Plus size={iconOnly ? 16 : 14} aria-hidden="true" />
+          <Plus size={iconOnly ? 11 : 14} aria-hidden="true" />
           {iconOnly ? null : saving
             ? "Following…"
             : kind === "author"
@@ -129,7 +149,7 @@ export default function FollowCatalog({
               : "Follow future additions"}
         </button>
       )}
-      {follow.isSuccess && existing && (
+      {follow.isSuccess && existing && !iconOnly && (
         <span className="follow-feedback" role="status">
           Following {name}.
         </span>

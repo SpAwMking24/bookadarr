@@ -1,6 +1,5 @@
 import { usePagedQuery } from "../hooks/usePagedQuery";
 import InfiniteScroll from "../components/InfiniteScroll";
-import Catalog from "./Catalog";
 import LibraryGroups from "../components/LibraryGroups";
 import BookDialog from "../components/BookDialog";
 import { lazy, Suspense, useState } from "react";
@@ -47,7 +46,6 @@ export default function MyLibrary({
     )
       ? rawLibrary
       : "";
-  const saved = params.get("view") === "saved";
   const followingView = canEdit && params.get("view") === "following";
   const groupView =
     params.get("view") === "authors" || params.get("view") === "series"
@@ -84,7 +82,7 @@ export default function MyLibrary({
         <nav className="page-tabs" aria-label="Library shelves">
           <Link
             to="/library"
-            aria-current={!saved && !groupView && !followingView ? "page" : undefined}
+            aria-current={!groupView && !followingView ? "page" : undefined}
           >
             In my libraries
           </Link>
@@ -99,12 +97,6 @@ export default function MyLibrary({
             aria-current={groupView === "series" ? "page" : undefined}
           >
             Series
-          </Link>
-          <Link
-            to="/library?view=saved"
-            aria-current={saved ? "page" : undefined}
-          >
-            All saved titles
           </Link>
         </nav>
       </div>
@@ -122,8 +114,6 @@ export default function MyLibrary({
             canEdit={canEdit}
           />
         </>
-      ) : saved ? (
-        <Catalog canEdit={canEdit} />
       ) : (
         <>
           <Notice error={libraries.error} />

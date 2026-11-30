@@ -210,26 +210,20 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
 }
 
 /* Same cover sizing across Discover and My library; 4 on tablets, 3 on phones. */
-/* On desktop the count follows the screen: covers keep a steady size, so wide
-   monitors show more per row (5 at about 1200px wide). */
+/* On desktop Discover uses the My library sizing: the count follows the screen. */
 .book-grid,
 .explore-books,
 .library-grid {
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 26px 20px;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 22px 16px;
 }
 .discovery-shelf,
 .explore .discovery-shelf {
-  --shelf-gap: 20px;
+  --shelf-gap: 16px;
   gap: var(--shelf-gap);
-  grid-auto-columns: 170px;
+  grid-auto-columns: 148px;
 }
 @media (max-width: 1000px) {
-  .book-grid,
-  .explore-books,
-  .library-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
   .discovery-shelf,
   .explore .discovery-shelf {
     --shelf-cols: 4;
@@ -288,4 +282,43 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
   --request-header: color-mix(in srgb, var(--surface) 90%, transparent);
   --request-text: var(--text);
   --request-accent: var(--accent);
+}
+
+/* Follow button beside the author name: half size, with a brief confirmation. */
+.catalog-follow-control .follow-icon-only {
+  width: 15px;
+  height: 15px;
+  min-height: 0;
+  line-height: 1;
+  border-radius: 999px;
+}
+.catalog-follow-control .follow-icon-only.is-following {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  padding: 0 4px;
+  background: transparent;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+.catalog-follow-control .follow-icon-only.is-following:not(.is-confirmed) {
+  width: 15px;
+  padding: 0;
+  justify-content: center;
+}
+.follow-icon-only .follow-word {
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  animation: follow-word-fade 3s ease forwards;
+}
+@keyframes follow-word-fade {
+  0%,
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }

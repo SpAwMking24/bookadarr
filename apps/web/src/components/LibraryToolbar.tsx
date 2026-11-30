@@ -4,7 +4,7 @@ import "../library-lean.css";
 type Medium = "any" | "ebook" | "audio";
 
 /** The My Library search pill, media chips and Filters panel, shared by the
- *  Authors, Series and All saved titles views. */
+ *  Authors and Series views. */
 export default function LibraryToolbar({
   label,
   placeholder,

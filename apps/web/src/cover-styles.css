@@ -534,3 +534,12 @@ dialog,
   -webkit-backdrop-filter: var(--frost-blur);
   backdrop-filter: var(--frost-blur);
 }
+
+/* Discover: featured cards keep a comfortable width on big screens. */
+.hero-row {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 36rem));
+  justify-content: start;
+}
+.hero-desc p {
+  -webkit-line-clamp: 4;
+}

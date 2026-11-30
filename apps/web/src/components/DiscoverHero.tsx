@@ -1,6 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { BookOpen, Calendar, Headphones, Plus, Sparkles, Star } from "lucide-react";
+import {
+  BookOpen,
+  Calendar,
+  Headphones,
+  Plus,
+  Sparkles,
+  Star,
+} from "lucide-react";
 import { api, result } from "../api/client";
 import BookCover from "./BookCover";
 import { browseCache } from "../queryPolicies";
@@ -31,9 +38,8 @@ export default function DiscoverHero() {
           : book.provider && book.external_id
             ? `/discover/books/${book.provider}/${encodeURIComponent(book.external_id)}`
             : `/search?q=${encodeURIComponent(book.title)}`;
-        const summary =
+        const fallback =
           item.work?.description ||
-          item.reason ||
           (book.genres.length
             ? `Featured in ${book.genres.slice(0, 3).join(", ")}.`
             : "Popular with readers right now.");
@@ -48,13 +54,55 @@ export default function DiscoverHero() {
               preserveAspectRatio="xMidYMid slice"
               aria-hidden="true"
             >
-              <circle cx="372" cy="48" r="64" fill="currentColor" fillOpacity="0.05" />
-              <circle cx="308" cy="216" r="34" fill="currentColor" fillOpacity="0.048" />
-              <circle cx="212" cy="64" r="24" fill="currentColor" fillOpacity="0.035" />
-              <circle cx="128" cy="192" r="16" fill="currentColor" fillOpacity="0.032" />
-              <circle cx="46" cy="126" r="10" fill="currentColor" fillOpacity="0.028" />
-              <circle cx="560" cy="244" r="56" fill="currentColor" fillOpacity="0.04" />
-              <circle cx="516" cy="22" r="16" fill="currentColor" fillOpacity="0.032" />
+              <circle
+                cx="372"
+                cy="48"
+                r="64"
+                fill="currentColor"
+                fillOpacity="0.05"
+              />
+              <circle
+                cx="308"
+                cy="216"
+                r="34"
+                fill="currentColor"
+                fillOpacity="0.048"
+              />
+              <circle
+                cx="212"
+                cy="64"
+                r="24"
+                fill="currentColor"
+                fillOpacity="0.035"
+              />
+              <circle
+                cx="128"
+                cy="192"
+                r="16"
+                fill="currentColor"
+                fillOpacity="0.032"
+              />
+              <circle
+                cx="46"
+                cy="126"
+                r="10"
+                fill="currentColor"
+                fillOpacity="0.028"
+              />
+              <circle
+                cx="560"
+                cy="244"
+                r="56"
+                fill="currentColor"
+                fillOpacity="0.04"
+              />
+              <circle
+                cx="516"
+                cy="22"
+                r="16"
+                fill="currentColor"
+                fillOpacity="0.032"
+              />
             </svg>
             <div className="hero-copy">
               <h2>
@@ -83,7 +131,11 @@ export default function DiscoverHero() {
               </div>
               <div className="hero-desc">
                 <strong>Description</strong>
-                <p>{summary}</p>
+                <HeroSummary
+                  provider={book.provider}
+                  externalId={book.external_id}
+                  fallback={fallback}
+                />
               </div>
               <div className="hero-actions">
                 <Link className="hero-button solid" to={to}>
@@ -129,4 +181,39 @@ export default function DiscoverHero() {
       })}
     </section>
   );
+}
+
+/** The book's synopsis, fetched like the book page does; falls back to a short line. */
+function HeroSummary({
+  provider,
+  externalId,
+  fallback,
+}: {
+  provider?: string | null;
+  externalId?: string | null;
+  fallback: string;
+}) {
+  const details = useQuery({
+    queryKey: ["provider-book", provider, externalId],
+    ...browseCache,
+    staleTime: 300_000,
+    enabled: provider === "hardcover" && !!externalId,
+    retry: false,
+    queryFn: async () =>
+      result(
+        await api.GET("/api/metadata/books/{provider}/{external_id}", {
+          params: {
+            path: {
+              provider: provider as "hardcover",
+              external_id: externalId!,
+            },
+          },
+        }),
+      ),
+  });
+  const text = String(details.data?.book?.description || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return <p>{text || fallback}</p>;
 }

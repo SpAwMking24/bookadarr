@@ -1,6 +1,9 @@
 name: Publish dev image
-run-name: Dev image · ${{ inputs.ref }} · ${{ inputs.arch }}
+run-name: Dev image · ${{ inputs.ref || github.ref_name }} · ${{ inputs.arch || 'amd64' }}
 on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
     inputs:
       ref:
@@ -24,7 +27,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ${{ inputs.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ${{ (inputs.arch || 'amd64') == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -43,12 +46,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
       - name: Identify dev build
         id: identity
         env:
-          ARCH: ${{ inputs.arch }}
+          ARCH: ${{ inputs.arch || 'amd64' }}
         run: |
           python3 - <<'PY'
           import os, subprocess, tomllib
@@ -72,7 +75,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/${{ inputs.arch }}
+          platforms: linux/${{ inputs.arch || 'amd64' }}
           load: true
           tags: dewarr:dev-candidate
           provenance: false
@@ -83,14 +86,14 @@ jobs:
             org.opencontainers.image.revision=${{ steps.identity.outputs.sha }}
             org.opencontainers.image.version=${{ steps.identity.outputs.version }}
           cache-from: |
-            type=gha,scope=dewarr-dev-${{ inputs.arch }}
-            type=gha,scope=dewarr-${{ inputs.arch }}
-          cache-to: type=gha,scope=dewarr-dev-${{ inputs.arch }},mode=max,ignore-error=true,timeout=2m
+            type=gha,scope=dewarr-dev-${{ inputs.arch || 'amd64' }}
+            type=gha,scope=dewarr-${{ inputs.arch || 'amd64' }}
+          cache-to: type=gha,scope=dewarr-dev-${{ inputs.arch || 'amd64' }},mode=max,ignore-error=true,timeout=2m
       - name: Check startup, migrations, and bundled UI
         env:
           IMAGE: dewarr:dev-candidate
           EXPECTED_VERSION: ${{ steps.identity.outputs.version }}
-          EXPECTED_ARCH: ${{ inputs.arch }}
+          EXPECTED_ARCH: ${{ inputs.arch || 'amd64' }}
         run: bash scripts/smoke_image.sh
       - name: Publish checked dev build
         env:

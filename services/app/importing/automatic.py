@@ -674,6 +674,15 @@ async def plan_ready(db, row, selection, inspection, approver, destination, curr
                 ):
                     release_rejection = True
                     reason = f"File title “{titles[0]}” does not match the requested book"
+                # Nothing in the catalogue fits these files at all: also the wrong release.
+                elif (
+                    not continuation
+                    and len(members) == 1
+                    and match.status == "unmatched"
+                    and not match.candidates
+                    and not match.truncated
+                ):
+                    release_rejection = True
         elif candidate.work_id not in works:
             release_rejection = True
             reason = "Additional collection titles need an authorized acquisition scope"

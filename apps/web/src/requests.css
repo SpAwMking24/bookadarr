@@ -77,7 +77,7 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 5;
-  font-family: Georgia, serif;
+  font-family: var(--font-sans);
   font-size: 9px;
   line-height: 1.25;
   color: #c9d5ec;

@@ -101,7 +101,7 @@
   min-width: 0;
 }
 .entity-hero h1 {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-sans);
   font-size: clamp(30px, 3.6vw, 48px);
   line-height: 1.12;
   font-weight: 500;
@@ -239,7 +239,7 @@
   color: var(--muted);
 }
 .series-position span {
-  font-family: Georgia, serif;
+  font-family: var(--font-sans);
   font-size: 27px;
   color: var(--accent);
 }

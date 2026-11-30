@@ -124,7 +124,7 @@
   min-width: 0;
 }
 .download-review-identity h2 {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-sans);
   font-size: clamp(25px, 3vw, 34px);
   line-height: 1.2;
   margin: 8px 0 12px;

@@ -294,7 +294,7 @@ button.discovery-book:hover {
 }
 
 :root {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-sans);
   color: #f3f4f6;
   background: #111827;
   font-synthesis: none;
@@ -795,7 +795,7 @@ nav a.active .nav-count {
   color: #c9d5ec;
 }
 .type-cover span {
-  font-family: Georgia, serif;
+  font-family: var(--font-sans);
   font-size: clamp(18px, 1.6vw, 26px);
   line-height: 1.25;
   display: -webkit-box;
@@ -2041,7 +2041,7 @@ img.detail-cover {
   min-width: 0;
 }
 .reader-hero h1 {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-sans);
   font-size: clamp(32px, 4vw, 58px);
   font-weight: 500;
   line-height: 1.08;
@@ -2529,7 +2529,7 @@ img.detail-cover {
   margin: 38px 0 32px;
 }
 .onboarding-intro h1 {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-sans);
   font-weight: 500;
   font-size: clamp(28px, 4vw, 43px);
   margin: 10px 0 12px;

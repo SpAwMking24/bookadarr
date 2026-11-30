@@ -659,9 +659,8 @@ button.list-choice-option[aria-checked="true"]:hover:not(:disabled) {
   border-radius: 8px;
   background: #111a2b;
   color: var(--accent);
-  font:
-    20px Georgia,
-    serif;
+  font-family: var(--font-sans);
+  font-size: 20px;
 }
 .list-choice-check {
   flex: 0 0 auto;

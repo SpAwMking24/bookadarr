@@ -522,17 +522,12 @@ dialog,
   font-size: 15px;
 }
 
-/* Dark theme: frosted boxes stay more solid so text reads against the backdrop. */
-:root:not([data-theme="light"]) {
-  --frost: color-mix(in srgb, var(--surface) 82%, transparent);
-  --frost-line: color-mix(in srgb, var(--line) 90%, transparent);
-  --request-surface: var(--frost);
-}
-:root:not([data-theme="light"]) .reader-page .book-detail-hero.nn-book-card,
-:root:not([data-theme="light"]) .reader-hero.nn-book-card {
+/* Book page box: stronger blur than other frosted boxes. */
+.reader-page .book-detail-hero.nn-book-card,
+.reader-hero.nn-book-card {
   background: var(--frost);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
+  -webkit-backdrop-filter: blur(44px) saturate(150%);
+  backdrop-filter: blur(44px) saturate(150%);
 }
 
 /* Discover: featured cards keep a comfortable width on big screens. */

@@ -408,3 +408,25 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
   justify-content: center;
   border-radius: 999px;
 }
+
+/* Release search: no search box, no source alert details, theme-aware panels. */
+.book-sources .compact-source-search,
+.book-sources .notice.error {
+  display: none;
+}
+.book-sources,
+.book-sources .source-refresh-notice,
+.book-sources .source-progress,
+.book-sources .source-count {
+  background: transparent;
+  color: var(--text);
+}
+.book-sources .source-refresh-notice {
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.book-sources .source-refresh-notice p,
+.book-sources .source-count,
+.book-sources .source-progress p {
+  color: var(--muted, var(--text));
+}

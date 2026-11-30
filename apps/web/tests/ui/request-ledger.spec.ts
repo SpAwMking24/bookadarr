@@ -279,21 +279,21 @@ test("requests show transfer telemetry, review actions and counts in compact row
   await expect(downloading).not.toContainText("Connecting");
   await expect(downloading).not.toContainText("2.4 MiB/s");
   attemptState = "uncertain";
-  await expect(downloading).toContainText("Download needs attention", {
+  await expect(downloading).toContainText("Queued. Searching for a release automatically.", {
     timeout: 10000,
   });
   await expect(downloading).not.toContainText("Connecting");
   await expect(downloading).not.toContainText("2.4 MiB/s");
   await downloading
     .getByRole("button", {
-      name: "Download needs attention: Project Hail Mary audiobook request details",
+      name: "Queued. Searching for a release automatically.: Project Hail Mary audiobook request details",
     })
     .click();
   await expect(downloading).toContainText("Submission is not yet visible");
   await expect(downloading).not.toContainText("Ebook-only diagnostic");
   await downloading
     .getByRole("button", {
-      name: "Download needs attention: Project Hail Mary audiobook request details",
+      name: "Queued. Searching for a release automatically.: Project Hail Mary audiobook request details",
     })
     .click();
   attemptState = "downloading";

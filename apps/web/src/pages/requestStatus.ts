@@ -15,6 +15,7 @@ type StatusRequest = {
 type StatusTarget = {
   state: string;
   message?: string | null;
+  attempt_message?: string | null;
   attempt_state?: string | null;
   selection_status?: string | null;
   next_action?: string | null;
@@ -35,6 +36,17 @@ export function statusLabel(request: StatusRequest, target: StatusTarget) {
   )
     return "Pending";
   if (target.state === "satisfied") return "In library";
+  // A rejected release is replaced automatically; only an exhausted search needs a person.
+  if (
+    !/^Tried \d+ other releases/.test(target.message || "") &&
+    /Inspected release rejected|Release blocklisted|finding a replacement/i.test(
+      `${target.attempt_message || ""}\n${target.message || ""}`.replace(
+        /^\s+/,
+        "",
+      ),
+    )
+  )
+    return "Queued. Searching for a release automatically.";
   if (target.needs_review || target.import_state === "held")
     return "Needs review";
   if (["uncertain", "held"].includes(target.attempt_state || ""))

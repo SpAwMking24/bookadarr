@@ -152,3 +152,24 @@ test("a held import needs review and a satisfied request wins over stale review"
     "In library",
   );
 });
+
+test("a rejected release reads as searching, until replacements run out", () => {
+  const base = { state: "wanted", needs_review: true, import_state: "held" };
+  assert.equal(
+    statusLabel(active, {
+      ...base,
+      message:
+        "Inspected release rejected: wrong book, language, or incomplete content",
+    }),
+    "Queued. Searching for a release automatically.",
+  );
+  assert.equal(
+    statusLabel(active, {
+      ...base,
+      message:
+        "Tried 5 other releases and none could be imported. Choose a release yourself.",
+      attempt_message: "Inspected release rejected: wrong book",
+    }),
+    "Needs review",
+  );
+});

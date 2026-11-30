@@ -59,11 +59,7 @@ function mediumLabel(slot: string) {
 }
 
 function chipState(label: string) {
-  if (
-    label === "Needs review" ||
-    label === "Source needs review" ||
-    label === "Download needs attention"
-  )
+  if (label === "Needs review" || label === "Source needs review")
     return "paused";
   if (label === "Download not started") return "failed";
   if (
@@ -778,7 +774,6 @@ function RequestCard({
                         <CircleCheck size={14} aria-hidden />
                       ) : label === "Needs review" ||
                         label === "Source needs review" ||
-                        label === "Download needs attention" ||
                         label === "Download not started" ? (
                         <CircleAlert size={14} aria-hidden />
                       ) : null}

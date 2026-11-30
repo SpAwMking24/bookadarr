@@ -249,3 +249,30 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
     --shelf-cols: 3;
   }
 }
+
+/* Header lines never wrap or overlap: the text is resized to fit one line. */
+.nn-book-card .nn-fit-line,
+.nn-book-card .nn-book-title-row h1 {
+  white-space: nowrap;
+  overflow: hidden;
+  min-width: 0;
+}
+.nn-book-card .nn-fit-line > * {
+  font-size: inherit;
+}
+.nn-book-card .nn-book-title-row h1 {
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.nn-book-card .nn-book-author {
+  overflow: hidden;
+}
+.nn-book-card .nn-desc-label {
+  display: none;
+}
+.nn-book-card .nn-book-author.nn-fit-line > span {
+  flex: 0 0 auto;
+  overflow: visible;
+  text-overflow: clip;
+}

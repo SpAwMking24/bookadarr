@@ -9,6 +9,35 @@ import BookPreview from "./BookPreview";
 
 type ReaderDetails = components["schemas"]["ReaderDetails"];
 
+/** Shrinks the text of a single-line element until it fits its width. */
+function useFitLine<T extends HTMLElement>(deps: unknown[], min = 10) {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.fontSize = "";
+      let size = parseFloat(getComputedStyle(el).fontSize);
+      let guard = 60;
+      while (el.scrollWidth > el.clientWidth + 1 && size > min && guard-- > 0) {
+        size -= 0.5;
+        el.style.fontSize = `${size}px`;
+      }
+    };
+    fit();
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    if (observer && el.parentElement) observer.observe(el.parentElement);
+    window.addEventListener("resize", fit);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return ref;
+}
+
 function ClampedSynopsis({ text }: { text: string }) {
   const ref = useRef<HTMLParagraphElement>(null);
   const [open, setOpen] = useState(false);
@@ -101,6 +130,9 @@ export function BookHero({
   const subtitle = splitTitle ? title.slice(colon + 2) : null;
   const blurb = description || work?.description || null;
   const coverWrap = useRef<HTMLDivElement>(null);
+  const fitTitle = useFitLine<HTMLHeadingElement>([headline], 9);
+  const fitSeries = useFitLine<HTMLDivElement>([series], 8);
+  const fitAuthor = useFitLine<HTMLDivElement>([authors.join("|")], 8);
   const [backdrop, setBackdrop] = useState<string>();
   useEffect(() => {
     const node = coverWrap.current;
@@ -135,10 +167,21 @@ export function BookHero({
         />
       </div>
       <div className="reader-hero-copy">
-        {series}
+        {series && (
+          <div className="nn-fit-line nn-fit-series" ref={fitSeries}>
+            {series}
+          </div>
+        )}
         <div className="nn-book-title-row">
           <h1
-            ref={headingRef}
+            ref={(node) => {
+              (fitTitle as { current: HTMLHeadingElement | null }).current =
+                node;
+              if (typeof headingRef === "function") headingRef(node);
+              else if (headingRef)
+                (headingRef as { current: HTMLHeadingElement | null }).current =
+                  node;
+            }}
             tabIndex={-1}
             className={
               longTitle && !splitTitle ? "reader-title-long" : undefined
@@ -180,8 +223,7 @@ export function BookHero({
           )}
         </div>
         {subtitle && <p className="reader-subtitle">{subtitle}</p>}
-        <div className="author-line nn-book-author">
-          <span>Written by : </span>
+        <div className="author-line nn-book-author nn-fit-line" ref={fitAuthor}>
           {authors.length
             ? authors.map((name, index) => (
                 <span key={`${name}:${index}`}>
@@ -212,7 +254,6 @@ export function BookHero({
         ) : null}
         {blurb && (
           <>
-            <p className="nn-desc-label">Synopsis</p>
             <ClampedSynopsis text={blurb} />
           </>
         )}

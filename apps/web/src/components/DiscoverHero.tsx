@@ -67,7 +67,7 @@ export default function DiscoverHero() {
                 ) : null}
               </h2>
               <p className="hero-author">
-                Written by : {book.authors.join(", ") || "Author unknown"}
+                {book.authors.join(", ") || "Author unknown"}
               </p>
               <div className="hero-meta">
                 {book.publication_year && (

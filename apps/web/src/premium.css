@@ -1713,3 +1713,11 @@ a {
   border-color: var(--accent);
   color: var(--accent-ink);
 }
+
+/* Light theme: the book card stays a soft light panel, not the dark glass. */
+:root[data-theme="light"] .reader-hero.nn-book-card,
+:root[data-theme="light"] .reader-page .book-detail-hero.nn-book-card {
+  background: rgb(255 253 249 / 88%);
+  border-color: var(--line);
+  box-shadow: 0 12px 34px rgb(60 45 25 / 12%);
+}

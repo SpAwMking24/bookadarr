@@ -208,3 +208,44 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
     font-size: 17px;
   }
 }
+
+/* Same number of covers across Discover and My library: 5 on desktop, 4 on tablets, 3 on phones. */
+.book-grid,
+.explore-books,
+.library-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 26px 20px;
+}
+.discovery-shelf,
+.explore .discovery-shelf {
+  --shelf-gap: 20px;
+  --shelf-cols: 5;
+  gap: var(--shelf-gap);
+  grid-auto-columns: calc(
+    (100% - (var(--shelf-cols) - 1) * var(--shelf-gap)) / var(--shelf-cols)
+  );
+}
+@media (max-width: 1000px) {
+  .book-grid,
+  .explore-books,
+  .library-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .discovery-shelf,
+  .explore .discovery-shelf {
+    --shelf-cols: 4;
+  }
+}
+@media (max-width: 720px) {
+  .app-shell .book-grid,
+  .app-shell .explore-books,
+  .app-shell .library-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px 10px;
+  }
+  .discovery-shelf,
+  .explore .discovery-shelf {
+    --shelf-gap: 10px;
+    --shelf-cols: 3;
+  }
+}

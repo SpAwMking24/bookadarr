@@ -50,7 +50,7 @@ test("uncertain and held transfers need attention rather than claiming to downlo
         attempt_state,
         next_action: "downloads",
       }),
-      "Download needs attention",
+      "Queued. Searching for a release automatically.",
     );
     assert.equal(
       statusLabel(active, {

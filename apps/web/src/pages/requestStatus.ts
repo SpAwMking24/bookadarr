@@ -38,7 +38,7 @@ export function statusLabel(request: StatusRequest, target: StatusTarget) {
   if (target.needs_review || target.import_state === "held")
     return "Needs review";
   if (["uncertain", "held"].includes(target.attempt_state || ""))
-    return "Download needs attention";
+    return "Queued. Searching for a release automatically.";
   if (["queued", "preflight"].includes(target.attempt_state || ""))
     return "Queued";
   if (target.attempt_state && liveDownloadStates.has(target.attempt_state))

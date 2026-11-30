@@ -973,6 +973,16 @@ async def view(db, user, intent, *, related=None):
                     target.state, target.message = "cancelled", "Request declined"
                 else:
                     target.state, target.message = "cancelled", "No active request reasons"
+            elif (
+                target.state == "wanted"
+                and owner
+                and owner.id != user.id
+                and auto_approves(owner, spec)
+            ):
+                # Someone else's request: their account downloads automatically, so
+                # an approver viewing it should not be told to start it by hand.
+                target.next_action = "none"
+                target.message = "Queued. Searching for a release automatically."
             elif target.state == "wanted" and not (
                 intent.owner_id == user.id and auto_approves(user, spec)
             ):

@@ -81,10 +81,21 @@ def configuration_input(config):
     )
 
 
-def retry_at(round_number, now):
-    return now + (
-        timedelta(hours=6) if round_number == 1 else timedelta(days=1 if round_number <= 8 else 7)
-    )
+def retry_at(round_number, now, *, soulseek=False):
+    if round_number == 1:
+        # Soulseek peers come and go, so a connected Soulseek is rechecked sooner.
+        return now + timedelta(hours=2 if soulseek else 6)
+    return now + timedelta(days=1 if round_number <= 8 else 7)
+
+
+async def soulseek_active(db):
+    """True while an enabled Soulseek connection can find releases."""
+    if db is None:
+        return False
+    from app.domain.slskd_connection import integration
+
+    client = await integration(db)
+    return bool(client and client.enabled)
 
 
 async def schedule():
@@ -170,17 +181,19 @@ async def backoff_or_alternate(
         from app.domain import search_pressure
 
         pressure = await search_pressure.factor()
+        # With Soulseek connected, check twice as often: peers share new files all day.
+        quicker = 0.5 if await soulseek_active(db) else 1
         tries = progress.get("tries", 0) + 1
         if tries >= MAX_TRIES:
-            next_at = now + min(LOOP_PAUSE * pressure, MAX_WAIT)
+            next_at = now + min(LOOP_PAUSE * quicker * pressure, MAX_WAIT)
             progress.update(tries=tries, exhausted=True)
         else:
             wait = timedelta(minutes=RETRY_WAITS[min(tries, len(RETRY_WAITS)) - 1])
-            next_at = now + min(wait * pressure, MAX_WAIT)
+            next_at = now + min(wait * quicker * pressure, MAX_WAIT)
             progress["tries"] = tries
         progress.update(search_id=None, selection_id=None, tried=[], next_at=next_at.isoformat())
     else:
-        next_at = retry_at(progress.get("round", 1), now)
+        next_at = retry_at(progress.get("round", 1), now, soulseek=await soulseek_active(db))
         progress.update(search_id=None, selection_id=None, tried=[], next_at=next_at.isoformat())
 
 

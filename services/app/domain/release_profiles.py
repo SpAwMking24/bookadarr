@@ -78,7 +78,7 @@ class ReleasePreferences(ScopePreferences):
         default="priority", exclude_if=lambda value: value == "priority"
     )
     source_fallback: bool = Field(default=True, exclude_if=lambda value: value is True)
-    source_order: list[str] = Field(default=["mam", "prowlarr"], min_length=1, max_length=100)
+    source_order: list[str] = Field(default=["mam", "slskd", "prowlarr"], min_length=1, max_length=100)
     criteria: list[Literal["format", "source", "seeders", "narrator", "popularity"]] = Field(
         default=["format", "source", "seeders"], min_length=3, max_length=5
     )
@@ -745,6 +745,9 @@ def ranking_key(release, assessment, preferences):
         if origin in preferences.source_order
         else preferences.source_order.index(release.source)
         if release.source in preferences.source_order
+        # Soulseek missing from an older saved order ranks level with Prowlarr.
+        else preferences.source_order.index("prowlarr")
+        if release.source == "slskd" and "prowlarr" in preferences.source_order
         else len(preferences.source_order)
     )
     popularity = source_popularity(release)

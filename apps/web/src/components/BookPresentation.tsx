@@ -5,6 +5,7 @@ import { Heart, Pencil } from "lucide-react";
 import type { Work } from "../api/client";
 import type { components } from "../api/schema";
 import BookCover from "./BookCover";
+import BookPreview from "./BookPreview";
 
 type ReaderDetails = components["schemas"]["ReaderDetails"];
 
@@ -65,6 +66,7 @@ export function BookHero({
   editingMetadata = false,
   headingRef,
   authorFollow,
+  isbns,
   children,
 }: {
   providerBook?: { provider: string; external_id: string };
@@ -88,6 +90,8 @@ export function BookHero({
   headingRef?: Ref<HTMLHeadingElement>;
   /** Follow control shown beside the author name. */
   authorFollow?: ReactNode;
+  /** ISBNs used to look up a Google Books sample. */
+  isbns?: string[];
   children: ReactNode;
 }) {
   const longTitle = title.length > 90;
@@ -136,7 +140,9 @@ export function BookHero({
           <h1
             ref={headingRef}
             tabIndex={-1}
-            className={longTitle && !splitTitle ? "reader-title-long" : undefined}
+            className={
+              longTitle && !splitTitle ? "reader-title-long" : undefined
+            }
             title={title}
             aria-label={title}
           >
@@ -198,7 +204,8 @@ export function BookHero({
             : "Author unknown"}
           {authorFollow}
         </div>
-        {work?.availability.audio && work.availability.primary_audio_narrators?.length ? (
+        {work?.availability.audio &&
+        work.availability.primary_audio_narrators?.length ? (
           <p className="narrator-line">
             Narrated by {work.availability.primary_audio_narrators.join(", ")}
           </p>
@@ -210,6 +217,7 @@ export function BookHero({
           </>
         )}
         {children}
+        <BookPreview title={title} author={authors[0]} isbns={isbns} />
       </div>
     </header>
   );

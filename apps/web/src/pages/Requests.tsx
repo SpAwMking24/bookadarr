@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import ContentSkeleton from "../components/ContentSkeleton";
 import { useRequestCounts } from "../hooks/useRequestCounts";
-import { requestFilter, type RequestFilter } from "./requestFilters";
+import { requestFilter } from "./requestFilters";
 
 const SavedRequests = lazy(() => import("./ActivityRequests"));
 
@@ -25,48 +25,22 @@ export default function Requests({
     (canApprove ? (counts?.pending ?? 0) : 0) +
     (admin ? (counts?.review ?? 0) : 0);
   const status =
-    (selected === "review" && !admin) || (selected === "pending" && !canApprove)
+    (selected === "review" && !admin) ||
+    (selected === "pending" && !canApprove) ||
+    selected === "library"
       ? "all"
       : selected;
-
-  function queryFor(nextStatus: RequestFilter, nextSort = sort) {
-    const next = new URLSearchParams(search);
-    if (nextStatus === "all") next.delete("status");
-    else next.set("status", nextStatus);
-    if (nextSort === "newest") next.delete("sort");
-    else next.set("sort", nextSort);
-    const query = next.toString();
-    return query ? `/requests?${query}` : "/requests";
-  }
 
   const cleared = new URLSearchParams(search);
   cleared.delete("q");
   return (
     <div className="requests-page">
-      <h1 className="workspace-title">Downloads</h1>
-      <div className="page-tabs-bar">
-        <div className="format-tabs" role="tablist" aria-label="Download status">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={status !== "library"}
-            onClick={() => navigate(queryFor("all"))}
-          >
-            Active downloads
-            {attention > 0 && (
-              <span className="requests-tab-count">{attention}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={status === "library"}
-            onClick={() => navigate(queryFor("library"))}
-          >
-            Completed
-          </button>
-        </div>
-      </div>
+      <h1 className="workspace-title">
+        Downloads
+        {attention > 0 && (
+          <span className="requests-tab-count">{attention}</span>
+        )}
+      </h1>
       <form
         className="request-search"
         role="search"

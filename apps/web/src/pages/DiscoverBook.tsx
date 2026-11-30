@@ -10,10 +10,7 @@ import DetailTabs from "../components/DetailTabs";
 import QuickAdd from "../components/QuickAdd";
 import GoodreadsBook from "../components/GoodreadsDiscoveryBook";
 import { languageName } from "../components/LanguageSelect";
-import {
-  BookHero,
-  releaseIsAhead,
-} from "../components/BookPresentation";
+import { BookHero, releaseIsAhead } from "../components/BookPresentation";
 import RelatedCarousel from "../components/RelatedCarousel";
 import FollowRelease, { useReleaseWatch } from "../components/FollowRelease";
 import { useEffect, useRef, useState } from "react";
@@ -220,7 +217,10 @@ function BookPage({
     staleTime: 60_000,
     retry: false,
   });
-  const listenableAudio = useListenableAudio(work?.id, work?.availability.audio);
+  const listenableAudio = useListenableAudio(
+    work?.id,
+    work?.availability.audio,
+  );
   const recording = provider === "audible";
   const shown = editions.filter(
     (edition) => format === "all" || edition.medium === format,
@@ -242,6 +242,11 @@ function BookPage({
             <p className="notice">{preview.data.warning}</p>
           )}
           <BookHero
+            isbns={editions.flatMap((edition) =>
+              Object.entries(edition.identifiers || {})
+                .filter(([key]) => key.toLowerCase().startsWith("isbn"))
+                .map(([, value]) => String(value).replace(/[^0-9Xx]/g, "")),
+            )}
             providerBook={{ provider, external_id: externalId }}
             title={book.title}
             authors={book.authors || []}
@@ -302,8 +307,8 @@ function BookPage({
                   }
                 >
                   <Headphones size={16} aria-hidden="true" />
-                  {audioPlayer.book?.asset_id === listenableAudio.data.asset_id &&
-                  audioPlayer.playing
+                  {audioPlayer.book?.asset_id ===
+                    listenableAudio.data.asset_id && audioPlayer.playing
                     ? "Now Playing"
                     : listenableAudio.data.progress &&
                         listenableAudio.data.progress.fraction > 0.01
@@ -439,130 +444,133 @@ function BookPage({
             </section>
           )}
           {tab !== "overview" && (
-          <div
-            id="detail-tab-panel"
-            role="tabpanel"
-            aria-labelledby={`detail-tab-${tab}`}
-            tabIndex={0}
-          >
-            <section
-              hidden={tab !== "editions"}
-              id="editions"
-              className="reader-section"
-              aria-labelledby="editions-heading"
+            <div
+              id="detail-tab-panel"
+              role="tabpanel"
+              aria-labelledby={`detail-tab-${tab}`}
+              tabIndex={0}
             >
-              <div className="section-heading">
-                <div>
-                  <h2 id="editions-heading">Editions & formats</h2>
-                  <p className="muted">
-                    Explore print, ebook and audiobook editions.
-                  </p>
+              <section
+                hidden={tab !== "editions"}
+                id="editions"
+                className="reader-section"
+                aria-labelledby="editions-heading"
+              >
+                <div className="section-heading">
+                  <div>
+                    <h2 id="editions-heading">Editions & formats</h2>
+                    <p className="muted">
+                      Explore print, ebook and audiobook editions.
+                    </p>
+                  </div>
+                  <EditionFormatSelect
+                    value={format}
+                    onChange={(value) => {
+                      setFormat(value);
+                      setEditionPage(1);
+                    }}
+                  />
                 </div>
-                <EditionFormatSelect
-                  value={format}
-                  onChange={(value) => {
-                    setFormat(value);
-                    setEditionPage(1);
-                  }}
-                />
-              </div>
-              {shown.length ? (
-                <div className="reader-editions">
-                  {shown
-                    .slice((editionPage - 1) * 20, editionPage * 20)
-                    .map((edition) => (
-                      <article
-                        className="reader-edition"
-                        key={edition.external_id}
-                      >
-                        {edition.cover_url ? (
-                          <img
-                            src={`/api/catalog/cover-image?url=${encodeURIComponent(edition.cover_url)}`}
-                            alt=""
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                          />
-                        ) : (
-                          <BookOpen size={32} aria-hidden="true" />
-                        )}
-                        <div>
-                          <span className="eyebrow">
-                            {
+                {shown.length ? (
+                  <div className="reader-editions">
+                    {shown
+                      .slice((editionPage - 1) * 20, editionPage * 20)
+                      .map((edition) => (
+                        <article
+                          className="reader-edition"
+                          key={edition.external_id}
+                        >
+                          {edition.cover_url ? (
+                            <img
+                              src={`/api/catalog/cover-image?url=${encodeURIComponent(edition.cover_url)}`}
+                              alt=""
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                            />
+                          ) : (
+                            <BookOpen size={32} aria-hidden="true" />
+                          )}
+                          <div>
+                            <span className="eyebrow">
                               {
-                                audio: "AUDIOBOOK",
-                                ebook: "EBOOK",
-                                print: "PRINT",
-                                unknown: "EDITION",
-                              }[edition.medium || "unknown"]
-                            }
-                          </span>
-                          <h3>{edition.title || book.title}</h3>
-                          <p className="muted">
-                            {[
-                              edition.publisher,
-                              edition.release_date || edition.publication_year,
-                              edition.runtime_minutes
-                                ? `${edition.runtime_minutes} min`
-                                : null,
-                              languageName(edition.language),
-                            ]
-                              .filter(Boolean)
-                              .join(" · ") || "Publication details unavailable"}
-                          </p>
-                          {!!edition.narrators?.length && (
-                            <p>Narrated by {edition.narrators.join(", ")}</p>
-                          )}
-                          {!!Object.keys(edition.identifiers || {}).length && (
-                            <details>
-                              <summary>ISBN & identifiers</summary>
-                              {Object.entries(edition.identifiers || {}).map(
-                                ([key, value]) => (
-                                  <p key={key}>
-                                    {key.replace("_", " ").toUpperCase()}:{" "}
-                                    {value}
-                                  </p>
-                                ),
-                              )}
-                            </details>
-                          )}
-                        </div>
-                      </article>
-                    ))}
-                </div>
-              ) : (
-                <p className="muted">
-                  No{" "}
-                  {format === "all"
-                    ? ""
-                    : format === "audio"
-                      ? "audiobook "
-                      : `${format} `}
-                  editions are in the loaded catalog results.
-                </p>
+                                {
+                                  audio: "AUDIOBOOK",
+                                  ebook: "EBOOK",
+                                  print: "PRINT",
+                                  unknown: "EDITION",
+                                }[edition.medium || "unknown"]
+                              }
+                            </span>
+                            <h3>{edition.title || book.title}</h3>
+                            <p className="muted">
+                              {[
+                                edition.publisher,
+                                edition.release_date ||
+                                  edition.publication_year,
+                                edition.runtime_minutes
+                                  ? `${edition.runtime_minutes} min`
+                                  : null,
+                                languageName(edition.language),
+                              ]
+                                .filter(Boolean)
+                                .join(" · ") ||
+                                "Publication details unavailable"}
+                            </p>
+                            {!!edition.narrators?.length && (
+                              <p>Narrated by {edition.narrators.join(", ")}</p>
+                            )}
+                            {!!Object.keys(edition.identifiers || {})
+                              .length && (
+                              <details>
+                                <summary>ISBN & identifiers</summary>
+                                {Object.entries(edition.identifiers || {}).map(
+                                  ([key, value]) => (
+                                    <p key={key}>
+                                      {key.replace("_", " ").toUpperCase()}:{" "}
+                                      {value}
+                                    </p>
+                                  ),
+                                )}
+                              </details>
+                            )}
+                          </div>
+                        </article>
+                      ))}
+                  </div>
+                ) : (
+                  <p className="muted">
+                    No{" "}
+                    {format === "all"
+                      ? ""
+                      : format === "audio"
+                        ? "audiobook "
+                        : `${format} `}
+                    editions are in the loaded catalog results.
+                  </p>
+                )}
+                <BookPagination
+                  page={editionPage}
+                  total={shown.length}
+                  onPage={setEditionPage}
+                />
+                {book.editions_more && (
+                  <p className="muted">
+                    Only the first {editions.length} editions are loaded. More
+                    formats may be available.{" "}
+                    <a href={externalUrl} target="_blank" rel="noreferrer">
+                      Explore all editions on {sourceName} →
+                    </a>
+                  </p>
+                )}
+              </section>
+              {(tab === "authors" || tab === "reviews") && (
+                <BookReaderDetails
+                  canEdit={canEdit}
+                  externalId={externalId}
+                  section={tab}
+                />
               )}
-              <BookPagination
-                page={editionPage}
-                total={shown.length}
-                onPage={setEditionPage}
-              />
-              {book.editions_more && (
-                <p className="muted">
-                  Only the first {editions.length} editions are loaded. More
-                  formats may be available.{" "}
-                  <a href={externalUrl} target="_blank" rel="noreferrer">
-                    Explore all editions on {sourceName} →
-                  </a>
-                </p>
-              )}
-            </section>
-            {(tab === "authors" || tab === "reviews") && (
-              <BookReaderDetails
-                canEdit={canEdit}
-                externalId={externalId}
-                section={tab}
-              />
-            )}
-          </div>
+            </div>
           )}
         </>
       )}

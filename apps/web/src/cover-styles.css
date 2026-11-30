@@ -433,7 +433,7 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
 
 /* Frosted-glass boxes: one shared level (matches the release search progress box). */
 :root {
-  --frost: color-mix(in srgb, var(--surface) 40%, transparent);
+  --frost: color-mix(in srgb, var(--surface) 25%, transparent);
   --frost-line: color-mix(in srgb, var(--line) 80%, transparent);
   --frost-blur: blur(18px) saturate(140%);
 }

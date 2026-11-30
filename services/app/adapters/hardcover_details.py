@@ -62,7 +62,7 @@ async def details(query, external_id):
     try:
         rows = (await query(HC_DETAILS, {"id": key}))["books"]
         if rows == []:
-            raise AdapterError(FailureKind.NOT_FOUND, "This Hardcover book is no longer available.")
+            raise AdapterError(FailureKind.NOT_FOUND, "This book is no longer available.")
         row = rows[0]
         if str(row["id"]) != external_id:
             raise parse_failure()
@@ -134,6 +134,6 @@ async def details(query, external_id):
             # Let the caller mark the account disconnected and suppress further requests.
             raise
         result.reviews_warning = (
-            "Reviews are unavailable right now. You can read them on Hardcover."
+            "Reviews are unavailable right now. You can read them online."
         )
     return result

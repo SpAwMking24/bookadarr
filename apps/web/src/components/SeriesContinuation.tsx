@@ -19,9 +19,9 @@ const singularLabel = { any: "book", ebook: "ebook", audio: "audiobook" };
 function emptyCopy(shelf: SeriesGapShelf, medium: Medium) {
   if (!shelf.hardcover_connected)
     return {
-      title: `Connect Hardcover to find missing ${mediumLabel[medium]}.`,
+      title: `Connect a metadata account to find missing ${mediumLabel[medium]}.`,
       detail:
-        "Suggestions use Hardcover links on books you already matched. Nothing is downloaded.",
+        "Suggestions use links on books you already matched. Nothing is downloaded.",
       to: "/settings#catalog",
       label: "Metadata settings →",
     };
@@ -35,9 +35,9 @@ function emptyCopy(shelf: SeriesGapShelf, medium: Medium) {
     };
   if (!shelf.monitored_series)
     return {
-      title: "No Hardcover series are linked to books you own yet.",
+      title: "No series are linked to books you own yet.",
       detail:
-        "Match a book to Hardcover first. Audiobookshelf series names are not used, and nothing is downloaded.",
+        "Match a book first. Audiobookshelf series names are not used, and nothing is downloaded.",
       to: "/settings#catalog",
       label: "Metadata settings →",
     };

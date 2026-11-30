@@ -126,7 +126,7 @@ export default function BookReaderDetails({
           <div className="reviews-toolbar">
             <div>
               <h2 id="reviews-heading">Reader reviews</h2>
-              <p className="muted">From the Hardcover community</p>
+              <p className="muted">From the community</p>
             </div>
             <a
               className="reviews-source"
@@ -134,7 +134,7 @@ export default function BookReaderDetails({
               target="_blank"
               rel="noreferrer"
             >
-              View on Hardcover <BookSourceIcon source="Hardcover" />
+              View online <BookSourceIcon source="Hardcover" />
             </a>
           </div>
           <div className="reviews-summary">

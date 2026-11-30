@@ -183,7 +183,7 @@ function Home({ canEdit }: { canEdit: boolean }) {
   if (account.data?.enabled)
     rows.push({
       id: "trending",
-      title: "Trending on Hardcover",
+      title: "Trending",
       content: <ProviderShelf canEdit={canEdit} shelf="trending" />,
     });
   if (award && !saved.data?.items.some((c) => c.id === award.id && !c.pinned))

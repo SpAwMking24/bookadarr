@@ -24,9 +24,9 @@ export default function BookDetailsStatus({
   const connection =
     status === 409 && /connect|account|token/i.test(error?.message || "");
   const title = unmatched
-    ? "Choose a Hardcover match"
+    ? "Choose a match"
     : connection
-      ? "Check your Hardcover connection"
+      ? "Check your metadata connection"
       : "Book details couldn’t load";
   const description = unmatched
     ? reason ||
@@ -34,9 +34,9 @@ export default function BookDetailsStatus({
     : missingEndpoint
       ? "The server doesn’t have the book-details lookup available. Restart or update the app server, then retry."
       : connection
-        ? "Your Hardcover connection needs attention before we can load its synopsis, ratings and reviews."
+        ? "Your metadata connection needs attention before we can load its synopsis, ratings and reviews."
         : status === 429
-          ? "Hardcover is limiting requests. Wait a moment, then retry to load ratings and reviews."
+          ? "Requests are being limited. Wait a moment, then retry to load ratings and reviews."
           : status === 404
             ? "The linked book record could not be found. Review its metadata match or retry if the record has moved."
             : "Additional metadata is temporarily unavailable. Retry to load the missing synopsis, ratings or reviews.";

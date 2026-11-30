@@ -138,7 +138,7 @@ export default function GoodreadsBook() {
             book: null,
             candidates: [],
             status: "unavailable",
-            reason: "Hardcover details are temporarily unavailable.",
+            reason: "Book details are temporarily unavailable.",
           },
         }
       : undefined);
@@ -163,7 +163,7 @@ export default function GoodreadsBook() {
       <ReturnLink fallback="/discover" label="Discover" />
       <Notice error={query.error} />
       {query.isPending && (
-        <Loading label="Finding book details on Hardcover…" />
+        <Loading label="Looking for details…" />
       )}
       {query.error && (
         <button onClick={() => query.refetch()}>Retry book details</button>

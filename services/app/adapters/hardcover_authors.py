@@ -35,7 +35,7 @@ async def detail(query, external_id, page):
         rows = data["authors"]
         if rows == []:
             raise AdapterError(
-                FailureKind.NOT_FOUND, "This author is no longer available on Hardcover."
+                FailureKind.NOT_FOUND, "This author is no longer available."
             )
         if not isinstance(rows, list) or len(rows) != 1 or rows[0]["id"] != key:
             raise parse_failure()

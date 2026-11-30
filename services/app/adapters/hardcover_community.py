@@ -134,7 +134,7 @@ async def browse(query, term, page):
             if search.get("error"):
                 raise AdapterError(
                     FailureKind.UNAVAILABLE,
-                    "Hardcover list search is unavailable. Try again later.",
+                    "List search is unavailable. Try again later.",
                 )
             results = search["results"]
             if isinstance(results, str):
@@ -182,7 +182,7 @@ async def detail(query, external_id, cursor):
         rows = data["lists"]
         if rows == []:
             raise AdapterError(
-                FailureKind.NOT_FOUND, "This public Hardcover list is no longer available."
+                FailureKind.NOT_FOUND, "This public list is no longer available."
             )
         if not isinstance(rows, list) or len(rows) != 1:
             raise parse_failure()

@@ -270,7 +270,7 @@ async def upcoming(
     selected = await saved_genres(db, user.id)
     result = DiscoveryShelf(
         title="Upcoming releases",
-        attribution="Hardcover · audiobook editions in your genres",
+        attribution="Audiobook editions in your genres",
         page=page,
     )
     if not selected:

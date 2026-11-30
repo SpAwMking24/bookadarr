@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, result } from "../api/client";
 import { browseCache } from "../queryPolicies";
+import { coverImage } from "../coverImages";
+import { useCollections } from "./DiscoveryCollections";
 
 const GENRES = [
   { slug: "romance", label: "Romance", bg: "linear-gradient(135deg, #9b2c4e, #661932)" },
@@ -14,6 +16,18 @@ const GENRES = [
   { slug: "thriller", label: "Thriller", bg: "linear-gradient(135deg, #872329, #4c1114)" },
   { slug: "history", label: "History", bg: "linear-gradient(135deg, #736835, #453d1d)" },
 ] as const;
+
+/** Words that place a book or collection in each genre tile. */
+const GENRE_TERMS: Record<string, string[]> = {
+  romance: ["romance", "romantasy"],
+  mystery: ["mystery", "detective", "whodunit"],
+  fantasy: ["fantasy", "romantasy"],
+  "science-fiction": ["science fiction", "science-fiction", "sci-fi", "scifi"],
+  crime: ["crime", "mystery", "detective"],
+  horror: ["horror"],
+  thriller: ["thriller", "suspense", "mystery"],
+  history: ["history", "historical"],
+};
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -103,12 +117,30 @@ export default function DiscoverHighlights() {
   }
   const authors = Array.from(seen.values()).slice(0, 8);
 
-  function coverForGenre(slug: string, idx: number) {
-    const token = slug.replace(/-/g, " ");
-    const match = items.find((i) =>
-      i.book.genres.some((g) => g.toLowerCase().includes(token)),
-    );
-    return match?.book.cover_url || items[idx % Math.max(1, items.length)]?.book.cover_url || null;
+  const collections = useCollections({ limit: 100 });
+  // Two or three covers that really belong to the genre, rotated daily so the
+  // tiles stay fresh. Nothing unrelated is shown when a genre has no books yet.
+  function coversForGenre(slug: string, idx: number) {
+    const terms = GENRE_TERMS[slug] || [slug.replace(/-/g, " ")];
+    const hit = (text: string) =>
+      terms.some((term) => text.toLowerCase().includes(term));
+    const pool: string[] = [];
+    for (const c of collections.data?.items || []) {
+      if (
+        c.genres.some((g) => hit(g)) ||
+        hit(c.category || "") ||
+        hit(c.title)
+      )
+        pool.push(...c.covers.map((cover) => coverImage(cover)));
+    }
+    for (const i of items)
+      if (i.book.cover_url && i.book.genres.some((g) => hit(g)))
+        pool.push(i.book.cover_url);
+    const unique = Array.from(new Set(pool));
+    if (unique.length <= 3) return unique;
+    const day = Math.floor(Date.now() / 86_400_000);
+    const start = (day * 3 + idx) % unique.length;
+    return [0, 1, 2].map((n) => unique[(start + n) % unique.length]);
   }
 
   return (
@@ -148,7 +180,7 @@ export default function DiscoverHighlights() {
         </div>
         <div className="nn-genres">
           {GENRES.map((genre, idx) => {
-            const cover = coverForGenre(genre.slug, idx);
+            const covers = coversForGenre(genre.slug, idx);
             return (
               <Link
                 key={genre.slug}
@@ -157,14 +189,20 @@ export default function DiscoverHighlights() {
                 to={`/discover?view=browse&genre=${encodeURIComponent(genre.slug)}`}
               >
                 <span className="nn-genre-label">{genre.label}</span>
-                {cover ? (
-                  <img
-                    className="nn-genre-cover"
-                    src={cover}
-                    alt=""
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                  />
+                {covers.length ? (
+                  <span className="nn-genre-stack" aria-hidden="true">
+                    {covers.map((cover, n) => (
+                      <img
+                        key={cover}
+                        className="nn-genre-cover"
+                        data-n={n}
+                        src={cover}
+                        alt=""
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                      />
+                    ))}
+                  </span>
                 ) : (
                   <span className="nn-genre-placeholder" aria-hidden="true" />
                 )}

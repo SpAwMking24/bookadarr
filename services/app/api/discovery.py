@@ -177,10 +177,10 @@ async def hardcover(
     page: int = Query(default=1, ge=1, le=25),
 ):
     result = DiscoveryShelf(
-        title="Trending on Hardcover" if shelf == "trending" else "New releases",
-        attribution="Hardcover · trending over the last month"
+        title="Trending" if shelf == "trending" else "New releases",
+        attribution="Trending over the last month"
         if shelf == "trending"
-        else "Hardcover · published in the last 90 days, newest first",
+        else "Published in the last 90 days, newest first",
         page=page,
     )
     account = await db.get(CatalogAccount, user.id)
@@ -221,7 +221,7 @@ async def related_for_provider_book(external_id: str, user: CurrentUser, db: Dat
     """Related books for a Hardcover title that is not in the catalog yet."""
     user_id = user.id
     result = DiscoveryShelf(
-        title="Related books", attribution="Hardcover · related-title suggestions"
+        title="Related books", attribution="Related-title suggestions"
     )
     account = await db.get(CatalogAccount, user_id)
     if not account or not account.enabled:
@@ -272,7 +272,7 @@ async def related(work_id: UUID, user: CurrentUser, db: Database):
             ]
             result.warning = result.warning or batch.warning
             if result.items:
-                result.attribution = "Hardcover · related-title suggestions"
+                result.attribution = "Related-title suggestions"
                 return result
         except AdapterError as error:
             result.warning = (

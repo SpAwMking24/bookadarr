@@ -12,7 +12,7 @@ type Filter =
 const labels: Record<string, string> = {
   same: "On both lists",
   local_only: "Only on this list",
-  remote_only: "Only on Hardcover",
+  remote_only: "Only online",
   unmatched: "Needs matching",
 };
 
@@ -163,7 +163,7 @@ export default function ListDifferences({
                     </option>
                     <option value="all">All compared books</option>
                     <option value="local_only">Only on this list</option>
-                    <option value="remote_only">Only on Hardcover</option>
+                    <option value="remote_only">Only online</option>
                     <option value="unmatched">Needs matching</option>
                   </select>
                 </label>

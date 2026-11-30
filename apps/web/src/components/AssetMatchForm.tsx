@@ -145,7 +145,7 @@ export default function AssetMatchForm({
           </p>
         )}
         {works.isSuccess && !works.data.items.length && (
-          <p>No catalog matches. Try another title or search Hardcover.</p>
+          <p>No catalog matches. Try another title or search online.</p>
         )}
       </fieldset>
       <label className="check-label">

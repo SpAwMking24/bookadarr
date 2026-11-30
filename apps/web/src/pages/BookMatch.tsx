@@ -63,7 +63,7 @@ export default function BookMatch({
       <div className="book-match-heading">
         <div>
           <span className="eyebrow">CATALOG MATCH</span>
-          <h2>{source ? "Connected to Hardcover" : "Choose the right book"}</h2>
+          <h2>{source ? "Matched" : "Choose the right book"}</h2>
           <p className="muted">
             {source
               ? "Description, authors and reviews come from this book."
@@ -83,7 +83,7 @@ export default function BookMatch({
         <div className="book-match-connected">
           <Check size={18} />
           <strong>{source.title}</strong>
-          <span className="muted">Hardcover · {source.external_id}</span>
+          <span className="muted">Match ID {source.external_id}</span>
         </div>
       )}
       {!source && !searching && (
@@ -112,7 +112,7 @@ export default function BookMatch({
                   <h3>{book.title}</h3>
                   <p>{(book.authors || []).join(", ")}</p>
                   <small className="muted">
-                    {[book.publication_year, `Hardcover ${book.external_id}`]
+                    {[book.publication_year, `ID ${book.external_id}`]
                       .filter(Boolean)
                       .join(" · ")}
                   </small>

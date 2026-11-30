@@ -245,9 +245,9 @@ export default function CatalogEditions({
         </div>
       )}
       {readerBook && (
-        <section aria-label="Hardcover editions">
+        <section aria-label="Other editions">
           <div className="book-tab-heading">
-            <h3>On Hardcover</h3>
+            <h3>Other editions</h3>
             <span className="muted">
               {providerEditions.length}
               {readerBook.editions_more ? "+" : ""} editions
@@ -301,7 +301,7 @@ export default function CatalogEditions({
             page={providerPage}
             total={providerEditions.length}
             onPage={setProviderPage}
-            label="Hardcover editions"
+            label="Other editions"
           />
           {!providerEditions.length && (
             <p className="muted">

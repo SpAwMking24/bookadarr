@@ -61,7 +61,7 @@ test("cover shortcuts acquire missing formats without navigating, including prov
       libraryCoverReads.push(path);
       return route.fulfill({ status: 404 });
     } else if (path === "/api/discovery/hardcover/trending")
-      data = { title: "Trending on Hardcover", status: "ready", items };
+      data = { title: "Trending", status: "ready", items };
     else if (path.startsWith("/api/discovery/"))
       data = { title: "Other books", status: "ready", items: [], total: 0 };
     else if (path === "/api/acquisition/preferences/personal")
@@ -202,7 +202,7 @@ test("cover quick add links to preferences when no default media is saved", asyn
     else if (path.endsWith("/cover")) return route.fulfill({ status: 404 });
     else if (path === "/api/discovery/hardcover/trending")
       data = {
-        title: "Trending on Hardcover",
+        title: "Trending",
         status: "ready",
         items: [
           {

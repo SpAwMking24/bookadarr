@@ -249,7 +249,7 @@ class Hardcover:
             search = data["search"]
             if search.get("error"):
                 raise AdapterError(
-                    FailureKind.UNAVAILABLE, "Hardcover search is unavailable. Try again later."
+                    FailureKind.UNAVAILABLE, "Book search is unavailable. Try again later."
                 )
             results = search["results"]
             if isinstance(results, str):
@@ -302,7 +302,7 @@ class Hardcover:
             rows = data["books"]
             if rows == []:
                 raise AdapterError(
-                    FailureKind.NOT_FOUND, "This Hardcover book is no longer available."
+                    FailureKind.NOT_FOUND, "This book is no longer available."
                 )
             record = rows[0]
             if str(record["id"]) != external_id:

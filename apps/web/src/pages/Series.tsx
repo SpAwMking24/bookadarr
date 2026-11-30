@@ -438,7 +438,7 @@ function SeriesContent({
             disabled={refresh.isPending || loading || add.isPending}
             onClick={() => refresh.mutate()}
           >
-            {data.fetched_at ? "Refresh series" : "Load series from Hardcover"}
+            {data.fetched_at ? "Refresh series" : "Load series details"}
           </button>
           {data.fetched_at && data.books > 0 && (
             <button
@@ -698,7 +698,7 @@ function SeriesContent({
                         <p className="muted">
                           {[
                             entry.metadata_incomplete &&
-                              "Incomplete Hardcover record",
+                              "Incomplete record",
                             entry.category === "collection" && "Compilation",
                             entry.partial && "Partial book",
                             entry.merged_record && "Merged provider record",

@@ -203,7 +203,7 @@ function ListPreview({
               controls={<></>}
               shelf={{
                 title: "Inside this list",
-                attribution: "Included in this Hardcover community list",
+                attribution: "Included in this community list",
                 status: "ready",
                 page: 1,
                 stale: false,
@@ -240,7 +240,7 @@ export function HardcoverCollections({ term }: { term: string }) {
     retry: false,
   });
   return (
-    <section aria-label="Hardcover collections">
+    <section aria-label="Community collections">
       <Notice error={account.error || query.error} />
       {account.isPending || (account.data?.enabled && query.isPending) ? (
         <Loading />
@@ -261,7 +261,7 @@ export function HardcoverCollections({ term }: { term: string }) {
           >
             <Covers list={list} />
             <div className="explore-collection-meta">
-              <span>Hardcover · Community</span>
+              <span>Community</span>
             </div>
             <h3>{list.name}</h3>
             <p>{list.count.toLocaleString()} books</p>

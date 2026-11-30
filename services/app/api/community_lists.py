@@ -107,7 +107,7 @@ async def detail(
     user = await current_actor(db, user_id)
     return CommunityListPreview(
         info=card(value, await community_lists.followed(db, user_id)),
-        items=await project(db, user, value.books, "Included in this Hardcover community list"),
+        items=await project(db, user, value.books, "Included in this community list"),
         next_cursor=value.next_cursor,
         warning=value.warning,
     )

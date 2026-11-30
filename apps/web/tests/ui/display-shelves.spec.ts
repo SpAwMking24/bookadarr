@@ -60,7 +60,7 @@ test("cover-led shelves, format overlays and persistent display preferences", as
     else if (url.pathname.startsWith("/api/discovery/hardcover"))
       data = {
         title: url.pathname.endsWith("trending")
-          ? "Trending on Hardcover"
+          ? "Trending"
           : "New releases",
         status: "ready",
         items: items.slice(0, 5).map((item) => ({ ...item, work: null })),

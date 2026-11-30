@@ -587,7 +587,7 @@ function AssetReview({
         {item.auto_match && item.auto_match.status !== "matched" && (
           <div className="review-auto-match" role="note">
             <p>
-              {`Automatic Hardcover matching didn't choose a book: ${item.auto_match.reason || "no confident match"}`}
+              {`Automatic matching didn't choose a book: ${item.auto_match.reason || "no confident match"}`}
             </p>
             {(item.auto_match.candidates ?? []).length > 0 && (
               <p className="muted">

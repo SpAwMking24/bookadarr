@@ -393,3 +393,8 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: 26px 16px;
 }
+
+/* Light theme: invert the logo, keeping its hue, so it reads on a pale bar. */
+:root[data-theme="light"] .brand img {
+  filter: invert(1) hue-rotate(180deg);
+}

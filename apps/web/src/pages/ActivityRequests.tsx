@@ -760,12 +760,12 @@ function RequestCard({
                     type="button"
                     className="request-cancel"
                     aria-label="Cancel request"
+                    title="Cancel request"
                     data-danger
                     disabled={busy}
                     onClick={() => setWithdrawReason(cancelReason)}
                   >
                     <X size={12} aria-hidden />
-                    Cancel
                   </button>
                 )}
               </td>

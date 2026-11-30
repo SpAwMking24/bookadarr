@@ -398,3 +398,13 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
 :root[data-theme="light"] .brand img {
   filter: invert(1) hue-rotate(180deg);
 }
+
+/* Downloads: a small round X cancels a request (with a confirmation). */
+.request-ledger .request-cancel {
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  justify-content: center;
+  border-radius: 999px;
+}

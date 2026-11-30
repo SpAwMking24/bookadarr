@@ -1092,7 +1092,7 @@ async def view(db, user, intent, *, related=None):
         can_open_book=can_open_book,
         can_decide=has(user, MANAGE_REQUESTS) and approval == "pending",
         can_start_download=can_start_download,
-        can_withdraw=intent.owner_id == user.id
+        can_withdraw=(intent.owner_id == user.id or user.role == "admin")
         and any(target.state != "satisfied" for target in targets),
         approval_status=approval,
         cover_url=cover_url,
@@ -1463,7 +1463,16 @@ async def decision(
 
 @router.delete("/{intent_id}/reasons/{reason_id}", response_model=RequestView)
 async def cancel_reason(intent_id: UUID, reason_id: UUID, user: Member, db: Database):
-    intent = await owned_intent(db, user, intent_id)
+    # Administrators may cancel any reader's request; others only their own.
+    owner = user
+    if user.role == "admin":
+        intent = await db.get(AcquisitionIntent, intent_id)
+        if not intent:
+            raise HTTPException(404, "Request not found")
+        if intent.owner_id != user.id:
+            owner = await db.get(User, intent.owner_id) or user
+    else:
+        intent = await owned_intent(db, user, intent_id)
     await acquisition_lock(db, intent.work_id)
     reason = await db.scalar(
         select(AcquisitionReason)
@@ -1477,7 +1486,7 @@ async def cancel_reason(intent_id: UUID, reason_id: UUID, user: Member, db: Data
         raise HTTPException(404, "Request reason not found")
     reason.active = False
     await db.flush()
-    await evaluate(db, user, intent)
+    await evaluate(db, owner, intent)
     db.add(AuditEvent(actor_id=user.id, action="acquisition.reason.cancelled", entity_id=reason.id))
     response = await view(db, user, intent)
     await db.commit()

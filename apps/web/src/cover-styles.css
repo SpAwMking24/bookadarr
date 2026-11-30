@@ -430,3 +430,22 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
 .book-sources .source-progress p {
   color: var(--muted, var(--text));
 }
+
+/* Frosted-glass boxes: translucent surface with a soft blur behind. */
+.notice,
+.download-review,
+.library-filters,
+.followed-list-card,
+.book-detail .panel,
+.book-detail .book-hero,
+.book-sources .source-refresh-notice,
+.book-sources .source-progress,
+.source-table-scroll,
+.recovery-panel,
+details.panel,
+.panel {
+  background: color-mix(in srgb, var(--surface) 38%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border-color: color-mix(in srgb, var(--line) 70%, transparent);
+}

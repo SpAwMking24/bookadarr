@@ -385,8 +385,16 @@ function BookPage({
             )}
             <Notice error={save.error} />
           </BookHero>
-          {tab === "overview" && work && (
-            <RelatedCarousel work={work} cover={book.cover_url} />
+          {tab === "overview" && (
+            <RelatedCarousel
+              work={work}
+              cover={book.cover_url}
+              title={book.title}
+              authors={book.authors}
+              hardcoverId={
+                provider === "hardcover" ? String(externalId) : undefined
+              }
+            />
           )}
           {tab !== "overview" && (
             <DetailTabs tabs={tabs} selected={tab} label="Book sections" />

@@ -18,24 +18,40 @@ type CarouselEntry = {
 /** NovelNest-style horizontal shelf carousel below a book, with the selected book slightly larger. */
 export default function RelatedCarousel({
   work,
+  title,
+  authors,
+  hardcoverId,
 }: {
-  work: Work;
+  work?: Work | null;
   cover?: string | null;
+  /** Needed when the book is not in the catalog yet. */
+  title?: string;
+  authors?: string[];
+  hardcoverId?: string;
 }) {
+  const bookTitle = work?.title ?? title ?? "";
+  const bookAuthors = work?.authors ?? authors ?? [];
   const related = useQuery({
-    queryKey: ["discovery", "related", work.id],
+    queryKey: ["discovery", "related", work?.id ?? `hardcover:${hardcoverId}`],
     ...browseCache,
+    enabled: !!work || !!hardcoverId,
     staleTime: 60_000,
     retry: false,
     queryFn: async () =>
-      result(
-        await api.GET("/api/discovery/related/{work_id}", {
-          params: { path: { work_id: work.id } },
-        }),
-      ),
+      work
+        ? result(
+            await api.GET("/api/discovery/related/{work_id}", {
+              params: { path: { work_id: work.id } },
+            }),
+          )
+        : result(
+            await api.GET("/api/discovery/related/hardcover/{external_id}", {
+              params: { path: { external_id: hardcoverId! } },
+            }),
+          ),
   });
 
-  const primaryAuthor = work.authors[0] || "";
+  const primaryAuthor = bookAuthors[0] || "";
   const needsFallback =
     !related.isPending && (related.data?.items?.length || 0) < 3;
 
@@ -70,9 +86,9 @@ export default function RelatedCarousel({
       .replace(/\(.*?\)/g, "")
       .trim();
   const seen = new Set<string>([
-    work.id,
-    work.title.toLowerCase(),
-    norm(work.title),
+    ...(work ? [work.id] : []),
+    bookTitle.toLowerCase(),
+    norm(bookTitle),
   ]);
   const others: CarouselEntry[] = [];
 
@@ -147,7 +163,7 @@ export default function RelatedCarousel({
                 providerBook={entry.providerBook}
                 actions={false}
               />
-              {entry.current && work.availability.audio && (
+              {entry.current && work?.availability.audio && (
                 <span className="nn-carousel-play" aria-hidden="true">
                   <Play size={14} fill="currentColor" />
                 </span>

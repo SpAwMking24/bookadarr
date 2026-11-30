@@ -216,6 +216,29 @@ async def hardcover(
     return result
 
 
+@router.get("/related/hardcover/{external_id}", response_model=DiscoveryShelf)
+async def related_for_provider_book(external_id: str, user: CurrentUser, db: Database):
+    """Related books for a Hardcover title that is not in the catalog yet."""
+    user_id = user.id
+    result = DiscoveryShelf(
+        title="Related books", attribution="Hardcover · related-title suggestions"
+    )
+    account = await db.get(CatalogAccount, user_id)
+    if not account or not account.enabled:
+        return result
+    try:
+        batch, result.stale, result.warning = await provider_call(
+            db, user_id, "hardcover", "related", external_id, background=True
+        )
+    except AdapterError as error:
+        result.warning, result.retry_after = str(error), error.retry_after
+        return result
+    user = await current_actor(db, user_id)
+    result.items = await project(db, user, batch.items, "Suggested by Hardcover")
+    result.warning = result.warning or batch.warning
+    return result
+
+
 @router.get("/related/{work_id}", response_model=DiscoveryShelf)
 async def related(work_id: UUID, user: CurrentUser, db: Database):
     work = await accessible_work(db, user, work_id)

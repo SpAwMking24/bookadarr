@@ -1477,6 +1477,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/discovery/related/hardcover/{external_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Related For Provider Book */
+    get: operations["related_for_provider_book_api_discovery_related_hardcover__external_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/discovery/related/{work_id}": {
     parameters: {
       query?: never;
@@ -18169,6 +18186,37 @@ export interface operations {
       header?: never;
       path: {
         work_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DiscoveryShelf"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  related_for_provider_book_api_discovery_related_hardcover__external_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        external_id: string;
       };
       cookie?: never;
     };

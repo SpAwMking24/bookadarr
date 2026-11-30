@@ -657,7 +657,10 @@ function RequestCard({
       id={`request-${request.id}`}
       aria-label={`${request.work_title} request`}
     >
-      {request.targets.map((target, index) => {
+      {(request.targets.some((t) => t.state !== "satisfied")
+        ? request.targets.filter((t) => t.state !== "satisfied")
+        : request.targets
+      ).map((target, index) => {
         const isExpanded = expanded === target.slot;
         const plan = targetPlan(
           request,

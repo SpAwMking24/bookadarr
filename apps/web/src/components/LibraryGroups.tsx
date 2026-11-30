@@ -9,7 +9,10 @@ import type { components } from "../api/schema";
 import { BookCard, Empty, Loading, Notice } from "../components";
 import BookCover from "./BookCover";
 import { useReaderDetails } from "./BookReaderDetails";
-import FollowCatalog, { DownloadAllChoice, useFollowing } from "./FollowCatalog";
+import FollowCatalog, {
+  DownloadAllChoice,
+  useFollowing,
+} from "./FollowCatalog";
 import { FollowFilterEditor } from "./FollowFilters";
 
 type Kind = "authors" | "series";
@@ -163,16 +166,19 @@ export default function LibraryGroups({
       {!active.error && active.data && (
         <>
           {group ? (
-            <div className="book-grid library-grid">
-              {books.data?.items.map((work) => (
-                <BookCard
-                  key={work.id}
-                  work={work}
-                  medium={medium}
-                  hideAuthor={kind === "authors"}
-                />
-              ))}
-            </div>
+            kind === "authors" ? (
+              <AuthorSections
+                name={group}
+                works={books.data?.items || []}
+                medium={medium}
+              />
+            ) : (
+              <div className="book-grid library-grid">
+                {books.data?.items.map((work) => (
+                  <BookCard key={work.id} work={work} medium={medium} />
+                ))}
+              </div>
+            )
           ) : (
             <div className="library-group-grid">
               {query.data?.items.map((item) => {
@@ -303,8 +309,7 @@ function AuthorTile({
   const query = useReaderDetails(item.hardcover_book_id || undefined);
   const following = useFollowing();
   const [failed, setFailed] = useState<string>();
-  const norm = (name: string) =>
-    name.trim().replace(/\s+/g, " ").toLowerCase();
+  const norm = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
   const author = (query.data?.authors || []).find(
     (a) => norm(a.name) === norm(item.name),
   );
@@ -343,7 +348,12 @@ function AuthorTile({
             />
           )}
         </div>
-        <Link to={to} className="library-group-covers" aria-hidden="true" tabIndex={-1}>
+        <Link
+          to={to}
+          className="library-group-covers"
+          aria-hidden="true"
+          tabIndex={-1}
+        >
           {item.books.map((work) => (
             <BookCover
               actions={false}
@@ -385,5 +395,60 @@ function AuthorTile({
         )}
       </div>
     </article>
+  );
+}
+
+const CREDIT_SPLIT = /\s*(?:[;&]|,(?!\s*(?:jr|sr|ii|iii|iv)\b)|\s+and\s+)\s*/i;
+
+function credits(authors: string[]) {
+  return authors
+    .flatMap((value) => value.split(CREDIT_SPLIT))
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
+const sameName = (a: string, b: string) =>
+  a.toLowerCase().replace(/\s+/g, " ") === b.toLowerCase().replace(/\s+/g, " ");
+
+/** The author's own books first, then one section per co-author. */
+function AuthorSections({
+  name,
+  works,
+  medium,
+}: {
+  name: string;
+  works: components["schemas"]["WorkView"][];
+  medium: Parameters<typeof BookCard>[0]["medium"];
+}) {
+  const own: typeof works = [];
+  const others = new Map<string, typeof works>();
+  for (const work of works) {
+    const partners = credits(work.authors || []).filter(
+      (credit) => !sameName(credit, name),
+    );
+    if (!partners.length) own.push(work);
+    else
+      for (const partner of partners)
+        others.set(partner, [...(others.get(partner) || []), work]);
+  }
+  const grid = (items: typeof works) => (
+    <div className="book-grid library-grid">
+      {items.map((work) => (
+        <BookCard key={work.id} work={work} medium={medium} />
+      ))}
+    </div>
+  );
+  return (
+    <>
+      {own.length > 0 && grid(own)}
+      {[...others.entries()]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([partner, items]) => (
+          <section className="author-coauthor" key={partner}>
+            <h3>Also written with {partner}</h3>
+            {grid(items)}
+          </section>
+        ))}
+    </>
   );
 }

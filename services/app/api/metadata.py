@@ -134,6 +134,16 @@ SHARED_HARDCOVER_OPERATIONS = frozenset(
         "editions",
         "upcoming",
         "upcoming_month",
+        "fetch",
+        "fetch_many",
+        "identifier_search",
+        "title_search",
+        "reader_details",
+        "author_details",
+        "community_lists",
+        "community_list",
+        "collection_page",
+        "collection_snapshot",
     }
 )
 

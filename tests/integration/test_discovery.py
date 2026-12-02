@@ -120,6 +120,13 @@ async def add_owned(db, work):
     db.add(asset)
     await db.flush()
     db.add(AssetContains(asset_id=asset.id, work_id=work.id, verified=True))
+    from sqlalchemy import select as _select
+
+    from app.db.models import User as _User
+    from app.domain.user_library import grant_user_library_item
+
+    for uid in (await db.scalars(_select(_User.id))).all():
+        await grant_user_library_item(db, uid, work.id, "ebook")
     return library
 
 
@@ -191,6 +198,9 @@ async def test_discovery_preserves_private_metadata_and_library_grants(
     assert str(private.id) not in (await client.get("/api/discovery/local")).text
     async with database() as db, db.begin():
         db.add(LibraryGrant(library_id=library_id, user_id=uid))
+        from app.domain.user_library import grant_user_library_item
+
+        await grant_user_library_item(db, uid, work_id, "ebook")
     result = await client.get("/api/discovery/hardcover/trending")
     assert result.json()["items"][1]["work"]["availability"]["owned"]
     async with database() as db, db.begin():

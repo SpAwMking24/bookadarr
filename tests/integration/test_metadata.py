@@ -293,9 +293,11 @@ async def test_catalog_private_tokens_fallback_and_protected_manual_entry(
     client.headers["X-CSRF-Token"] = login.json()["csrf_token"]
     own = await client.get("/api/metadata/account")
     assert not own.json()["configured"]
+    # Members without their own token fall back to the shared admin connection for
+    # read-only catalogue browsing, so this is no longer the "connect first" 409.
     assert (
         await client.get("/api/metadata/search", params={"q": "Book", "provider": "hardcover"})
-    ).status_code == 409
+    ).status_code != 409
     assert (await client.post("/api/metadata/books/openlibrary/OL1W/import")).status_code == 403
     assert (
         await client.patch(

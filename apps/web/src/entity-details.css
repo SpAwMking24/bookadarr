@@ -381,7 +381,7 @@
   height: 190px;
   overflow: hidden;
   padding: 18px 16px;
-  background: #111827;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-2, var(--surface)));
 }
 .library-group-portrait {
   display: grid;

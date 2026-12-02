@@ -1,4 +1,6 @@
 import { Search, SlidersHorizontal } from "lucide-react";
+import { useEffect, useState } from "react";
+import SuggestInput, { suggestLibrary } from "./SuggestInput";
 import "../library-lean.css";
 
 type Medium = "any" | "ebook" | "audio";
@@ -32,6 +34,8 @@ export default function LibraryToolbar({
   following?: boolean;
   onFollowing?: (on: boolean) => void;
 }) {
+  const [draft, setDraft] = useState(q);
+  useEffect(() => setDraft(q), [q]);
   return (
     <div className="library-controls">
       <form
@@ -46,11 +50,12 @@ export default function LibraryToolbar({
         }}
       >
         <Search size={18} aria-hidden="true" />
-        <input
-          key={q}
+        <SuggestInput
+          suggest={suggestLibrary}
+          value={draft}
+          onValue={setDraft}
           name="q"
           aria-label={label}
-          defaultValue={q}
           maxLength={300}
           type="search"
           enterKeyHint="search"

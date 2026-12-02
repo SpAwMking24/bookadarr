@@ -2,7 +2,8 @@ import { usePagedQuery } from "../hooks/usePagedQuery";
 import InfiniteScroll from "../components/InfiniteScroll";
 import LibraryGroups from "../components/LibraryGroups";
 import BookDialog from "../components/BookDialog";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import SuggestInput, { suggestLibrary } from "../components/SuggestInput";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen, Headphones, Search, SlidersHorizontal } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -41,6 +42,8 @@ export default function MyLibrary({
 }) {
   const [params, setParams] = useSearchParams();
   const q = (params.get("q") || "").slice(0, 300);
+  const [draft, setDraft] = useState(q);
+  useEffect(() => setDraft(q), [q]);
   const rawLibrary = params.get("library") || "";
   const libraryId =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -136,11 +139,12 @@ export default function MyLibrary({
               }}
             >
               <Search size={18} aria-hidden="true" />
-              <input
-                key={q}
+              <SuggestInput
+                suggest={suggestLibrary}
+                value={draft}
+                onValue={setDraft}
                 name="q"
                 aria-label="Search your library"
-                defaultValue={q}
                 maxLength={300}
                 type="search"
                 enterKeyHint="search"

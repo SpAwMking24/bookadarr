@@ -1,0 +1,181 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { api, result } from "../api/client";
+
+export type Suggester = (q: string, signal: AbortSignal) => Promise<string[]>;
+
+function uniq(values: Array<string | null | undefined>, max: number) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of values) {
+    const v = (raw || "").trim();
+    const k = v.toLowerCase();
+    if (!v || seen.has(k)) continue;
+    seen.add(k);
+    out.push(v);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** Titles and authors of books already in the user's libraries. */
+export const suggestLibrary: Suggester = async (q, signal) => {
+  const page = await result(
+    await api.GET("/api/library/books", {
+      signal,
+      params: { query: { q, medium: "any", limit: 8 } },
+    }),
+  );
+  const items = (page.items || []) as Array<{
+    title?: string;
+    authors?: Array<string | { name?: string }>;
+  }>;
+  const lower = q.toLowerCase();
+  const authors = items.flatMap((i) =>
+    (i.authors || []).map((a) => (typeof a === "string" ? a : a?.name || "")),
+  );
+  return uniq(
+    [
+      ...items.map((i) => i.title),
+      ...authors.filter((a) => a.toLowerCase().includes(lower)),
+    ],
+    6,
+  );
+};
+
+/** Library matches first, then provider results for finding new books. */
+export const suggestDiscover: Suggester = async (q, signal) => {
+  const [local, remote] = await Promise.all([
+    api
+      .GET("/api/catalog/works", { signal, params: { query: { q, limit: 4 } } })
+      .then((r) => result(r))
+      .catch(() => null),
+    api
+      .GET("/api/metadata/search", { signal, params: { query: { q } } })
+      .then((r) => result(r))
+      .catch(() => null),
+  ]);
+  const titles = [
+    ...(((local as { items?: Array<{ title?: string }> } | null)?.items) || []).map(
+      (i) => i.title,
+    ),
+    ...(((remote as { items?: Array<{ title?: string }> } | null)?.items) || [])
+      .slice(0, 8)
+      .map((i) => i.title),
+  ];
+  return uniq(titles, 6);
+};
+
+export default function SuggestInput({
+  suggest,
+  value,
+  onValue,
+  minChars = 2,
+  delay = 250,
+  ...rest
+}: {
+  suggest: Suggester;
+  value: string;
+  onValue: (v: string) => void;
+  minChars?: number;
+  delay?: number;
+} & Omit<
+  React.InputHTMLAttributes<HTMLInputElement>,
+  "value" | "onChange" | "list"
+>) {
+  const id = useId();
+  const [items, setItems] = useState<string[]>([]);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const ref = useRef<HTMLInputElement>(null);
+  const skip = useRef(false);
+
+  useEffect(() => {
+    const q = value.trim();
+    if (skip.current) {
+      skip.current = false;
+      return;
+    }
+    if (q.length < minChars) {
+      setItems([]);
+      return;
+    }
+    const ctl = new AbortController();
+    const t = setTimeout(() => {
+      suggest(q, ctl.signal)
+        .then((list) => {
+          setItems(list.filter((s) => s.toLowerCase() !== q.toLowerCase()));
+          setActive(-1);
+        })
+        .catch(() => setItems([]));
+    }, delay);
+    return () => {
+      clearTimeout(t);
+      ctl.abort();
+    };
+  }, [value, suggest, minChars, delay]);
+
+  function pick(text: string) {
+    skip.current = true;
+    onValue(text);
+    setItems([]);
+    setOpen(false);
+    const form = ref.current?.form;
+    // Let the controlled value land before the form reads it.
+    setTimeout(() => form?.requestSubmit(), 0);
+  }
+
+  const show = open && items.length > 0;
+  return (
+    <div className="suggest-wrap">
+      <input
+        {...rest}
+        ref={ref}
+        value={value}
+        autoComplete="off"
+        role="combobox"
+        aria-expanded={show}
+        aria-controls={id}
+        aria-autocomplete="list"
+        onChange={(e) => {
+          onValue(e.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={(e) => {
+          if (!show) return;
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setActive((a) => (a + 1) % items.length);
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setActive((a) => (a <= 0 ? items.length - 1 : a - 1));
+          } else if (e.key === "Enter" && active >= 0) {
+            e.preventDefault();
+            pick(items[active]);
+          } else if (e.key === "Escape") {
+            setOpen(false);
+          }
+        }}
+      />
+      {show && (
+        <ul className="suggest-list" id={id} role="listbox">
+          {items.map((s, i) => (
+            <li
+              key={s}
+              role="option"
+              aria-selected={i === active}
+              className={i === active ? "active" : undefined}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                pick(s);
+              }}
+            >
+              {s}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

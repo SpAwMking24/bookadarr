@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search } from "lucide-react";
+import SuggestInput, { suggestDiscover } from "./SuggestInput";
 import SearchFormatTabs, {
   savedFormat,
   searchUrl,
@@ -22,7 +23,10 @@ export default function DiscoverSearch() {
         }}
       >
         <Search size={22} aria-hidden="true" />
-        <input
+        <SuggestInput
+          suggest={suggestDiscover}
+          minChars={3}
+          delay={350}
           aria-label="Search books or authors"
           placeholder={
             format === "audiobook"
@@ -31,7 +35,7 @@ export default function DiscoverSearch() {
           }
           maxLength={300}
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onValue={setQ}
         />
         <button
           type="submit"

@@ -257,11 +257,6 @@ export default function QuickAdd({
           <button
             type="button"
             disabled={busy || coverFormats.ebook || !ebookDownload}
-            data-tip={
-              coverFormats.ebook
-                ? "Ebook already in library"
-                : "Quick download ebook"
-            }
             aria-label={
               coverFormats.ebook
                 ? "Ebook already in library"
@@ -274,11 +269,6 @@ export default function QuickAdd({
           <button
             type="button"
             disabled={busy || coverFormats.audio || !audioDownload}
-            data-tip={
-              coverFormats.audio
-                ? "Audiobook already in library"
-                : "Quick download audiobook"
-            }
             aria-label={
               coverFormats.audio
                 ? "Audiobook already in library"

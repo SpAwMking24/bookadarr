@@ -292,3 +292,13 @@ button.book-card {
 .discover-search form { position: relative; }
 .discover-search .suggest-wrap { position: static; }
 .discover-search .suggest-list { left: 0; right: 0; top: calc(100% + 8px); }
+
+/* The quick-add buttons already show which formats are owned, so hide the
+   corner format badges while they are visible. */
+.book-cover:hover:has(.cover-quick-add) .cover-formats,
+.book-cover:focus-within:has(.cover-quick-add) .cover-formats,
+.book-link:hover .book-cover:has(.cover-quick-add) .cover-formats,
+.book-link:focus-within .book-cover:has(.cover-quick-add) .cover-formats,
+.book-cover:has(.cover-quick-add.has-feedback) .cover-formats {
+  display: none;
+}

@@ -52,6 +52,7 @@ export function BookCard({
   medium?: "any" | "ebook" | "audio";
   hideAuthor?: boolean;
 }) {
+  const authors = Array.isArray(work.authors) ? work.authors : [];
   return (
     <BookLink
       aria-label={`View ${work.title}`}
@@ -67,8 +68,8 @@ export function BookCard({
       />
       <h3 title={work.title}>{work.title}</h3>
       {!hideAuthor && (
-        <p title={work.authors.join(", ")}>
-          {work.authors.join(", ") || "Author unknown"}
+        <p title={authors.join(", ")}>
+          {authors.join(", ") || "Author unknown"}
         </p>
       )}
     </BookLink>

@@ -36,11 +36,11 @@ export default function BookCover({
   const display = useDisplayPreferences();
   const readable = useReadableEbook(
     detail ? work?.id : undefined,
-    work?.availability.ebook,
+    work?.availability?.ebook,
   );
   const listenable = useListenableAudio(
     detail ? work?.id : undefined,
-    work?.availability.audio,
+    work?.availability?.audio,
   );
   const progress = useDownloadProgress(work?.id, title);
   const { data: session } = useQuery<Auth | null>({
@@ -58,7 +58,7 @@ export default function BookCover({
     canDownload &&
     !!session &&
     !!(work || providerBook) &&
-    !(work?.availability.ebook && work?.availability.audio);
+    !(work?.availability?.ebook && work?.availability?.audio);
   async function resolveWork() {
     let book = providerBook!;
     if (book.provider === "goodreads" || book.provider === "curation") {

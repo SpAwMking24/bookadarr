@@ -30,8 +30,10 @@ import {
 import { api, ApiError, result, setCsrf } from "./api/client";
 import type { Auth } from "./api/client";
 import { Loading, Notice } from "./components";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { useRequestCounts } from "./hooks/useRequestCounts";
 import { canManageOwnRequests } from "./permissions";
+import Favourites from "./pages/Favourites";
 
 const AddDiscoveryList = lazy(() => import("./pages/AddDiscoveryList"));
 const SettingsPage = lazy(() => import("./pages/Settings"));
@@ -47,7 +49,6 @@ const Series = lazy(() => import("./pages/Series"));
 const Lists = lazy(() => import("./pages/Lists"));
 const RequestsPage = lazy(() => import("./pages/Requests"));
 const SourceArtifact = lazy(() => import("./pages/SourceArtifact"));
-const Favourites = lazy(() => import("./pages/Favourites"));
 const MyLibrary = lazy(() => import("./pages/MyLibrary"));
 const ProviderSearch = lazy(() => import("./pages/ProviderSearch"));
 const ImportReview = lazy(() => import("./pages/ImportReview"));
@@ -438,7 +439,11 @@ function Shell({ auth }: { auth: Auth }) {
                 : undefined
             }
             data-bare={
-              !listPath && location.pathname === "/library" ? "true" : undefined
+              !listPath &&
+              (location.pathname === "/library" ||
+                location.pathname === "/favourites")
+                ? "true"
+                : undefined
             }
           >
             {bookPath && (
@@ -455,6 +460,7 @@ function Shell({ auth }: { auth: Auth }) {
               (location.pathname === "/discover" &&
                 !new URLSearchParams(location.search).get("view")) ||
               location.pathname === "/library" ||
+              location.pathname === "/favourites" ||
               location.pathname === "/requests" ||
               location.pathname === "/search"
             ) && (
@@ -504,13 +510,14 @@ function Shell({ auth }: { auth: Auth }) {
                 {listsRefresh.busy ? "Refreshing lists…" : listsRefresh.message}
               </p>
             )}
-            <Suspense
-              fallback={
-                <ContentSkeleton
-                  kind={location.pathname.includes("/books/") ? "book" : "rows"}
-                />
-              }
-            >
+            <ErrorBoundary key={location.pathname}>
+              <Suspense
+                fallback={
+                  <ContentSkeleton
+                    kind={location.pathname.includes("/books/") ? "book" : "rows"}
+                  />
+                }
+              >
               <Routes>
                 <Route
                   path="/getting-started"
@@ -701,7 +708,8 @@ function Shell({ auth }: { auth: Auth }) {
                 />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
-            </Suspense>
+              </Suspense>
+            </ErrorBoundary>
           </main>
         </div>
         <AudioPlayerUI />

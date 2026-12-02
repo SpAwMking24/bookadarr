@@ -242,7 +242,10 @@ def create_app() -> FastAPI:
             return JSONResponse({"detail": "Not found"}, 404)
         if path == "favicon.ico" and (dist / "favicon.ico").is_file():
             return FileResponse(dist / "favicon.ico")
-        return FileResponse(dist / "index.html")
+        return FileResponse(
+            dist / "index.html",
+            headers={"Cache-Control": "no-cache"},
+        )
 
     return app
 

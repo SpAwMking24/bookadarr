@@ -3,12 +3,22 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
+import {
+  ErrorBoundary,
+  reloadOnceForStaleChunk,
+} from "./components/ErrorBoundary";
 import SelectMenu from "./components/SelectMenu";
 import "./app.css";
 import "./premium.css";
 import "./mobile.css";
 import "./top-pills.css";
 import "./cover-styles.css";
+
+window.addEventListener("vite:preloadError", (event) => {
+  if (reloadOnceForStaleChunk()) {
+    event.preventDefault();
+  }
+});
 
 document.documentElement.dataset.theme =
   localStorage.getItem("dewarr:theme") === "light" ? "light" : "dark";
@@ -18,11 +28,13 @@ const queryClient = new QueryClient({
 });
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <App />
-        <SelectMenu />
-      </BrowserRouter>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <App />
+          <SelectMenu />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ErrorBoundary>
   </StrictMode>,
 );

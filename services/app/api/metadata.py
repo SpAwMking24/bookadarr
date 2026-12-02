@@ -397,6 +397,75 @@ async def capabilities(user: CurrentUser):
     )
 
 
+_PREVIEW_CACHE: dict[str, tuple[float, str | None]] = {}
+
+
+@router.get("/google-preview", include_in_schema=False)
+async def google_preview(
+    user: CurrentUser,
+    isbns: str = Query(default="", max_length=120),
+    title: str = Query(default="", max_length=300),
+    author: str = Query(default="", max_length=200),
+) -> dict[str, str | None]:
+    """Find an embeddable Google Books sample by ISBN without an API key."""
+    import re
+    import time
+
+    import httpx
+
+    wanted = [i for i in re.findall(r"\d{13}|\d{9}[\dXx]", isbns.replace("-", ""))][:4]
+    if not wanted and not title.strip():
+        return {"volume_id": None}
+    cache_key = ",".join(wanted) or f"{title.strip().lower()}|{author.strip().lower()}"
+    hit = _PREVIEW_CACHE.get(cache_key)
+    if hit and time.time() - hit[0] < 86400:
+        return {"volume_id": hit[1]}
+    volume: str | None = None
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            if not wanted:
+                found = await client.get(
+                    "https://openlibrary.org/search.json",
+                    params={
+                        "title": title.split(":")[0].strip(),
+                        **({"author": author.strip()} if author.strip() else {}),
+                        "limit": 3,
+                        "fields": "isbn",
+                    },
+                )
+                for doc in (found.json().get("docs") or []) if found.is_success else []:
+                    wanted.extend(
+                        i for i in (doc.get("isbn") or []) if re.fullmatch(r"\d{13}|\d{9}[\dXx]", i)
+                    )
+                wanted = list(dict.fromkeys(wanted))[:12]
+                if not wanted:
+                    _PREVIEW_CACHE[cache_key] = (time.time(), None)
+                    return {"volume_id": None}
+            response = await client.get(
+                "https://books.google.com/books",
+                params={
+                    "jscmd": "viewapi",
+                    "bibkeys": ",".join(f"ISBN:{i}" for i in wanted[:12]),
+                    "callback": "cb",
+                },
+            )
+        body = response.text
+        start, end = body.find("("), body.rfind(")")
+        data = json.loads(body[start + 1 : end]) if response.is_success and start >= 0 else {}
+        for entry in data.values():
+            if entry.get("embeddable") and entry.get("preview") in {"partial", "full"}:
+                match = re.search(r"[?&]id=([\w-]+)", entry.get("preview_url", ""))
+                if match:
+                    volume = match.group(1)
+                    break
+    except (httpx.HTTPError, ValueError):
+        return {"volume_id": None}
+    if len(_PREVIEW_CACHE) > 2000:
+        _PREVIEW_CACHE.clear()
+    _PREVIEW_CACHE[cache_key] = (time.time(), volume)
+    return {"volume_id": volume}
+
+
 @router.get("/search", response_model=MetadataSearchPage)
 async def search(
     user: CurrentUser,

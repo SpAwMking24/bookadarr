@@ -3,40 +3,14 @@ import { useQuery } from "@tanstack/react-query";
 import { BookOpenText } from "lucide-react";
 import BookDialog from "./BookDialog";
 
-type Volume = {
-  id: string;
-  volumeInfo?: { title?: string };
-  accessInfo?: { viewability?: string; embeddable?: boolean };
-};
-
-const plain = (value: string) =>
-  value
-    .toLocaleLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-
 async function findPreview(title: string, author: string, isbns: string[]) {
-  const queries = [
-    ...isbns.slice(0, 2).map((isbn) => `isbn:${isbn}`),
-    `intitle:"${title.split(":")[0]}"${author ? ` inauthor:"${author}"` : ""}`,
-  ];
-  for (const q of queries) {
-    const response = await fetch(
-      `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=8&printType=books&fields=items(id,volumeInfo/title,accessInfo(viewability,embeddable))`,
-    );
-    if (!response.ok) continue;
-    const items: Volume[] =
-      ((await response.json()) as { items?: Volume[] }).items || [];
-    const wanted = plain(title.split(":")[0]);
-    const match = items.find(
-      (item) =>
-        item.accessInfo?.embeddable &&
-        ["PARTIAL", "ALL_PAGES"].includes(item.accessInfo.viewability || "") &&
-        plain(item.volumeInfo?.title || "").startsWith(wanted),
-    );
-    if (match) return match.id;
-  }
-  return null;
+  const params = new URLSearchParams({ title, author });
+  if (isbns.length) params.set("isbns", isbns.slice(0, 4).join(","));
+  const response = await fetch(`/api/metadata/google-preview?${params}`, {
+    credentials: "same-origin",
+  });
+  if (!response.ok) return null;
+  return ((await response.json()) as { volume_id: string | null }).volume_id;
 }
 
 /** Shows only when Google Books reports a sample for this book. */

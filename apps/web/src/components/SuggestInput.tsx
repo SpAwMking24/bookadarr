@@ -17,8 +17,17 @@ function uniq(values: Array<string | null | undefined>, max: number) {
   return out;
 }
 
-/** Titles and authors of books already in the user's libraries. */
+const memo = new Map<string, string[]>();
+function remember(key: string, values: string[]) {
+  if (memo.size > 200) memo.clear();
+  memo.set(key, values);
+  return values;
+}
+
+/** Authors first, then titles, from books already in the user's libraries. */
 export const suggestLibrary: Suggester = async (q, signal) => {
+  const cached = memo.get(`lib:${q.toLowerCase()}`);
+  if (cached) return cached;
   const page = await result(
     await api.GET("/api/library/books", {
       signal,
@@ -30,39 +39,36 @@ export const suggestLibrary: Suggester = async (q, signal) => {
     authors?: Array<string | { name?: string }>;
   }>;
   const lower = q.toLowerCase();
-  const authors = items.flatMap((i) =>
-    (i.authors || []).map((a) => (typeof a === "string" ? a : a?.name || "")),
-  );
-  return uniq(
-    [
-      ...items.map((i) => i.title),
-      ...authors.filter((a) => a.toLowerCase().includes(lower)),
-    ],
-    6,
+  const authors = items
+    .flatMap((i) =>
+      (i.authors || []).map((a) => (typeof a === "string" ? a : a?.name || "")),
+    )
+    .filter((a) => a.toLowerCase().includes(lower));
+  return remember(
+    `lib:${lower}`,
+    uniq([...authors.slice(0, 3), ...items.map((i) => i.title)], 6),
   );
 };
 
-/** Library matches first, then provider results for finding new books. */
+/** Authors first, then titles from providers, leaving out books already owned. */
 export const suggestDiscover: Suggester = async (q, signal) => {
-  const [local, remote] = await Promise.all([
-    api
-      .GET("/api/catalog/works", { signal, params: { query: { q, limit: 4 } } })
-      .then((r) => result(r))
-      .catch(() => null),
-    api
-      .GET("/api/metadata/search", { signal, params: { query: { q } } })
-      .then((r) => result(r))
-      .catch(() => null),
-  ]);
-  const titles = [
-    ...(((local as { items?: Array<{ title?: string }> } | null)?.items) || []).map(
-      (i) => i.title,
-    ),
-    ...(((remote as { items?: Array<{ title?: string }> } | null)?.items) || [])
-      .slice(0, 8)
-      .map((i) => i.title),
-  ];
-  return uniq(titles, 6);
+  const lower = q.toLowerCase();
+  const cached = memo.get(`disc:${lower}`);
+  if (cached) return cached;
+  const page = await result(
+    await api.GET("/api/metadata/search", { signal, params: { query: { q } } }),
+  );
+  const known = (page.known_works || {}) as Record<string, unknown>;
+  const items = (page.items || []).filter(
+    (item) => !known[item.external_id],
+  ) as Array<{ title?: string; authors?: string[] | null }>;
+  const authors = items
+    .flatMap((i) => i.authors || [])
+    .filter((a) => a.toLowerCase().includes(lower));
+  return remember(
+    `disc:${lower}`,
+    uniq([...authors.slice(0, 3), ...items.map((i) => i.title)], 6),
+  );
 };
 
 export default function SuggestInput({
@@ -70,7 +76,7 @@ export default function SuggestInput({
   value,
   onValue,
   minChars = 2,
-  delay = 250,
+  delay = 120,
   ...rest
 }: {
   suggest: Suggester;

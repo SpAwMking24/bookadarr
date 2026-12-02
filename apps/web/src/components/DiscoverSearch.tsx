@@ -25,8 +25,6 @@ export default function DiscoverSearch() {
         <Search size={22} aria-hidden="true" />
         <SuggestInput
           suggest={suggestDiscover}
-          minChars={3}
-          delay={350}
           aria-label="Search books or authors"
           placeholder={
             format === "audiobook"

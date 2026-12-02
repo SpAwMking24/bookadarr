@@ -36,7 +36,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { useRequestCounts } from "./hooks/useRequestCounts";
 import { canManageOwnRequests } from "./permissions";
 import Favourites from "./pages/Favourites";
-import { clearOffline } from "./offline/offlineStore";
+import { clearOffline, refreshOfflineCovers } from "./offline/offlineStore";
 import { useOnline } from "./offline/useOnline";
 
 const AddDiscoveryList = lazy(() => import("./pages/AddDiscoveryList"));
@@ -343,6 +343,9 @@ function Shell({ auth }: { auth: Auth }) {
   const requestCounts = useRequestCounts().data;
   const waiting = requestCounts?.active ?? 0;
   const online = useOnline();
+  useEffect(() => {
+    if (online) void refreshOfflineCovers();
+  }, [online]);
   const canEdit = auth.user.role !== "viewer";
   const logout = useMutation({
     mutationFn: async () => result(await api.POST("/api/auth/logout")),

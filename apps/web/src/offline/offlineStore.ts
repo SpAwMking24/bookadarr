@@ -1,3 +1,4 @@
+import { coverImage } from "../coverImages";
 import { useSyncExternalStore } from "react";
 import { ApiError } from "../api/client";
 import { fetchListenBook, fetchReaderBook } from "../api/reader";
@@ -112,14 +113,32 @@ async function putStream(
   return counting;
 }
 
-async function putCover(cache: Cache, url: string | null) {
-  if (!url || !url.startsWith("/")) return;
-  try {
-    const response = await fetch(url, { credentials: "same-origin" });
-    if (response.ok) await cache.put(key(url), response);
-  } catch {
-    // The cover is optional.
+/** Every address the app may request for a cover, so it renders offline. */
+function coverAddresses(url: string): string[] {
+  if (url.startsWith("https://")) {
+    return [coverImage(url, 320), coverImage(url, 640), coverImage(url, 1200)];
   }
+  return url.startsWith("/") ? [url] : [];
+}
+
+async function putCover(cache: Cache, url: string | null) {
+  if (!url) return;
+  for (const address of coverAddresses(url)) {
+    try {
+      if (await cache.match(key(address))) continue;
+      const response = await fetch(address, { credentials: "same-origin" });
+      if (response.ok) await cache.put(key(address), response);
+    } catch {
+      // The cover is optional.
+    }
+  }
+}
+
+/** Fetch covers for books saved before covers were cached in every size. */
+export async function refreshOfflineCovers(): Promise<void> {
+  if (!offlineSupported() || !navigator.onLine) return;
+  const cache = await caches.open(OFFLINE_CACHE);
+  for (const item of readIndex()) await putCover(cache, item.coverUrl);
 }
 
 /** Preload the reader and player code so they still open without a connection. */
@@ -227,7 +246,8 @@ export async function removeOffline(assetId: string): Promise<void> {
           ? `/api/reader/works/${item.workId}/ebook`
           : `/api/listen/works/${item.workId}/audio`,
       );
-    if (item.coverUrl) await store.delete(item.coverUrl);
+    if (item.coverUrl)
+      for (const address of coverAddresses(item.coverUrl)) await store.delete(address);
   }
   writeIndex(readIndex().filter((entry) => entry.assetId !== assetId));
 }

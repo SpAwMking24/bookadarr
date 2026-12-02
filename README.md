@@ -3,23 +3,40 @@
 <p align="center">A self-hosted home for your ebooks and audiobooks: find them, download them, import them, and read or listen in the same app.</p>
 
 <p align="center">
-  <img src="docs/images/library.png" alt="Bookadarr library on desktop" width="720">
+  <img src="docs/images/library.png" alt="Bookadarr library on desktop with book covers" width="760">
 </p>
 
 <p align="center">
-  <img src="docs/images/library-mobile.png" alt="Bookadarr library on a phone" width="220">
-  <img src="docs/images/reading-accounts-mobile.png" alt="Bookadarr reading accounts on a phone" width="220">
+  <img src="docs/images/book-detail.png" alt="Bookadarr book page with frosted synopsis box and overhanging cover" width="760">
 </p>
 
-Screenshots use demo data and generated covers, not a real library.
+### Built-in ebook reader and audiobook player
+
+<p align="center">
+  <img src="docs/images/ebook-reader.png" alt="Bookadarr built-in ebook reader on desktop" width="760">
+</p>
+
+<p align="center">
+  <img src="docs/images/audiobook-player.png" alt="Bookadarr built-in audiobook player with chapters on desktop" width="760">
+</p>
+
+### Phone layout
+
+<p align="center">
+  <img src="docs/images/library-mobile.png" alt="Bookadarr library on a phone" width="230">
+  <img src="docs/images/ebook-reader-mobile.png" alt="Bookadarr ebook reader on a phone" width="230">
+  <img src="docs/images/audiobook-player-mobile.png" alt="Bookadarr audiobook player on a phone" width="230">
+</p>
+
+Screenshots use demo data and generated illustrated covers, not a real library.
 
 ## What it does
 
 Bookadarr connects the pieces of a self-hosted book setup so you do not have to. Tell it which books you want, and it searches your sources, picks a release, sends it to your download client, imports the result into your library, and makes it readable and playable straight away.
 
 ### Reading and listening
-- **Built-in ebook reader** with saved progress, so there is no separate reading server to run.
-- **Audiobook player** with a full-screen player sheet, saved progress and chapter support.
+- **Built-in MIT ebook reader** with two-page desktop layout, font and theme controls, chapter navigation and saved progress, so there is no separate reading server to run.
+- **Built-in audiobook player** with a full-screen player sheet, chapter list, playback speed, sleep timer, skip controls and saved progress.
 - **Chapterized M4B** merging, which turns a multi-file MP3 download into one audiobook with a chapter per file before import.
 - **Installable on phones** as a full-screen app on Android and iOS, with a layout built around a bottom tab bar.
 

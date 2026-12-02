@@ -122,14 +122,51 @@ async def current_actor(db, user_id, *, edit=False, admin=False):
     return user
 
 
+SHARED_HARDCOVER_OPERATIONS = frozenset(
+    {
+        "discovery",
+        "search",
+        "book",
+        "author",
+        "author_books",
+        "series",
+        "related",
+        "editions",
+        "upcoming",
+        "upcoming_month",
+    }
+)
+
+
+async def resolve_catalog_account(db, user_id):
+    """Return the user's enabled Hardcover account, or fall back to an enabled admin account."""
+    own = await db.get(CatalogAccount, user_id)
+    if own and own.enabled:
+        return own, False
+    shared = await db.scalar(
+        select(CatalogAccount)
+        .join(User, User.id == CatalogAccount.user_id)
+        .where(User.role == "admin", CatalogAccount.enabled.is_(True))
+        .order_by(User.created_at.asc())
+        .limit(1)
+    )
+    if shared:
+        return shared, True
+    return own, False
+
+
 async def provider_call(
     db, user_id, provider, operation, *args, force=False, background=False, expected_generation=None
 ):
-    token, generation = None, None
+    token, generation, account_owner_id = None, None, user_id
     if provider == "hardcover":
-        account = await db.get(CatalogAccount, user_id)
+        if operation in SHARED_HARDCOVER_OPERATIONS:
+            account, _ = await resolve_catalog_account(db, user_id)
+        else:
+            account = await db.get(CatalogAccount, user_id)
         if not account or not account.enabled:
             raise HTTPException(409, "Connect your Hardcover account in Metadata settings first")
+        account_owner_id = account.user_id
         if expected_generation is not None and account.generation != expected_generation:
             raise HTTPException(409, "Catalog credentials changed before refresh")
         if not force and account.status == FailureKind.AUTHENTICATION.value:
@@ -138,12 +175,12 @@ async def provider_call(
                 "Reconnect or test your Hardcover account before browsing cached data.",
             )
         token, generation = decrypt_secrets(account.encrypted_token)["token"], account.generation
-    scope = f"{user_id}:{generation}" if provider == "hardcover" else "public"
+    scope = f"{account_owner_id}:{generation}" if provider == "hardcover" else "public"
     await db.rollback()
     from app.domain.catalog_refresh import schedule
 
     async def refresh():
-        return await schedule(user_id, provider, generation, operation, args)
+        return await schedule(account_owner_id, provider, generation, operation, args)
 
     # No request transaction or connection is retained across provider I/O.
     async with CatalogGateway(
@@ -181,7 +218,10 @@ async def provider_call(
                 await gateway.invalidate()
             if provider == "hardcover" and error.kind == FailureKind.AUTHENTICATION:
                 account = await db.get(
-                    CatalogAccount, user_id, populate_existing=True, with_for_update=True
+                    CatalogAccount,
+                    account_owner_id,
+                    populate_existing=True,
+                    with_for_update=True,
                 )
                 if account and account.generation == generation:
                     account.status, account.last_error = error.kind.value, str(error)
@@ -189,7 +229,7 @@ async def provider_call(
             raise
     await current_actor(db, user_id)
     if provider == "hardcover":
-        account = await db.get(CatalogAccount, user_id, populate_existing=True)
+        account = await db.get(CatalogAccount, account_owner_id, populate_existing=True)
         if not account or not account.enabled or account.generation != generation:
             raise HTTPException(
                 409, "Your catalog connection changed during this request. Retry it."
@@ -199,7 +239,20 @@ async def provider_call(
 
 @router.get("/account", response_model=AccountView)
 async def get_account(user: CurrentUser, db: Database):
-    return account_view(await db.get(CatalogAccount, user.id))
+    own = await db.get(CatalogAccount, user.id)
+    if own and own.enabled:
+        return account_view(own)
+    resolved, is_shared = await resolve_catalog_account(db, user.id)
+    if is_shared and resolved:
+        return AccountView(
+            configured=bool(own),
+            enabled=True,
+            status="shared",
+            last_error=None,
+            last_success_at=resolved.last_success_at,
+            suggest_series_gaps=bool(own and own.suggest_series_gaps),
+        )
+    return account_view(own)
 
 
 @router.put("/account", response_model=AccountView)
@@ -359,7 +412,7 @@ async def search(
     settings = await preferences(db)
     language = settings.language if settings.filter_language else None
     if provider == "automatic":
-        account = await db.get(CatalogAccount, user_id)
+        account, _ = await resolve_catalog_account(db, user_id)
         selected = settings.primary if account and account.enabled else "openlibrary"
     warning = None
     # Query Apple's public audiobook API in parallel to fix typos without extra waiting.

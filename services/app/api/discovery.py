@@ -11,7 +11,7 @@ from sqlalchemy import func, or_, select
 from app.adapters.contracts import AdapterError
 from app.api.catalog import WorkView, work_view
 from app.api.dependencies import CurrentUser, Database
-from app.api.metadata import accessible_work, current_actor, provider_call
+from app.api.metadata import accessible_work, current_actor, provider_call, resolve_catalog_account
 from app.db.models import CatalogAccount, LibraryAsset, Work, WorkMetadataSource
 from app.domain.availability import availability_for, availability_rows
 from app.domain.catalog_bindings import displayed_provider_works
@@ -183,7 +183,7 @@ async def hardcover(
         else "Published in the last 90 days, newest first",
         page=page,
     )
-    account = await db.get(CatalogAccount, user.id)
+    account, _ = await resolve_catalog_account(db, user.id)
     if not account or not account.enabled:
         result.status, result.warning = (
             "not-connected",
@@ -223,7 +223,7 @@ async def related_for_provider_book(external_id: str, user: CurrentUser, db: Dat
     result = DiscoveryShelf(
         title="Related books", attribution="Related-title suggestions"
     )
-    account = await db.get(CatalogAccount, user_id)
+    account, _ = await resolve_catalog_account(db, user_id)
     if not account or not account.enabled:
         return result
     try:
@@ -255,7 +255,7 @@ async def related(work_id: UUID, user: CurrentUser, db: Database):
         .order_by(WorkMetadataSource.fetched_at.desc(), WorkMetadataSource.id)
         .limit(1)
     )
-    account = await db.get(CatalogAccount, user_id)
+    account, _ = await resolve_catalog_account(db, user_id)
     result = DiscoveryShelf(title="Related books", attribution="Your catalog · shared author")
     if source and account and account.enabled:
         try:

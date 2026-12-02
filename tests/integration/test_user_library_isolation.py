@@ -258,3 +258,45 @@ async def test_unclaimed_scanned_book_goes_only_to_admins_unless_requested(clien
             assert admin_id not in requested_owners
     finally:
         await member.aclose()
+
+
+async def test_member_inherits_admin_hardcover_for_discovery_shelves(client, admin, database):
+    from app.api.metadata import resolve_catalog_account
+    from app.db.models import CatalogAccount
+    from app.security import encrypt_secrets
+
+    member, member_id = await _member_client(client, "reader3")
+    admin_id = UUID(admin["id"])
+    try:
+        # Before admin connects Hardcover, member has enabled=False.
+        before = await member.get("/api/metadata/account")
+        assert before.status_code == 200
+        assert before.json()["enabled"] is False
+
+        async with database() as db:
+            db.add(
+                CatalogAccount(
+                    user_id=admin_id,
+                    encrypted_token=encrypt_secrets({"token": "admin-secret-token"}),
+                    enabled=True,
+                    status="connected",
+                    generation=1,
+                )
+            )
+            await db.commit()
+
+            resolved, is_shared = await resolve_catalog_account(db, member_id)
+            assert is_shared is True
+            assert resolved is not None
+            assert resolved.user_id == admin_id
+
+        # Member now sees enabled=True (status=shared, configured=False) so Trending & Authors show.
+        after = await member.get("/api/metadata/account")
+        assert after.status_code == 200
+        data = after.json()
+        assert data["enabled"] is True
+        assert data["configured"] is False
+        assert data["status"] == "shared"
+    finally:
+        await member.aclose()
+

@@ -197,9 +197,9 @@ async def calendar(
     )
     discover = []
     if selected:
-        from app.db.models import CatalogAccount
+        from app.api.metadata import resolve_catalog_account
 
-        account = await db.get(CatalogAccount, user.id)
+        account, _ = await resolve_catalog_account(db, user.id)
         if not account or not account.enabled:
             result.status = "not-connected"
             result.warning = (
@@ -276,9 +276,9 @@ async def upcoming(
     if not selected:
         result.warning = "Choose genres on the calendar to see upcoming releases."
         return result
-    from app.db.models import CatalogAccount
+    from app.api.metadata import resolve_catalog_account
 
-    account = await db.get(CatalogAccount, user.id)
+    account, _ = await resolve_catalog_account(db, user.id)
     if not account or not account.enabled:
         result.status = "not-connected"
         result.warning = "Connect your Hardcover account to browse upcoming releases."

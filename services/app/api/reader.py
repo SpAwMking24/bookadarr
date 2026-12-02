@@ -23,6 +23,7 @@ from app.db.models import (
     Version,
     Work,
 )
+from app.domain.user_library import user_has_library_item, user_owns_asset
 from app.domain.visibility import visible_library
 from app.domain.work_graph import canonical_work, family_ids
 from app.importing.destinations import destination_configuration
@@ -126,6 +127,8 @@ async def _load_readable_asset(db, user, asset_id: UUID):
     asset, library, integration = row
     if asset.medium != "ebook" or asset.state == "missing-confirmed":
         raise HTTPException(404, "This library item is not an available ebook")
+    if not await user_owns_asset(db, user.id, asset):
+        raise HTTPException(404, "Ebook not found")
     file_info = _pick_ebook_file(asset)
     if not file_info:
         raise HTTPException(404, "No readable ebook file found for this item")
@@ -300,6 +303,8 @@ async def work_ebook(work_id: UUID, user: CurrentUser, db: Database):
     """Return the best readable ebook asset for a catalog work, if the user owns one."""
     canonical = await canonical_work(db, work_id)
     if not canonical:
+        return None
+    if not await user_has_library_item(db, user.id, canonical.id, "ebook"):
         return None
     ids = family_ids(canonical.id)
     assets = list(

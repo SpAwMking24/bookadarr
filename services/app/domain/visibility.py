@@ -42,6 +42,8 @@ def visible_library(user: User):
 def visible_origin_work(user: User, entity=Work):
     if user.role == "admin":
         return True
+    from app.domain.user_library import user_library_clause
+
     return or_(
         entity.catalog_public.is_(True),
         visible_owned_catalog(user, entity),
@@ -54,6 +56,7 @@ def visible_origin_work(user: User, entity=Work):
                 Library.accessible.is_(True),
                 Integration.enabled.is_(True),
                 visible_library(user),
+                user_library_clause(user.id, AssetContains.work_id, LibraryAsset.medium),
             )
         ),
     )
@@ -62,6 +65,7 @@ def visible_origin_work(user: User, entity=Work):
 def visible_work(user: User):
     if user.role == "admin":
         return True
+    from app.domain.user_library import user_library_clause
     from app.domain.work_graph import canonical_map
 
     # Resolve only origins carrying access evidence. Mapping every catalog work
@@ -79,7 +83,12 @@ def visible_work(user: User):
         .join(LibraryAsset, AssetContains.asset_id == LibraryAsset.id)
         .join(Library, LibraryAsset.library_id == Library.id)
         .join(Integration, Library.integration_id == Integration.id)
-        .where(Library.accessible.is_(True), Integration.enabled.is_(True), visible_library(user))
+        .where(
+            Library.accessible.is_(True),
+            Integration.enabled.is_(True),
+            visible_library(user),
+            user_library_clause(user.id, AssetContains.work_id, LibraryAsset.medium),
+        )
     )
     mapping = canonical_map(owned_origins.union_all(shared_origins, library_origins))
     return or_(Work.catalog_public.is_(True), Work.id.in_(select(mapping.c.work_id)))

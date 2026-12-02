@@ -205,6 +205,9 @@ async def apply_companion_item(db, library, item, generation, integration_id, no
             db.add(coverage)
         coverage.verified = True
         coverage.part_index = coverage.part_total = None
+        from app.domain.user_library import grant_unclaimed_to_admins
+
+        await grant_unclaimed_to_admins(db, work.id, asset.medium)
     else:
         link.match_status = "needs-review"
         await db.execute(

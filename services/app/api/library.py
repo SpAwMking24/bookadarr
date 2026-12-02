@@ -196,11 +196,15 @@ async def replace_grants(library_id: UUID, body: GrantInput, admin: Admin, db: D
 
 
 def asset_conditions(user, work_id, library_id, needs_review, q, medium, state):
+    from app.domain.user_library import asset_in_user_library_clause
+
     conditions = [
         visible_library(user),
         Integration.enabled.is_(True),
         Library.accessible.is_(True),
     ]
+    if not needs_review:
+        conditions.append(asset_in_user_library_clause(user.id))
     if work_id:
         conditions.append(
             LibraryAsset.id.in_(

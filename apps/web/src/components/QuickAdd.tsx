@@ -122,7 +122,19 @@ export default function QuickAdd({
     },
     onSuccess: () => {
       command.current.key = randomUUID();
-      for (const name of ["requests", "activity", "downloads", "download-progress"])
+      for (const name of [
+        "requests",
+        "activity",
+        "downloads",
+        "download-progress",
+        "work",
+        "works",
+        "library-books",
+        "work-ebook",
+        "work-audio",
+        "provider-book",
+        "discovery",
+      ])
         void cache.invalidateQueries({ queryKey: [name] });
     },
   });
@@ -145,6 +157,13 @@ export default function QuickAdd({
         "downloads",
         "download-progress",
         "book-sources",
+        "work",
+        "works",
+        "library-books",
+        "work-ebook",
+        "work-audio",
+        "provider-book",
+        "discovery",
       ])
         void cache.invalidateQueries({ queryKey: [name] });
     }

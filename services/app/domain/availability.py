@@ -16,6 +16,7 @@ from app.db.models import (
 )
 from app.domain.catalog_display import display_map
 from app.domain.primary_editions import asset_narrators, edition_order, primary_choices
+from app.domain.user_library import user_library_clause
 
 
 def library_work_ids(user, *, library_id=None, medium="any", state="any"):
@@ -29,7 +30,11 @@ def library_work_ids(user, *, library_id=None, medium="any", state="any"):
         .join(LibraryAsset, LibraryAsset.id == AssetContains.asset_id)
         .join(Library, Library.id == LibraryAsset.library_id)
         .join(Integration, Integration.id == Library.integration_id)
-        .where(Library.accessible.is_(True), Integration.enabled.is_(True))
+        .where(
+            Library.accessible.is_(True),
+            Integration.enabled.is_(True),
+            user_library_clause(user.id, AssetContains.work_id, LibraryAsset.medium),
+        )
     )
     if user.role != "admin":
         query = query.join(LibraryGrant, LibraryGrant.library_id == Library.id).where(
@@ -224,6 +229,7 @@ def availability_rows(user: User, mapping, *, complete=True):
             LibraryAsset.state.in_(["present", "stale"]),
             Library.accessible.is_(True),
             Integration.enabled.is_(True),
+            user_library_clause(user.id, AssetContains.work_id, LibraryAsset.medium),
         )
     )
     if user.role != "admin":

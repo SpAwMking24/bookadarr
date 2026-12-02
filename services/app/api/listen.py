@@ -37,6 +37,7 @@ from app.db.models import (
     ReadingProgress,
     Version,
 )
+from app.domain.user_library import user_has_library_item, user_owns_asset
 from app.domain.visibility import visible_library
 from app.domain.work_graph import canonical_work, family_ids
 from app.importing.destinations import destination_configuration
@@ -188,6 +189,8 @@ async def _load_audio_asset(db, user, asset_id: UUID):
     asset, library, _ = row
     if asset.medium != "audio" or asset.state == "missing-confirmed":
         raise HTTPException(404, "This library item is not an available audiobook")
+    if not await user_owns_asset(db, user.id, asset):
+        raise HTTPException(404, "Audiobook not found")
     files = await _recorded_files(db, asset) or _audio_files(asset)
     if not files:
         raise HTTPException(404, "No playable audio file found for this item")
@@ -424,6 +427,8 @@ async def work_audio(work_id: UUID, user: CurrentUser, db: Database):
     """Return the best playable audiobook asset for a work the user owns, if any."""
     canonical = await canonical_work(db, work_id)
     if not canonical:
+        return None
+    if not await user_has_library_item(db, user.id, canonical.id, "audio"):
         return None
     ids = family_ids(canonical.id)
     assets = list(

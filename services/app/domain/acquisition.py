@@ -614,6 +614,7 @@ async def reserve(db, user, intent, spec, slot, *, only_medium=None):
 
 async def evaluate(db, user, intent):
     from app.domain.download_fulfillment import record_satisfaction, retire_satisfied
+    from app.domain.user_library import grant_user_library_item
 
     spec = RequestSpec.model_validate(intent.specification)
     reasons = (
@@ -697,8 +698,14 @@ async def evaluate(db, user, intent):
             if not allowed:
                 target.state, target.message = "paused", "Request access needs attention"
             elif pending:
-                target.state, target.message = "paused", "Waiting for approval"
                 outcome = next(item for item in outcomes if item["slot"] == slot)
+                if outcome["state"] == "satisfied" and outcome["asset_id"]:
+                    target.state, target.message = "satisfied", outcome["message"]
+                    target.satisfied_asset_id = outcome["asset_id"]
+                    await grant_user_library_item(db, intent.owner_id, intent.work_id, outcome["medium"])
+                    await record_satisfaction(db, intent, target, previous_reservation_id)
+                    continue
+                target.state, target.message = "paused", "Waiting for approval"
                 if outcome["state"] == "wanted":
                     from app.domain.request_quotas import QuotaExceeded, admit
 
@@ -716,6 +723,8 @@ async def evaluate(db, user, intent):
         target.state, target.message = outcome["state"], outcome["message"]
         target.satisfied_asset_id = outcome["asset_id"]
         if target.state != "wanted":
+            if target.state == "satisfied" and target.satisfied_asset_id:
+                await grant_user_library_item(db, intent.owner_id, intent.work_id, outcome["medium"])
             await record_satisfaction(db, intent, target, previous_reservation_id)
             continue
         recovery = await db.scalar(

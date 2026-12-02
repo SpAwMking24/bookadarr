@@ -445,6 +445,25 @@ class LibraryGrant(Base):
     library_id: Mapped[UUID] = mapped_column(ForeignKey("libraries.id"), primary_key=True)
 
 
+class UserLibraryItem(Base):
+    """Per-user isolated library membership pointing to shared library files."""
+
+    __tablename__ = "user_library_items"
+    __table_args__ = (
+        CheckConstraint("medium IN ('ebook', 'audio')"),
+        Index("ix_user_library_items_user_medium", "user_id", "medium"),
+        Index("ix_user_library_items_work_medium", "work_id", "medium"),
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    work_id: Mapped[UUID] = mapped_column(
+        ForeignKey("works.id", ondelete="CASCADE"), primary_key=True
+    )
+    medium: Mapped[str] = mapped_column(String(16), primary_key=True)
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class LibraryAsset(Identity, Base):
     __tablename__ = "library_assets"
     __table_args__ = (

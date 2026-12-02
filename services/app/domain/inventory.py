@@ -437,6 +437,9 @@ async def apply_item(db, library, item, generation, integration_id, seen, *, kin
                 db.add(coverage)
             else:
                 coverage.verified = True
+            from app.domain.user_library import grant_unclaimed_to_admins
+
+            await grant_unclaimed_to_admins(db, work.id, asset.medium)
             if not link.manual_lock:
                 # A manual match keeps the part number the reviewer chose.
                 coverage.part_index, coverage.part_total = item_part(item) or (None, None)

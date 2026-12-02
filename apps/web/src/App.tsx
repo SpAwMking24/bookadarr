@@ -18,6 +18,7 @@ import {
   Search,
   Settings,
   ArrowLeft,
+  WifiOff,
 } from "lucide-react";
 import {
   Link,
@@ -373,6 +374,15 @@ function Shell({ auth }: { auth: Auth }) {
   return (
     <AudioPlayerProvider>
       <div className="app-shell">
+        {!online && (
+          <div role="status" className="offline-banner">
+            <WifiOff size={15} aria-hidden="true" />
+            <span>You are offline. Showing books saved on this device.</span>
+            {!location.pathname.startsWith("/library") && (
+              <Link to="/library">Open library</Link>
+            )}
+          </div>
+        )}
         <NavigationContinuity />
         <a className="skip-link" href="#main">
           Skip to content
@@ -508,11 +518,6 @@ function Shell({ auth }: { auth: Auth }) {
             </Suspense>
           )}
           <main id="main" className="main-content">
-            {!online && !location.pathname.startsWith("/library") && (
-              <p role="status" className="muted">
-                You are offline. <Link to="/library">Open saved books</Link>
-              </p>
-            )}
             <Notice error={logout.error} />
             <Notice error={listsRefresh.error} />
             {listPath && (listsRefresh.busy || listsRefresh.message) && (

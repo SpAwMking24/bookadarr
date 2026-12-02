@@ -302,3 +302,25 @@ button.book-card {
 .book-cover:has(.cover-quick-add.has-feedback) .cover-formats {
   display: none;
 }
+
+.offline-banner {
+  position: sticky;
+  top: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: calc(6px + env(safe-area-inset-top, 0px)) 12px 6px;
+  font-size: 0.8rem;
+  line-height: 1.25;
+  text-align: center;
+  background: #e9c9a0;
+  color: #1a1408;
+}
+.offline-banner a { color: inherit; font-weight: 700; text-decoration: underline; white-space: nowrap; }
+.offline-banner svg { flex: none; }
+
+.app-shell:has(.offline-banner) .nav-theme {
+  top: calc(42px + env(safe-area-inset-top, 0px)) !important;
+}

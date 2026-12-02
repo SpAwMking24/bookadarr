@@ -112,7 +112,7 @@ export default function MyLibrary({
         </Suspense>
       ) : groupView ? (
         <>
-          <Notice error={libraries.error} />
+          {online && <Notice error={libraries.error} />}
           <LibraryGroups
             key={groupView}
             kind={groupView}
@@ -122,7 +122,7 @@ export default function MyLibrary({
         </>
       ) : (
         <>
-          <Notice error={libraries.error} />
+          {online && <Notice error={libraries.error} />}
           <div className="library-controls">
             <form
               className="library-find"

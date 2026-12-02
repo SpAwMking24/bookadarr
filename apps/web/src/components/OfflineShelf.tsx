@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { WifiOff } from "lucide-react";
 import BookCover from "./BookCover";
 import { Empty } from "../components";
 import { useAudioPlayer } from "./AudioPlayerContext";
@@ -23,10 +22,6 @@ export default function OfflineShelf({
   );
   return (
     <section aria-label="Library books">
-      <p role="status" className="muted">
-        <WifiOff size={14} aria-hidden="true" /> You are offline. Showing books
-        saved on this device.
-      </p>
       {books.length ? (
         <div className="book-grid library-grid">
           {books.map((book) => {

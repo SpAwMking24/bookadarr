@@ -12,6 +12,8 @@ import { Link } from "react-router-dom";
 import { useReadableEbook } from "../hooks/useReadableEbook";
 import { useListenableAudio } from "../hooks/useListenableAudio";
 import { useDownloadProgress } from "../hooks/useDownloadProgress";
+import { useOfflineBooks } from "../offline/offlineStore";
+import { CloudDownload } from "lucide-react";
 
 type Props = {
   providerBook?: { provider: string; external_id: string };
@@ -43,6 +45,9 @@ export default function BookCover({
     work?.availability?.audio,
   );
   const progress = useDownloadProgress(work?.id, title);
+  const savedOffline = useOfflineBooks().some(
+    (item) => !!work?.id && item.workId === work.id,
+  );
   const { data: session } = useQuery<Auth | null>({
     queryKey: ["session"],
     enabled: false,
@@ -171,6 +176,16 @@ export default function BookCover({
             audio: !!availability?.audio,
           }}
         />
+      )}
+      {savedOffline && (
+        <span
+          className="cover-offline"
+          role="img"
+          aria-label="Saved offline"
+          title="Saved offline"
+        >
+          <CloudDownload size={12} aria-hidden="true" />
+        </span>
       )}
       {availability?.owned && (
         <span

@@ -53,7 +53,6 @@ const Lists = lazy(() => import("./pages/Lists"));
 const RequestsPage = lazy(() => import("./pages/Requests"));
 const SourceArtifact = lazy(() => import("./pages/SourceArtifact"));
 const MyLibrary = lazy(() => import("./pages/MyLibrary"));
-const OfflineBooks = lazy(() => import("./pages/OfflineBooks"));
 const ProviderSearch = lazy(() => import("./pages/ProviderSearch"));
 const ImportReview = lazy(() => import("./pages/ImportReview"));
 const LibraryReview = lazy(() => import("./pages/LibraryReview"));
@@ -509,9 +508,9 @@ function Shell({ auth }: { auth: Auth }) {
             </Suspense>
           )}
           <main id="main" className="main-content">
-            {!online && location.pathname !== "/offline" && (
+            {!online && !location.pathname.startsWith("/library") && (
               <p role="status" className="muted">
-                You are offline. <Link to="/offline">Open saved books</Link>
+                You are offline. <Link to="/library">Open saved books</Link>
               </p>
             )}
             <Notice error={logout.error} />
@@ -694,7 +693,6 @@ function Shell({ auth }: { auth: Auth }) {
                   element={<SettingsRedirect to="/settings#accounts" />}
                 />
                 <Route path="/favourites" element={<Favourites />} />
-                <Route path="/offline" element={<OfflineBooks />} />
                 <Route
                   path="/library"
                   element={

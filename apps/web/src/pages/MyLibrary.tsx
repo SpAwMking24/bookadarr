@@ -14,6 +14,8 @@ import "../library-lean.css";
 import { BookCard, Empty, Loading, Notice } from "../components";
 import AssetMatchForm from "../components/AssetMatchForm";
 import CollectionContents from "./CollectionContents";
+import OfflineShelf from "../components/OfflineShelf";
+import { useOnline } from "../offline/useOnline";
 
 const Following = lazy(() => import("./Following"));
 type Asset = components["schemas"]["AssetView"];
@@ -69,6 +71,7 @@ export default function MyLibrary({
     if (key !== "offset") next.delete("offset");
     setParams(next);
   }
+  const online = useOnline();
   const filtered = !!(q || libraryId || medium !== "any");
   const libraries = useQuery({
     queryKey: ["libraries"],
@@ -98,7 +101,6 @@ export default function MyLibrary({
           >
             Series
           </Link>
-                  <Link to="/offline">Offline</Link>
         </nav>
       </div>
       {followingView ? (
@@ -221,13 +223,17 @@ export default function MyLibrary({
             </p>
           )}
           {!filtered && <ContinueShelf medium={medium} />}
-          <LibraryBooks
-            q={q}
-            medium={medium}
-            state={state}
-            sort={sort}
-            libraryId={libraryId}
-          />
+          {online ? (
+            <LibraryBooks
+              q={q}
+              medium={medium}
+              state={state}
+              sort={sort}
+              libraryId={libraryId}
+            />
+          ) : (
+            <OfflineShelf q={q} medium={medium} />
+          )}
         </>
       )}
     </>

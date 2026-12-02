@@ -126,8 +126,7 @@ async function putCover(cache: Cache, url: string | null) {
 async function warmCode(medium: "ebook" | "audio") {
   try {
     if (medium === "ebook") await import("../pages/EbookReader");
-    await import("../pages/Discover").catch(() => undefined);
-    await import("../pages/OfflineBooks");
+    await import("../pages/MyLibrary");
   } catch {
     // Code is also pre-cached by the service worker.
   }

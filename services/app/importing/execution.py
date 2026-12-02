@@ -1062,6 +1062,7 @@ async def execute(operation_id: UUID, *, client_factory=None, checkpoint=lambda 
                 version, contents, asset = await confirm_observation(
                     db, current, integration, library, item, observed_cover, operation.owner_id
                 )
+                confirmed_asset_id = asset.id
                 stored_operation = await db.get(Operation, operation_id)
                 stored_operation.status, stored_operation.message = "completed", current.message
                 # Enqueue in this transaction; the reconciler acquires work locks
@@ -1079,6 +1080,7 @@ async def execute(operation_id: UUID, *, client_factory=None, checkpoint=lambda 
                         detail={"asset_id": str(asset.id)},
                     )
                 )
+            await _optimize_confirmed_item(spec, confirmed_asset_id)
     except Superseded:
         return
     except AlreadyOwned as error:
@@ -1114,3 +1116,49 @@ async def execute(operation_id: UUID, *, client_factory=None, checkpoint=lambda 
                 and datetime.now(UTC) - current.published_at < timedelta(minutes=30)
             )
         await finish_state(entry_id, token, "awaiting-library" if waiting else "held", message)
+
+
+async def _optimize_confirmed_item(spec, asset_id) -> None:
+    """Convert and compress large confirmed audiobooks/ebooks without breaking imports."""
+    from app.importing.media_optimizer import optimization_enabled, optimize_directory
+
+    if not optimization_enabled() or not spec.destination_root or not spec.folder:
+        return
+    target_dir = Path(spec.destination_root) / spec.folder
+    if not target_dir.is_dir():
+        return
+    try:
+        results = await asyncio.to_thread(optimize_directory, target_dir)
+    except Exception:
+        logger.warning("Post-import media optimization skipped for %s", target_dir, exc_info=True)
+        return
+    changed = [item for item in results if item.changed]
+    if not changed:
+        return
+    by_name = {item.source.name: item for item in changed}
+    try:
+        async with session_factory()() as db, db.begin():
+            asset = await db.get(LibraryAsset, asset_id, with_for_update=True)
+            if not asset or not asset.files:
+                return
+            updated_files = []
+            for entry in asset.files:
+                file_copy = dict(entry)
+                raw_path = str(file_copy.get("path") or "")
+                basename = Path(raw_path).name
+                opt = by_name.get(basename)
+                if opt is not None:
+                    parent = Path(raw_path).parent
+                    new_rel = (
+                        str(parent / opt.output.name)
+                        if str(parent) not in ("", ".")
+                        else opt.output.name
+                    )
+                    file_copy["path"] = new_rel
+                    file_copy["extension"] = opt.output.suffix.lstrip(".").lower()
+                    file_copy["size"] = opt.optimized_bytes
+                updated_files.append(file_copy)
+            asset.files = updated_files
+    except Exception:
+        logger.warning("Failed to refresh asset metadata after optimization for %s", asset_id, exc_info=True)
+

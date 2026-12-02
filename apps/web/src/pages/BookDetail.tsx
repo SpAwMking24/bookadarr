@@ -1,4 +1,5 @@
 import { useFavourite } from "../hooks/useFavourites";
+import SaveOffline from "../components/SaveOffline";
 import ContentSkeleton from "../components/ContentSkeleton";
 import { AuthorFollows } from "../components/FollowCatalog";
 import QuickAdd from "../components/QuickAdd";
@@ -290,6 +291,20 @@ function BookDetailContent({
                   ? `Play Audio · ${Math.round(listenableAudio.data.progress.fraction * 100)}%`
                   : "Play Audio"}
             </button>
+          )}
+          {listenableAudio.data && (
+            <SaveOffline
+              medium="audio"
+              assetId={listenableAudio.data.asset_id}
+              workId={work.id}
+            />
+          )}
+          {readableEbook.data && (
+            <SaveOffline
+              medium="ebook"
+              assetId={readableEbook.data.asset_id}
+              workId={work.id}
+            />
           )}
           {readableEbook.data && (
             <Link

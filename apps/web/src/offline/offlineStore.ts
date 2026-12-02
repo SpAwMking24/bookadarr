@@ -1,0 +1,250 @@
+import { useSyncExternalStore } from "react";
+import { ApiError } from "../api/client";
+import { fetchListenBook, fetchReaderBook } from "../api/reader";
+import type { ListenBook, ReaderBook } from "../api/reader";
+
+/** Books the user chose to keep on this device. Files live in Cache Storage. */
+export const OFFLINE_CACHE = "bookadarr-offline-v1";
+const INDEX_KEY = "bookadarr:offline";
+
+export interface OfflineBook {
+  assetId: string;
+  workId: string | null;
+  medium: "ebook" | "audio";
+  title: string;
+  authors: string[];
+  coverUrl: string | null;
+  bytes: number;
+  savedAt: string;
+}
+
+export interface OfflineProgress {
+  assetId: string;
+  done: number;
+  total: number;
+}
+
+let progress: Record<string, OfflineProgress> = {};
+const listeners = new Set<() => void>();
+let snapshot = readIndex();
+
+function readIndex(): OfflineBook[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(INDEX_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function emit() {
+  snapshot = readIndex();
+  listeners.forEach((listener) => listener());
+}
+
+function writeIndex(items: OfflineBook[]) {
+  localStorage.setItem(INDEX_KEY, JSON.stringify(items));
+  emit();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function useOfflineBooks(): OfflineBook[] {
+  return useSyncExternalStore(subscribe, () => snapshot);
+}
+
+let progressSnapshot = progress;
+export function useOfflineProgress(): Record<string, OfflineProgress> {
+  return useSyncExternalStore(subscribe, () => progressSnapshot);
+}
+
+function setProgress(value: OfflineProgress | null, assetId: string) {
+  progress = { ...progress };
+  if (value) progress[assetId] = value;
+  else delete progress[assetId];
+  progressSnapshot = progress;
+  listeners.forEach((listener) => listener());
+}
+
+export function offlineSupported(): boolean {
+  return typeof caches !== "undefined" && "serviceWorker" in navigator;
+}
+
+const key = (path: string) => path;
+
+async function putJson(cache: Cache, path: string, value: unknown) {
+  await cache.put(
+    key(path),
+    new Response(JSON.stringify(value), {
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
+}
+
+async function putStream(
+  cache: Cache,
+  path: string,
+  onBytes: (count: number) => void,
+  signal?: AbortSignal,
+): Promise<number> {
+  const response = await fetch(path, { credentials: "same-origin", signal });
+  if (!response.ok || !response.body)
+    throw new ApiError("Could not download this file for offline use.", response.status);
+  const [forCache, forCount] = response.body.tee();
+  const headers = new Headers();
+  headers.set("Content-Type", response.headers.get("Content-Type") || "application/octet-stream");
+  const length = response.headers.get("Content-Length");
+  if (length) headers.set("Content-Length", length);
+  const counting = (async () => {
+    const reader = forCount.getReader();
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return total;
+      total += value.byteLength;
+      onBytes(value.byteLength);
+    }
+  })();
+  await cache.put(key(path), new Response(forCache, { status: 200, headers }));
+  return counting;
+}
+
+async function putCover(cache: Cache, url: string | null) {
+  if (!url || !url.startsWith("/")) return;
+  try {
+    const response = await fetch(url, { credentials: "same-origin" });
+    if (response.ok) await cache.put(key(url), response);
+  } catch {
+    // The cover is optional.
+  }
+}
+
+/** Preload the reader and player code so they still open without a connection. */
+async function warmCode(medium: "ebook" | "audio") {
+  try {
+    if (medium === "ebook") await import("../pages/EbookReader");
+    await import("../pages/Discover").catch(() => undefined);
+    await import("../pages/OfflineBooks");
+  } catch {
+    // Code is also pre-cached by the service worker.
+  }
+}
+
+export async function saveOffline(
+  medium: "ebook" | "audio",
+  assetId: string,
+  workId?: string | null,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (!offlineSupported()) throw new Error("This browser cannot save books offline.");
+  const cache = await caches.open(OFFLINE_CACHE);
+  if (navigator.storage?.persist) void navigator.storage.persist();
+  // The service worker keeps the latest session so saved books open without a connection.
+  await fetch("/api/auth/me", { credentials: "same-origin" }).catch(() => undefined);
+  let title = "";
+  let authors: string[] = [];
+  let cover: string | null = null;
+  let total = 0;
+  let bytes = 0;
+  setProgress({ assetId, done: 0, total: 0 }, assetId);
+  try {
+    if (medium === "ebook") {
+      const book: ReaderBook = await fetchReaderBook(assetId, signal);
+      ({ title, authors } = book);
+      cover = book.cover_url;
+      total = book.size || 0;
+      await putJson(cache, `/api/reader/assets/${assetId}`, book);
+      if (book.work_id) await putJson(cache, `/api/reader/works/${book.work_id}/ebook`, book);
+      await putCover(cache, cover);
+      bytes = await putStream(
+        cache,
+        `/api/reader/assets/${assetId}/file`,
+        (n) => {
+          const current = progress[assetId];
+          setProgress({ assetId, done: (current?.done || 0) + n, total }, assetId);
+        },
+        signal,
+      );
+    } else {
+      const book: ListenBook = await fetchListenBook(assetId, signal);
+      ({ title, authors } = book);
+      cover = book.cover_url;
+      total = book.tracks.reduce((sum, track) => sum + (track.size || 0), 0);
+      await putJson(cache, `/api/listen/assets/${assetId}`, book);
+      if (book.work_id) await putJson(cache, `/api/listen/works/${book.work_id}/audio`, book);
+      await putCover(cache, cover);
+      for (const track of book.tracks) {
+        bytes += await putStream(
+          cache,
+          `/api/listen/assets/${assetId}/tracks/${track.index}`,
+          (n) => {
+            const current = progress[assetId];
+            setProgress({ assetId, done: (current?.done || 0) + n, total }, assetId);
+          },
+          signal,
+        );
+      }
+    }
+    void warmCode(medium);
+    const entry: OfflineBook = {
+      assetId,
+      workId: workId ?? null,
+      medium,
+      title,
+      authors,
+      coverUrl: cover,
+      bytes,
+      savedAt: new Date().toISOString(),
+    };
+    writeIndex([entry, ...readIndex().filter((item) => item.assetId !== assetId)]);
+  } catch (error) {
+    await removeFiles(medium, assetId, cache).catch(() => undefined);
+    throw error;
+  } finally {
+    setProgress(null, assetId);
+  }
+}
+
+async function removeFiles(medium: "ebook" | "audio", assetId: string, cache?: Cache) {
+  const store = cache || (await caches.open(OFFLINE_CACHE));
+  const prefix = medium === "ebook" ? `/api/reader/assets/${assetId}` : `/api/listen/assets/${assetId}`;
+  for (const request of await store.keys()) {
+    const path = new URL(request.url).pathname;
+    if (path === prefix || path.startsWith(`${prefix}/`)) await store.delete(request);
+  }
+}
+
+export async function removeOffline(assetId: string): Promise<void> {
+  const item = readIndex().find((entry) => entry.assetId === assetId);
+  if (item) {
+    await removeFiles(item.medium, assetId);
+    const store = await caches.open(OFFLINE_CACHE);
+    if (item.workId)
+      await store.delete(
+        item.medium === "ebook"
+          ? `/api/reader/works/${item.workId}/ebook`
+          : `/api/listen/works/${item.workId}/audio`,
+      );
+    if (item.coverUrl) await store.delete(item.coverUrl);
+  }
+  writeIndex(readIndex().filter((entry) => entry.assetId !== assetId));
+}
+
+/** Forget everything on this device, used when signing out. */
+export async function clearOffline(): Promise<void> {
+  try {
+    localStorage.removeItem(INDEX_KEY);
+    if (typeof caches !== "undefined") await caches.delete(OFFLINE_CACHE);
+  } catch {
+    // Nothing to clear.
+  }
+  emit();
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
+}

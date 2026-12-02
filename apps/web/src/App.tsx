@@ -20,6 +20,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import {
+  Link,
   Navigate,
   NavLink,
   Route,
@@ -34,6 +35,8 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { useRequestCounts } from "./hooks/useRequestCounts";
 import { canManageOwnRequests } from "./permissions";
 import Favourites from "./pages/Favourites";
+import { clearOffline } from "./offline/offlineStore";
+import { useOnline } from "./offline/useOnline";
 
 const AddDiscoveryList = lazy(() => import("./pages/AddDiscoveryList"));
 const SettingsPage = lazy(() => import("./pages/Settings"));
@@ -50,6 +53,7 @@ const Lists = lazy(() => import("./pages/Lists"));
 const RequestsPage = lazy(() => import("./pages/Requests"));
 const SourceArtifact = lazy(() => import("./pages/SourceArtifact"));
 const MyLibrary = lazy(() => import("./pages/MyLibrary"));
+const OfflineBooks = lazy(() => import("./pages/OfflineBooks"));
 const ProviderSearch = lazy(() => import("./pages/ProviderSearch"));
 const ImportReview = lazy(() => import("./pages/ImportReview"));
 const LibraryReview = lazy(() => import("./pages/LibraryReview"));
@@ -338,10 +342,12 @@ function Shell({ auth }: { auth: Auth }) {
   const permissions = auth.user.permissions ?? [];
   const requestCounts = useRequestCounts().data;
   const waiting = requestCounts?.active ?? 0;
+  const online = useOnline();
   const canEdit = auth.user.role !== "viewer";
   const logout = useMutation({
     mutationFn: async () => result(await api.POST("/api/auth/logout")),
-    onSuccess: () => {
+    onSuccess: async () => {
+      await clearOffline();
       setCsrf("");
       client.clear();
       window.location.assign("/");
@@ -503,6 +509,11 @@ function Shell({ auth }: { auth: Auth }) {
             </Suspense>
           )}
           <main id="main" className="main-content">
+            {!online && location.pathname !== "/offline" && (
+              <p role="status" className="muted">
+                You are offline. <Link to="/offline">Open saved books</Link>
+              </p>
+            )}
             <Notice error={logout.error} />
             <Notice error={listsRefresh.error} />
             {listPath && (listsRefresh.busy || listsRefresh.message) && (
@@ -683,6 +694,7 @@ function Shell({ auth }: { auth: Auth }) {
                   element={<SettingsRedirect to="/settings#accounts" />}
                 />
                 <Route path="/favourites" element={<Favourites />} />
+                <Route path="/offline" element={<OfflineBooks />} />
                 <Route
                   path="/library"
                   element={

@@ -98,6 +98,7 @@ export default function MyLibrary({
           >
             Series
           </Link>
+                  <Link to="/offline">Offline</Link>
         </nav>
       </div>
       {followingView ? (

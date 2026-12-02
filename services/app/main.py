@@ -240,6 +240,12 @@ def create_app() -> FastAPI:
     async def frontend(path: str):
         if path.startswith("api/") or not (dist / "index.html").is_file():
             return JSONResponse({"detail": "Not found"}, 404)
+        if path == "sw.js" and (dist / "sw.js").is_file():
+            return FileResponse(
+                dist / "sw.js",
+                media_type="application/javascript",
+                headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+            )
         if path == "favicon.ico" and (dist / "favicon.ico").is_file():
             return FileResponse(dist / "favicon.ico")
         return FileResponse(

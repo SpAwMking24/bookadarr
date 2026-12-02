@@ -257,11 +257,15 @@ export default function QuickAdd({
           <button
             type="button"
             disabled={busy || coverFormats.ebook || !ebookDownload}
-            aria-label={
-              coverFormats.ebook ? "Ebook already in library" : "Download ebook"
+            data-tip={
+              coverFormats.ebook
+                ? "Ebook already in library"
+                : "Quick download ebook"
             }
-            title={
-              coverFormats.ebook ? "Ebook already in library" : "Download ebook"
+            aria-label={
+              coverFormats.ebook
+                ? "Ebook already in library"
+                : "Quick download ebook"
             }
             onClick={() => choose("ebook")}
           >
@@ -270,15 +274,15 @@ export default function QuickAdd({
           <button
             type="button"
             disabled={busy || coverFormats.audio || !audioDownload}
+            data-tip={
+              coverFormats.audio
+                ? "Audiobook already in library"
+                : "Quick download audiobook"
+            }
             aria-label={
               coverFormats.audio
                 ? "Audiobook already in library"
-                : "Download audiobook"
-            }
-            title={
-              coverFormats.audio
-                ? "Audiobook already in library"
-                : "Download audiobook"
+                : "Quick download audiobook"
             }
             onClick={() => choose("audio")}
           >

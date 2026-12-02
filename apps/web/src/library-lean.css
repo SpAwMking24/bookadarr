@@ -330,3 +330,59 @@ button.book-card {
     display: none;
   }
 }
+
+/* Cover quick download: two accent-coloured format buttons, no wide button. */
+.cover-quick-add > button.primary {
+  display: none;
+}
+.cover-quick-add .cover-quick-formats {
+  gap: 12px;
+}
+.cover-quick-add .cover-quick-formats button {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 1px solid transparent;
+  color: var(--accent-ink, #111827);
+  box-shadow: 0 3px 10px #0007;
+}
+.cover-quick-add .cover-quick-formats button:hover:not(:disabled) {
+  background: var(--accent-strong, var(--accent));
+  border-color: #fff;
+  color: var(--accent-ink, #111827);
+}
+.cover-quick-add .cover-quick-formats button:disabled {
+  opacity: 0.45;
+  background: var(--accent);
+  color: var(--accent-ink, #111827);
+  border-color: transparent;
+}
+.cover-quick-add .cover-quick-formats button[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: #0b1220f2;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 120ms;
+  z-index: 10;
+}
+@media (hover: hover) {
+  .cover-quick-add .cover-quick-formats button[data-tip]:hover::after,
+  .cover-quick-add .cover-quick-formats button[data-tip]:focus-visible::after {
+    opacity: 1;
+    visibility: visible;
+  }
+}

@@ -324,3 +324,9 @@ button.book-card {
 .app-shell:has(.offline-banner) .nav-theme {
   top: calc(42px + env(safe-area-inset-top, 0px)) !important;
 }
+
+@media (hover: none) {
+  .book-cover:has(.cover-quick-add) .cover-formats {
+    display: none;
+  }
+}

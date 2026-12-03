@@ -18,7 +18,7 @@ pytestmark = pytest.mark.integration
 
 @pytest.fixture
 def secondary(monkeypatch):
-    state = {"calls": [], "count": 1, "wrong": False, "broken": False, "stale": False}
+    state = {"calls": [], "count": 1, "google_count": 0, "wrong": False, "broken": False, "stale": False}
 
     async def respond(request):
         state["calls"].append(request.url.path)
@@ -42,6 +42,33 @@ def secondary(monkeypatch):
                     ],
                 },
             )
+        if request.url.path == "/volumes":
+            return httpx.Response(200, json={
+                "totalItems": state["google_count"],
+                "items": [{
+                    "id": "google-harbor",
+                    "volumeInfo": {
+                        "title": "Harbor",
+                        "authors": ["Writer"],
+                        "description": "Google Books description",
+                        "publishedDate": "2002",
+                        "language": "en",
+                        "imageLinks": {"thumbnail": "https://books.google.com/books/content?id=google-harbor"},
+                    },
+                }][:state["google_count"]],
+            })
+        if request.url.path == "/volumes/google-harbor":
+            return httpx.Response(200, json={
+                "id": "google-harbor",
+                "volumeInfo": {
+                    "title": "Harbor",
+                    "authors": ["Writer"],
+                    "description": "Google Books description",
+                    "publishedDate": "2002",
+                    "language": "en",
+                    "imageLinks": {"thumbnail": "https://books.google.com/books/content?id=google-harbor"},
+                },
+            })
         if request.url.path == "/works/OL1W.json":
             return httpx.Response(
                 200,
@@ -336,3 +363,33 @@ async def test_queue_retry_respects_provider_cooldown(database, admin, secondary
             {"id": operation.job_id},
         )
         assert scheduled >= started + timedelta(seconds=3600)
+
+
+async def test_google_books_fills_missing_metadata_after_openlibrary_no_match(
+    database, admin, secondary
+):
+    secondary.update(count=0, google_count=1)
+    work_id, operation_id = await prepared(database, admin)
+    await enrichment.enrich(operation_id)
+    async with database() as db:
+        work = await db.get(Work, work_id)
+        assert work.cover_url == "https://books.google.com/books/content?id=google-harbor"
+        assert work.publication_year == 2002
+        assert work.language == "en"
+        sources = list((await db.scalars(
+            select(WorkMetadataSource).where(WorkMetadataSource.work_id == work_id)
+        )).all())
+        assert {source.provider for source in sources} == {"hardcover", "googlebooks"}
+        assert (await db.get(Operation, operation_id)).status == "completed"
+
+
+async def test_google_books_is_not_used_when_openlibrary_match_is_ambiguous(
+    database, admin, secondary
+):
+    secondary.update(count=2, google_count=1)
+    work_id, operation_id = await prepared(database, admin)
+    await enrichment.enrich(operation_id)
+    assert "/volumes" not in secondary["calls"]
+    async with database() as db:
+        assert (await db.get(Operation, operation_id)).status == "needs-review"
+        assert (await db.get(Work, work_id)).cover_url is None

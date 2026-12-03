@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field, SecretStr, ValidationError, model_validator
 from sqlalchemy import case, exists, func, or_, select
 
-from app.adapters.catalog_providers import Hardcover, OpenLibrary
+from app.adapters.catalog_providers import GoogleBooks, Hardcover, OpenLibrary
 from app.adapters.catalog_types import (
     CATALOG_PROVIDERS,
     BookData,
@@ -207,6 +207,7 @@ async def provider_call(
         adapter = {
             "hardcover": Hardcover,
             "openlibrary": OpenLibrary,
+            "googlebooks": GoogleBooks,
             "audible": Audible,
             "custom": CustomMetadata,
         }[provider](gateway.request)

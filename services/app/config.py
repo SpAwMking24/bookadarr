@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     db_pool_size: int = 5
     hardcover_url: str = "https://api.hardcover.app"
     openlibrary_url: str = "https://openlibrary.org"
+    google_books_api_key: SecretStr | None = None
     audible_region: str = "us"
     metadata_proxy_url: SecretStr | None = None
     custom_metadata_url: str | None = None

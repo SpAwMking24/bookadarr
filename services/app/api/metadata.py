@@ -421,6 +421,7 @@ async def google_preview(
     if hit and time.time() - hit[0] < 86400:
         return {"volume_id": hit[1]}
     volume: str | None = None
+    failed = False
     try:
         if not wanted:
             raise ValueError("no isbn")
@@ -444,6 +445,7 @@ async def google_preview(
                     break
     except (httpx.HTTPError, ValueError):
         volume = None
+        failed = True
     if volume is None and title.strip():
         try:
             base = title.split(":")[0].strip().replace('"', "")
@@ -469,6 +471,11 @@ async def google_preview(
                     break
         except (httpx.HTTPError, ValueError, KeyError):
             volume = None
+            failed = True
+    if failed and volume is None and wanted:
+        # Network trouble must not be remembered as "no sample".
+        if not title.strip():
+            return {"volume_id": None}
     if len(_PREVIEW_CACHE) > 2000:
         _PREVIEW_CACHE.clear()
     _PREVIEW_CACHE[cache_key] = (time.time(), volume)

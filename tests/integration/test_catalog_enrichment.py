@@ -42,7 +42,7 @@ def secondary(monkeypatch):
                     ],
                 },
             )
-        if request.url.path == "/volumes":
+        if request.url.path.endswith("/volumes"):
             return httpx.Response(200, json={
                 "totalItems": state["google_count"],
                 "items": [{
@@ -57,7 +57,7 @@ def secondary(monkeypatch):
                     },
                 }][:state["google_count"]],
             })
-        if request.url.path == "/volumes/google-harbor":
+        if request.url.path.endswith("/volumes/google-harbor"):
             return httpx.Response(200, json={
                 "id": "google-harbor",
                 "volumeInfo": {
@@ -389,7 +389,7 @@ async def test_google_books_is_not_used_when_openlibrary_match_is_ambiguous(
     secondary.update(count=2, google_count=1)
     work_id, operation_id = await prepared(database, admin)
     await enrichment.enrich(operation_id)
-    assert "/volumes" not in secondary["calls"]
+    assert not any(path.endswith("/volumes") for path in secondary["calls"])
     async with database() as db:
         assert (await db.get(Operation, operation_id)).status == "needs-review"
         assert (await db.get(Work, work_id)).cover_url is None

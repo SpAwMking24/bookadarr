@@ -21,3 +21,10 @@ async def test_google_preview_route_finds_sample(client, admin, monkeypatch):
     )
     assert response.status_code == 200, response.text
     assert response.json() == {"volume_id": "abc123"}
+
+
+async def test_csp_allows_google_books_country_domains(client):
+    response = await client.get("/api/health/live")
+    csp = response.headers["content-security-policy"]
+    frame = next(part for part in csp.split(";") if part.strip().startswith("frame-src"))
+    assert "https://books.google.com" in frame and "https://books.google.co.uk" in frame

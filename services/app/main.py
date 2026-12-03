@@ -139,7 +139,12 @@ def create_app() -> FastAPI:
             # The built-in ebook reader renders each chapter in a blob: frame with inline styles.
             "style-src 'self' 'unsafe-inline'; script-src 'self'; "
             "connect-src 'self' https://www.googleapis.com; "
-            "frame-src 'self' blob: https://books.google.com; "
+            # Google Books redirects the sample reader to a country domain such as .co.uk.
+            "frame-src 'self' blob: https://books.google.com https://books.google.co.uk "
+            "https://books.google.ie https://books.google.ca https://books.google.com.au "
+            "https://books.google.co.nz https://books.google.de https://books.google.fr "
+            "https://books.google.es https://books.google.it https://books.google.nl "
+            "https://books.google.co.in; "
             "font-src 'self' data: blob:; media-src 'self' blob:; "
             "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         )

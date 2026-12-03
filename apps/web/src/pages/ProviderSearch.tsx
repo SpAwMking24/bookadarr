@@ -14,6 +14,8 @@ import type { components } from "../api/schema";
 import SearchFormatTabs, {
   rememberFormat,
 } from "../components/SearchFormatTabs";
+import SearchAuthors, { matchingAuthors } from "../components/SearchAuthors";
+import DiscoveryShelf, { type Shelf } from "../components/DiscoveryShelf";
 import SearchResultRow from "../components/SearchResultRow";
 import { BookCard, Empty, Loading, Notice } from "../components";
 
@@ -194,7 +196,7 @@ export default function ProviderSearch({
           Search books
         </button>
       </form>
-      {!embedded && q.trim() ? (
+      {!embedded && q.trim() && local.data?.items.length ? (
         <section className="search-local" aria-label="Matches in your catalog">
           <div className="section-heading">
             <h2>In your catalog</h2>
@@ -250,7 +252,45 @@ export default function ProviderSearch({
           with a fallback when needed.
         </Empty>
       )}
-      {query.data && (
+      {query.data && !embedded && query.data.provider !== "audible" && (
+        <>
+          <SearchAuthors authors={matchingAuthors(q, providerItems)} />
+          {providerItems.length ? (
+            <DiscoveryShelf
+              grid
+              shelf={
+                {
+                  title: "Books",
+                  attribution: "",
+                  status: "ready",
+                  page: 1,
+                  has_more: false,
+                  stale: false,
+                  items: providerItems.map((book) => ({
+                    book: { ...book, authors: book.authors || [], genres: [] },
+                    work: knownWorks[book.external_id] || null,
+                    reason: "",
+                  })),
+                } as unknown as Shelf
+              }
+              controls={
+                <span className="count">{providerItems.length} books loaded</span>
+              }
+            />
+          ) : query.data.items.length ? (
+            <p className="muted">
+              These results are already shown in your catalog matches above.
+            </p>
+          ) : (
+            <Empty title="No matching books">
+              Try a shorter title, another author spelling or a different
+              catalog.
+            </Empty>
+          )}
+          <InfiniteScroll query={query} />
+        </>
+      )}
+      {query.data && (embedded || query.data.provider === "audible") && (
         <>
           <div className="section-heading">
             <h2>{providerName(query.data.provider)} results</h2>

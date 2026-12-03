@@ -359,3 +359,6 @@ button.book-card {
   color: var(--accent-ink, #111827);
   border-color: transparent;
 }
+
+section[aria-label="Authors"] + .discovery-heading,
+section[aria-label="Authors"] + * { margin-top: 28px; }

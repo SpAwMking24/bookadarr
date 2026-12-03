@@ -204,13 +204,21 @@ async def provider_call(
         from app.adapters.audible import Audible
         from app.adapters.custom_metadata import CustomMetadata, remember
 
-        adapter = {
-            "hardcover": Hardcover,
-            "openlibrary": OpenLibrary,
-            "googlebooks": GoogleBooks,
-            "audible": Audible,
-            "custom": CustomMetadata,
-        }[provider](gateway.request)
+        if provider == "googlebooks":
+            from app.config import get_settings
+
+            configured_key = get_settings().google_books_api_key
+            adapter = GoogleBooks(
+                gateway.request,
+                configured_key.get_secret_value() if configured_key else None,
+            )
+        else:
+            adapter = {
+                "hardcover": Hardcover,
+                "openlibrary": OpenLibrary,
+                "audible": Audible,
+                "custom": CustomMetadata,
+            }[provider](gateway.request)
         try:
             async with asyncio.timeout(60):
                 value = await getattr(adapter, operation)(*args)

@@ -422,25 +422,9 @@ async def google_preview(
         return {"volume_id": hit[1]}
     volume: str | None = None
     try:
+        if not wanted:
+            raise ValueError("no isbn")
         async with httpx.AsyncClient(timeout=8.0) as client:
-            if not wanted:
-                found = await client.get(
-                    "https://openlibrary.org/search.json",
-                    params={
-                        "title": title.split(":")[0].strip(),
-                        **({"author": author.strip()} if author.strip() else {}),
-                        "limit": 3,
-                        "fields": "isbn",
-                    },
-                )
-                for doc in (found.json().get("docs") or []) if found.is_success else []:
-                    wanted.extend(
-                        i for i in (doc.get("isbn") or []) if re.fullmatch(r"\d{13}|\d{9}[\dXx]", i)
-                    )
-                wanted = list(dict.fromkeys(wanted))[:12]
-                if not wanted:
-                    _PREVIEW_CACHE[cache_key] = (time.time(), None)
-                    return {"volume_id": None}
             response = await client.get(
                 "https://books.google.com/books",
                 params={
@@ -459,7 +443,32 @@ async def google_preview(
                     volume = match.group(1)
                     break
     except (httpx.HTTPError, ValueError):
-        return {"volume_id": None}
+        volume = None
+    if volume is None and title.strip():
+        try:
+            base = title.split(":")[0].strip().replace('"', "")
+            query = f'intitle:"{base}"' + (
+                f' inauthor:"{author.strip().replace(chr(34), "")}"' if author.strip() else ""
+            )
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                feed = await client.get(
+                    "https://www.google.com/books/feeds/volumes",
+                    params={"q": query, "max-results": 10, "alt": "json"},
+                )
+            wanted_title = re.sub(r"\W+", " ", base.lower()).strip()
+            for entry in feed.json().get("feed", {}).get("entry", []) if feed.is_success else []:
+                name = ((entry.get("dc$title") or [{}])[0]).get("$t", "")
+                if not re.sub(r"\W+", " ", name.lower()).strip().startswith(wanted_title):
+                    continue
+                view = (entry.get("gbs$viewability") or {}).get("value", "")
+                embed = (entry.get("gbs$embeddability") or {}).get("value", "")
+                if view.endswith(("#view_partial", "#view_all_pages")) and embed.endswith(
+                    "#embeddable"
+                ):
+                    volume = entry["id"]["$t"].rsplit("/", 1)[-1]
+                    break
+        except (httpx.HTTPError, ValueError, KeyError):
+            volume = None
     if len(_PREVIEW_CACHE) > 2000:
         _PREVIEW_CACHE.clear()
     _PREVIEW_CACHE[cache_key] = (time.time(), volume)

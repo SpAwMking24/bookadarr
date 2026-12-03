@@ -236,6 +236,7 @@ export default function MetadataSettings({
           </p>
         )}
       </section>
+      {admin && <GoogleBooksKey />}
       <Notice error={preferences.error} />
       {preferences.data &&
         (admin ? (
@@ -247,6 +248,92 @@ export default function MetadataSettings({
           </p>
         ))}
     </>
+  );
+}
+
+type GoogleKeyState = { configured: boolean; source: string | null };
+
+async function googleKeyRequest(init?: RequestInit): Promise<GoogleKeyState> {
+  const response = await fetch("/api/metadata/google-books-key", {
+    credentials: "same-origin",
+    ...init,
+  });
+  if (!response.ok) throw new Error("Could not update the Google Books key");
+  return response.json();
+}
+
+function GoogleBooksKey() {
+  const client = useQueryClient();
+  const [key, setKey] = useState("");
+  const state = useQuery({
+    queryKey: ["google-books-key"],
+    queryFn: () => googleKeyRequest(),
+  });
+  const save = useMutation({
+    mutationFn: (value: string) =>
+      googleKeyRequest({
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: value }),
+      }),
+    onSuccess: (value) => {
+      setKey("");
+      client.setQueryData(["google-books-key"], value);
+    },
+  });
+  return (
+    <section className="settings-block metadata-connection">
+      <div className="setting-subheading">
+        <h3>Google Books</h3>
+        {state.data && (
+          <ConnectionStatus
+            status={state.data.configured ? "connected" : "disconnected"}
+          />
+        )}
+      </div>
+      <Notice error={state.error || save.error} />
+      <form
+        className="metadata-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (key.trim()) save.mutate(key.trim());
+        }}
+      >
+        <label>
+          Google Books API key (optional)
+          <input
+            type="password"
+            autoComplete="off"
+            value={key}
+            onChange={(e) => setKey(e.target.value)}
+            maxLength={256}
+            placeholder={state.data?.configured ? "••••••••" : "Enter your key"}
+          />
+        </label>
+        <div className="button-row metadata-actions">
+          <button
+            className="primary"
+            disabled={save.isPending || !key.trim()}
+          >
+            Save key
+          </button>
+          {state.data?.source === "settings" && (
+            <button
+              type="button"
+              disabled={save.isPending}
+              onClick={() => save.mutate("")}
+            >
+              Remove key
+            </button>
+          )}
+        </div>
+      </form>
+      <p className="muted">
+        Used for Google Books metadata lookups so they run on your own quota.
+        {state.data?.source === "environment" &&
+          " Currently set through the server environment."}
+      </p>
+    </section>
   );
 }
 

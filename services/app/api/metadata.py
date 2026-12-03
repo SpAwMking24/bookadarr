@@ -205,13 +205,7 @@ async def provider_call(
         from app.adapters.custom_metadata import CustomMetadata, remember
 
         if provider == "googlebooks":
-            from app.config import get_settings
-
-            configured_key = get_settings().google_books_api_key
-            adapter = GoogleBooks(
-                gateway.request,
-                configured_key.get_secret_value() if configured_key else None,
-            )
+            adapter = GoogleBooks(gateway.request, await google_books_key(db))
         else:
             adapter = {
                 "hardcover": Hardcover,
@@ -362,10 +356,73 @@ async def save_preferences(body: MetadataPreferences, user: Admin, db: Database)
     if not row:
         row = MetadataSettings(id=1)
         db.add(row)
-    row.preferences = body.model_dump()
+    kept = {k: v for k, v in (row.preferences or {}).items() if k == _GB_KEY}
+    row.preferences = {**body.model_dump(), **kept}
     db.add(AuditEvent(actor_id=user.id, action="metadata.preferences.updated"))
     await db.commit()
     return body
+
+
+_GB_KEY = "google_books_key"
+
+
+async def google_books_key(db) -> str | None:
+    """The key saved in Metadata settings, else the BOOK_GOOGLE_BOOKS_API_KEY environment value."""
+    from cryptography.fernet import Fernet, InvalidToken
+
+    from app.config import get_settings
+
+    settings = get_settings()
+    row = await db.get(MetadataSettings, 1)
+    sealed = (row.preferences or {}).get(_GB_KEY) if row else None
+    if sealed:
+        try:
+            return Fernet(settings.encryption_key()).decrypt(sealed.encode()).decode()
+        except (InvalidToken, RuntimeError):
+            pass
+    env = settings.google_books_api_key
+    return env.get_secret_value() if env else None
+
+
+class GoogleBooksKeyBody(BaseModel):
+    key: str = Field(default="", max_length=256)
+
+
+async def _google_books_key_view(db):
+    from app.config import get_settings
+
+    row = await db.get(MetadataSettings, 1)
+    saved = bool(row and (row.preferences or {}).get(_GB_KEY))
+    env = bool(get_settings().google_books_api_key)
+    return {"configured": saved or env, "source": "settings" if saved else "environment" if env else None}
+
+
+@router.get("/google-books-key", include_in_schema=False)
+async def get_google_books_key(user: Admin, db: Database):
+    return await _google_books_key_view(db)
+
+
+@router.put("/google-books-key", include_in_schema=False)
+async def save_google_books_key(body: GoogleBooksKeyBody, user: Admin, db: Database):
+    from cryptography.fernet import Fernet
+
+    from app.config import get_settings
+
+    await transaction_lock(db, "metadata-preferences")
+    row = await db.get(MetadataSettings, 1)
+    if not row:
+        row = MetadataSettings(id=1)
+        db.add(row)
+    prefs = dict(row.preferences or {})
+    key = body.key.strip()
+    if key:
+        prefs[_GB_KEY] = Fernet(get_settings().encryption_key()).encrypt(key.encode()).decode()
+    else:
+        prefs.pop(_GB_KEY, None)
+    row.preferences = prefs
+    db.add(AuditEvent(actor_id=user.id, action="metadata.google_books_key.updated"))
+    await db.commit()
+    return await _google_books_key_view(db)
 
 
 class MetadataSearchPage(SearchPage):

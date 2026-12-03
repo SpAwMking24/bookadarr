@@ -354,7 +354,7 @@ async def test_google_books_parses_volume_metadata_and_safely_upgrades_its_cover
     page = await adapter.search("intitle:A Book inauthor:Writer", 1, "en")
     assert page.provider == "googlebooks"
     assert page.items[0].publication_year == 2004
-    assert page.items[0].cover_url == "https://books.google.com/books/content?id=abc_123"
+    assert page.items[0].cover_url == "https://books.google.com/books/content?id=abc_123&fife=w600"
     book = await adapter.fetch("abc_123")
     assert book.title == "A Book"
     assert calls[0][2]["langRestrict"] == "en"

@@ -373,7 +373,7 @@ async def test_google_books_fills_missing_metadata_after_openlibrary_no_match(
     await enrichment.enrich(operation_id)
     async with database() as db:
         work = await db.get(Work, work_id)
-        assert work.cover_url == "https://books.google.com/books/content?id=google-harbor"
+        assert work.cover_url == "https://books.google.com/books/content?id=google-harbor&fife=w600"
         assert work.publication_year == 2002
         assert work.language == "en"
         sources = list((await db.scalars(

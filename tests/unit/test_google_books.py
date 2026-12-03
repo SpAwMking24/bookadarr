@@ -77,3 +77,26 @@ def test_google_books_api_key_is_a_secret_setting(monkeypatch):
     assert isinstance(settings.google_books_api_key, SecretStr)
     assert settings.google_books_api_key.get_secret_value() == "private-google-books-key"
     assert "private-google-books-key" not in repr(settings)
+
+
+async def test_google_cover_is_requested_sharp_and_flat():
+    request = RequestRecorder(
+        {
+            "totalItems": 1,
+            "items": [
+                {
+                    **volume(),
+                    "volumeInfo": {
+                        **volume()["volumeInfo"],
+                        "imageLinks": {
+                            "thumbnail": "http://books.google.com/books/content?id=v&zoom=1&edge=curl&img=1"
+                        },
+                    },
+                }
+            ],
+        }
+    )
+    result = await GoogleBooks(request).search("We Are Legion", 1)
+    assert result.items[0].cover_url == (
+        "https://books.google.com/books/content?id=v&zoom=1&img=1&fife=w600"
+    )

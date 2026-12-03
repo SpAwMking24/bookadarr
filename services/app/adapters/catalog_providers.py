@@ -569,11 +569,20 @@ class GoogleBooks:
         raw_cover = images.get("thumbnail") or images.get("smallThumbnail")
         safe_cover = None
         if isinstance(raw_cover, str):
-            from urllib.parse import urlsplit, urlunsplit
+            from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
             parsed = urlsplit(raw_cover)
             if parsed.hostname == "books.google.com" and not parsed.username and not parsed.password:
-                safe_cover = cover_url(urlunsplit(("https", parsed.netloc, parsed.path, parsed.query, "")))
+                # Default thumbnails are about 128px wide with a page-curl edge; ask for 600px, flat.
+                query = [
+                    (k, v)
+                    for k, v in parse_qsl(parsed.query, keep_blank_values=True)
+                    if k not in {"edge", "fife"}
+                ]
+                query.append(("fife", "w600"))
+                safe_cover = cover_url(
+                    urlunsplit(("https", parsed.netloc, parsed.path, urlencode(query), ""))
+                )
         return BookData(
             provider="googlebooks",
             external_id=external_id,

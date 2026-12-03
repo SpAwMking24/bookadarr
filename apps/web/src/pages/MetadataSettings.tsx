@@ -1,7 +1,7 @@
 import ConnectionStatus from "../components/ConnectionStatus";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, result } from "../api/client";
+import { api, getCsrf, result } from "../api/client";
 import type { components } from "../api/schema";
 import { Loading, Notice } from "../components";
 import LanguageSelect from "../components/LanguageSelect";
@@ -251,12 +251,25 @@ export default function MetadataSettings({
   );
 }
 
-type GoogleKeyState = { configured: boolean; source: string | null };
+type GoogleKeyState = {
+  configured: boolean;
+  enabled: boolean;
+  source: string | null;
+};
 
-async function googleKeyRequest(init?: RequestInit): Promise<GoogleKeyState> {
-  const response = await fetch("/api/metadata/google-books-key", {
+async function googleKeyRequest<T = GoogleKeyState>(
+  path = "",
+  body?: object,
+): Promise<T> {
+  const csrf = getCsrf();
+  const response = await fetch(`/api/metadata/google-books-key${path}`, {
+    method: body ? (path ? "POST" : "PUT") : "GET",
     credentials: "same-origin",
-    ...init,
+    headers: {
+      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(csrf ? { "X-CSRF-Token": csrf } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
   });
   if (!response.ok) throw new Error("Could not update the Google Books key");
   return response.json();
@@ -265,38 +278,47 @@ async function googleKeyRequest(init?: RequestInit): Promise<GoogleKeyState> {
 function GoogleBooksKey() {
   const client = useQueryClient();
   const [key, setKey] = useState("");
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(
+    null,
+  );
   const state = useQuery({
     queryKey: ["google-books-key"],
     queryFn: () => googleKeyRequest(),
   });
   const save = useMutation({
-    mutationFn: (value: string) =>
-      googleKeyRequest({
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ key: value }),
-      }),
+    mutationFn: (value: { key?: string; enabled?: boolean }) =>
+      googleKeyRequest("", value),
     onSuccess: (value) => {
       setKey("");
+      setMessage(null);
       client.setQueryData(["google-books-key"], value);
     },
   });
+  const test = useMutation({
+    mutationFn: () =>
+      googleKeyRequest<{ ok: boolean; message: string }>("/test", {}),
+    onSuccess: (value) => setMessage({ ok: value.ok, text: value.message }),
+  });
+  const data = state.data;
+  const status = test.isPending
+    ? "checking"
+    : data?.configured && data.enabled
+      ? message && !message.ok
+        ? "error"
+        : "connected"
+      : "disabled";
   return (
     <section className="settings-block metadata-connection">
       <div className="setting-subheading">
         <h3>Google Books</h3>
-        {state.data && (
-          <ConnectionStatus
-            status={state.data.configured ? "connected" : "disconnected"}
-          />
-        )}
+        {data && <ConnectionStatus status={status} />}
       </div>
-      <Notice error={state.error || save.error} />
+      <Notice error={state.error || save.error || test.error} />
       <form
         className="metadata-form"
         onSubmit={(e) => {
           e.preventDefault();
-          if (key.trim()) save.mutate(key.trim());
+          if (key.trim()) save.mutate({ key: key.trim() });
         }}
       >
         <label>
@@ -307,30 +329,58 @@ function GoogleBooksKey() {
             value={key}
             onChange={(e) => setKey(e.target.value)}
             maxLength={256}
-            placeholder={state.data?.configured ? "••••••••" : "Enter your key"}
+            placeholder={data?.configured ? "••••••••" : "Enter your key"}
           />
         </label>
         <div className="button-row metadata-actions">
           <button
             className="primary"
-            disabled={save.isPending || !key.trim()}
+            disabled={save.isPending || test.isPending || !key.trim()}
           >
             Save key
           </button>
-          {state.data?.source === "settings" && (
-            <button
-              type="button"
-              disabled={save.isPending}
-              onClick={() => save.mutate("")}
-            >
-              Remove key
-            </button>
+          {data?.configured && (
+            <>
+              <button
+                type="button"
+                onClick={() => test.mutate()}
+                disabled={
+                  !data.enabled || test.isPending || save.isPending || !!key
+                }
+              >
+                {test.isPending ? "Testing…" : "Test connection"}
+              </button>
+              <button
+                type="button"
+                onClick={() => save.mutate({ enabled: !data.enabled })}
+                disabled={save.isPending || test.isPending}
+              >
+                {data.enabled ? "Disable key" : "Enable key"}
+              </button>
+              {data.source === "settings" && (
+                <button
+                  type="button"
+                  onClick={() => save.mutate({ key: "" })}
+                  disabled={save.isPending || test.isPending}
+                >
+                  Remove key
+                </button>
+              )}
+            </>
           )}
         </div>
       </form>
+      {message && (
+        <p
+          className={message.ok ? "success" : "notice error"}
+          role="status"
+        >
+          {message.text}
+        </p>
+      )}
       <p className="muted">
         Used for Google Books metadata lookups so they run on your own quota.
-        {state.data?.source === "environment" &&
+        {data?.source === "environment" &&
           " Currently set through the server environment."}
       </p>
     </section>

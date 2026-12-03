@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field, SecretStr, ValidationError, model_validator
 from sqlalchemy import case, exists, func, or_, select
@@ -356,7 +357,7 @@ async def save_preferences(body: MetadataPreferences, user: Admin, db: Database)
     if not row:
         row = MetadataSettings(id=1)
         db.add(row)
-    kept = {k: v for k, v in (row.preferences or {}).items() if k == _GB_KEY}
+    kept = {k: v for k, v in (row.preferences or {}).items() if k in (_GB_KEY, _GB_OFF)}
     row.preferences = {**body.model_dump(), **kept}
     db.add(AuditEvent(actor_id=user.id, action="metadata.preferences.updated"))
     await db.commit()
@@ -364,6 +365,7 @@ async def save_preferences(body: MetadataPreferences, user: Admin, db: Database)
 
 
 _GB_KEY = "google_books_key"
+_GB_OFF = "google_books_key_disabled"
 
 
 async def google_books_key(db) -> str | None:
@@ -375,6 +377,8 @@ async def google_books_key(db) -> str | None:
     settings = get_settings()
     row = await db.get(MetadataSettings, 1)
     sealed = (row.preferences or {}).get(_GB_KEY) if row else None
+    if row and (row.preferences or {}).get(_GB_OFF):
+        return None
     if sealed:
         try:
             return Fernet(settings.encryption_key()).decrypt(sealed.encode()).decode()
@@ -385,7 +389,8 @@ async def google_books_key(db) -> str | None:
 
 
 class GoogleBooksKeyBody(BaseModel):
-    key: str = Field(default="", max_length=256)
+    key: str | None = Field(default=None, max_length=256)
+    enabled: bool | None = None
 
 
 async def _google_books_key_view(db):
@@ -394,7 +399,12 @@ async def _google_books_key_view(db):
     row = await db.get(MetadataSettings, 1)
     saved = bool(row and (row.preferences or {}).get(_GB_KEY))
     env = bool(get_settings().google_books_api_key)
-    return {"configured": saved or env, "source": "settings" if saved else "environment" if env else None}
+    enabled = not (row and (row.preferences or {}).get(_GB_OFF))
+    return {
+        "configured": saved or env,
+        "enabled": enabled,
+        "source": "settings" if saved else "environment" if env else None,
+    }
 
 
 @router.get("/google-books-key", include_in_schema=False)
@@ -414,15 +424,43 @@ async def save_google_books_key(body: GoogleBooksKeyBody, user: Admin, db: Datab
         row = MetadataSettings(id=1)
         db.add(row)
     prefs = dict(row.preferences or {})
-    key = body.key.strip()
-    if key:
-        prefs[_GB_KEY] = Fernet(get_settings().encryption_key()).encrypt(key.encode()).decode()
-    else:
-        prefs.pop(_GB_KEY, None)
+    if body.key is not None:
+        key = body.key.strip()
+        if key:
+            prefs[_GB_KEY] = Fernet(get_settings().encryption_key()).encrypt(key.encode()).decode()
+        else:
+            prefs.pop(_GB_KEY, None)
+    if body.enabled is not None:
+        if body.enabled:
+            prefs.pop(_GB_OFF, None)
+        else:
+            prefs[_GB_OFF] = True
     row.preferences = prefs
     db.add(AuditEvent(actor_id=user.id, action="metadata.google_books_key.updated"))
     await db.commit()
     return await _google_books_key_view(db)
+
+
+@router.post("/google-books-key/test", include_in_schema=False)
+async def test_google_books_key(user: Admin, db: Database):
+    key = await google_books_key(db)
+    if not key:
+        return {"ok": False, "message": "No Google Books key is saved or it is disabled."}
+    try:
+        async with httpx.AsyncClient(timeout=10) as http:
+            response = await http.get(
+                "https://www.googleapis.com/books/v1/volumes",
+                params={"q": "intitle:dune", "maxResults": 1, "key": key},
+            )
+    except httpx.HTTPError:
+        return {"ok": False, "message": "Could not reach Google Books."}
+    if response.status_code == 200:
+        return {"ok": True, "message": "Google Books key verified."}
+    try:
+        detail = response.json()["error"]["message"]
+    except (ValueError, KeyError, TypeError):
+        detail = f"Google answered {response.status_code}."
+    return {"ok": False, "message": detail[:200]}
 
 
 class MetadataSearchPage(SearchPage):

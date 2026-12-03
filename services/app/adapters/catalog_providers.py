@@ -544,8 +544,9 @@ class OpenLibrary:
 class GoogleBooks:
     """Public Google Books volumes API, used only as a bounded metadata fallback."""
 
-    def __init__(self, request):
+    def __init__(self, request, api_key: str | None = None):
         self.request = request
+        self.api_key = api_key
 
     @staticmethod
     def _book(item):
@@ -592,6 +593,8 @@ class GoogleBooks:
         params = {"q": query, "startIndex": 0, "maxResults": 20}
         if language:
             params["langRestrict"] = language.split("-")[0].casefold()
+        if self.api_key:
+            params["key"] = self.api_key
         data = await self.request("GET", "volumes", params=params)
         try:
             total = data["totalItems"]
@@ -606,7 +609,8 @@ class GoogleBooks:
     async def fetch(self, external_id: str, edition_offset: int = 0) -> BookData:
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", external_id) or edition_offset:
             raise AdapterError(FailureKind.PARSER, "Invalid Google Books identifier.")
-        value = await self.request("GET", f"volumes/{external_id}")
+        params = {"key": self.api_key} if self.api_key else None
+        value = await self.request("GET", f"volumes/{external_id}", params=params)
         try:
             if value.get("id") != external_id:
                 raise parse_failure()

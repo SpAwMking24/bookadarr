@@ -130,6 +130,8 @@ Create two apps from the same images: PostgreSQL 18, and `ghcr.io/spawmking24/bo
 
 ### First setup
 
+Optional: set `BOOK_GOOGLE_BOOKS_API_KEY` in the Bookadarr app environment to authenticate Google Books metadata requests and use the quota attached to your Google Cloud project. Keep the key in your deployment's secret/environment settings, not in the repository.
+
 1. **Settings, Libraries:** add the folders where finished ebooks and audiobooks should live.
 2. **Settings, Download sources and clients:** connect Prowlarr (or MyAnonamouse, AudiobookBay, slskd) and qBittorrent.
 3. **Settings, Metadata:** add a Hardcover token. When creating it, enable `read:catalog`, `read:me:content`, `read:lists`, `read:library:public`, `read:users`, and `write:lists`. If status-shelf sync is refused, also enable `read:library`. [Create a token with those scopes selected](https://hardcover.app/account/api/keys/new?scope=read:catalog+read:me:content+read:lists+read:library:public+read:users+write:lists).

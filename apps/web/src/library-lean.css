@@ -362,3 +362,24 @@ button.book-card {
 
 section[aria-label="Authors"] + .discovery-heading,
 section[aria-label="Authors"] + * { margin-top: 28px; }
+
+/* "Sample" ribbon on covers when Google Books offers a sample. */
+.cover-sample-anchor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cover-sample {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  padding: 3px 10px 3px 8px;
+  border-radius: 0 999px 999px 0;
+  background: var(--accent, #8a7050);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+}

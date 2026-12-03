@@ -99,6 +99,11 @@ export default function DiscoveryShelf({
                     rating={item.book.rating}
                     cover={item.book.cover_url}
                     medium={medium}
+                    sampleAuthor={
+                      item.book.provider === "hardcover"
+                        ? item.book.authors[0] || ""
+                        : undefined
+                    }
                   />
                   <h3 title={item.book.title}>{item.book.title}</h3>
                   <p title={item.book.authors.join(", ")}>

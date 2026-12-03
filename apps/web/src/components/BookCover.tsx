@@ -3,6 +3,7 @@ import { useState } from "react";
 import { BookOpen, Check, Headphones, Star } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import QuickAdd from "./QuickAdd";
+import SampleBanner from "./SampleBanner";
 import { api, result, type Auth } from "../api/client";
 import type { Work } from "../api/client";
 import { useDisplayPreferences } from "../displayPreferences";
@@ -24,6 +25,8 @@ type Props = {
   medium?: "any" | "ebook" | "audio";
   rating?: number | null;
   detail?: boolean;
+  /** Show a "Sample" ribbon when Google Books offers a sample. */
+  sampleAuthor?: string | null;
 };
 export default function BookCover({
   title,
@@ -34,6 +37,7 @@ export default function BookCover({
   medium = "any",
   rating,
   detail = false,
+  sampleAuthor,
 }: Props) {
   const display = useDisplayPreferences();
   const readable = useReadableEbook(
@@ -176,6 +180,9 @@ export default function BookCover({
             audio: !!availability?.audio,
           }}
         />
+      )}
+      {sampleAuthor !== undefined && !detail && !availability?.owned && (
+        <SampleBanner title={title} author={sampleAuthor || ""} />
       )}
       {savedOffline && (
         <span

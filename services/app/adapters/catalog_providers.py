@@ -540,6 +540,81 @@ class OpenLibrary:
             raise parse_failure() from error
 
 
+
+class GoogleBooks:
+    """Public Google Books volumes API, used only as a bounded metadata fallback."""
+
+    def __init__(self, request):
+        self.request = request
+
+    @staticmethod
+    def _book(item):
+        if not isinstance(item, dict):
+            raise parse_failure()
+        external_id = item.get("id")
+        info = item.get("volumeInfo")
+        if (
+            not isinstance(external_id, str)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", external_id)
+            or not isinstance(info, dict)
+            or not isinstance(info.get("title"), str)
+            or not info["title"].strip()
+        ):
+            raise parse_failure()
+        authors = info.get("authors") or []
+        if not isinstance(authors, list) or any(not isinstance(name, str) for name in authors):
+            raise parse_failure()
+        images = info.get("imageLinks") or {}
+        raw_cover = images.get("thumbnail") or images.get("smallThumbnail")
+        safe_cover = None
+        if isinstance(raw_cover, str):
+            from urllib.parse import urlsplit, urlunsplit
+
+            parsed = urlsplit(raw_cover)
+            if parsed.hostname == "books.google.com" and not parsed.username and not parsed.password:
+                safe_cover = cover_url(urlunsplit(("https", parsed.netloc, parsed.path, parsed.query, "")))
+        return BookData(
+            provider="googlebooks",
+            external_id=external_id,
+            title=info["title"],
+            authors=authors,
+            description=info.get("description"),
+            publication_year=year(info.get("publishedDate")),
+            language=info.get("language"),
+            subjects=(info.get("categories") or [])[:100],
+            cover_url=safe_cover,
+            source_url=info.get("infoLink"),
+        )
+
+    async def search(self, query: str, page: int, language: str | None = None) -> SearchPage:
+        if page != 1:
+            raise AdapterError(FailureKind.UNSUPPORTED, "Automatic Google Books lookup is limited to one page.")
+        params = {"q": query, "startIndex": 0, "maxResults": 20}
+        if language:
+            params["langRestrict"] = language.split("-")[0].casefold()
+        data = await self.request("GET", "volumes", params=params)
+        try:
+            total = data["totalItems"]
+            items = data.get("items", [])
+            if type(total) is not int or total < 0 or not isinstance(items, list):
+                raise parse_failure()
+            books = [self._book(item) for item in items]
+            return SearchPage(provider="googlebooks", items=books, page=1, has_more=total > len(items))
+        except (ValueError, TypeError, KeyError, AttributeError, ValidationError) as error:
+            raise parse_failure() from error
+
+    async def fetch(self, external_id: str, edition_offset: int = 0) -> BookData:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", external_id) or edition_offset:
+            raise AdapterError(FailureKind.PARSER, "Invalid Google Books identifier.")
+        value = await self.request("GET", f"volumes/{external_id}")
+        try:
+            if value.get("id") != external_id:
+                raise parse_failure()
+            return self._book(value)
+        except (ValueError, TypeError, KeyError, AttributeError, ValidationError) as error:
+            raise parse_failure() from error
+
+
 def language_code(value: str) -> str:
     # Open Library uses ISO 639-2 bibliographic codes for its language facet.
     pairs = (

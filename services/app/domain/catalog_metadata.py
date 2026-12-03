@@ -82,7 +82,14 @@ async def resolve_fields(db, work, settings):
             if field == "cover_url" and settings.covers != "automatic"
             else settings.primary
         )
-        ordered = sorted(sources, key=lambda source: source.provider != primary)
+        # Google Books is deliberately last-resort: it cannot displace values from
+        # Hardcover or Open Library, even when its response is newer.
+        ordered = sorted(
+            sources,
+            key=lambda source: (
+                0 if source.provider == primary else 2 if source.provider == "googlebooks" else 1
+            ),
+        )
         selected = next(
             (source for source in ordered if source.snapshot.get(field) not in (None, "", [])), None
         )

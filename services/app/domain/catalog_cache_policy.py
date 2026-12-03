@@ -8,7 +8,7 @@ def lifetime(provider, path, document):
     query = (document or {}).get("query", "")
     name = re.search(r"\bquery\s+(\w+)", query)
     name = name[1] if name else ""
-    if path == "search.json" or name in {
+    if path in {"search.json", "volumes"} or name in {
         "CatalogSearch",
         "LibraryTitleMatch",
         "LibraryIdentifierMatch",
@@ -17,6 +17,8 @@ def lifetime(provider, path, document):
     if name in {"CatalogBook", "CatalogBooks", "ReaderBookDetails"}:
         return timedelta(days=1)
     if provider == "openlibrary" and path.startswith(("works/", "authors/")):
+        return timedelta(days=1)
+    if provider == "googlebooks" and path.startswith("volumes/"):
         return timedelta(days=1)
     if name == "DiscoveryBooks":
         return timedelta(hours=1)

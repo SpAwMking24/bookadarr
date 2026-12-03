@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 from fastapi import HTTPException
 from sqlalchemy import select, text
 
-from app.adapters.catalog_providers import OpenLibrary
+from app.adapters.catalog_providers import GoogleBooks, OpenLibrary
 from app.adapters.contracts import AdapterError, FailureKind
 from app.config import get_settings
 from app.db.models import AuditEvent, Operation, User, Work, WorkMetadataSource
@@ -23,7 +23,7 @@ from app.jobs.queue import enqueue
 from app.jobs.retry import CatalogRetry
 
 TERMINAL = {"completed", "cancelled", "needs-review", "failed"}
-FIELDS = ("description", "publication_year", "cover_url")
+FIELDS = ("description", "publication_year", "language", "cover_url")
 
 
 async def effective_status(db, operation):
@@ -66,7 +66,14 @@ async def proposal(db, work, settings):
     if len(primary) != 1:
         return None
     source = primary[0]
-    provider, recording_id = "openlibrary", None
+    secondary = [s for s in sources if s.provider in {"openlibrary", "googlebooks"}]
+    # A rejected match is a durable decision, not a prompt to try another provider.
+    if any(not source.accepted for source in secondary):
+        return None
+    if any(source.provider == "googlebooks" for source in secondary):
+        return None
+    provider = "googlebooks" if any(s.provider == "openlibrary" for s in secondary) else "openlibrary"
+    recording_id = None
     identifiers = set()
     if settings.recording_enrichment and not any(s.provider == "audible" for s in sources):
         # Only explicit primary-catalog ASINs can trigger automatic recording lookup.
@@ -80,11 +87,7 @@ async def proposal(db, work, settings):
                     continue
     if len(identifiers) == 1:
         provider, recording_id = "audible", next(iter(identifiers))
-    elif (
-        not settings.automatic_enrichment
-        or not missing
-        or any(s.provider == "openlibrary" for s in sources)
-    ):
+    elif not settings.automatic_enrichment or not missing:
         return None
     return {
         "work_id": str(work.id),
@@ -148,28 +151,26 @@ async def schedule_recording(db, user, work):
     return None
 
 
-async def lookup(title, authors, language):
-    async with CatalogGateway("openlibrary", "public") as gateway:
-        adapter = OpenLibrary(gateway.request)
-        try:
-            async with asyncio.timeout(60):
-                # Quoted field queries avoid turning a title's punctuation into query operators.
-                def phrase(value):
-                    return '"' + value.replace("\\", " ").replace('"', " ") + '"'
-
+async def lookup(title, authors, language, provider="openlibrary"):
+    async def search_provider(name):
+        async with CatalogGateway(name, "public") as gateway:
+            adapter = OpenLibrary(gateway.request) if name == "openlibrary" else GoogleBooks(gateway.request)
+            try:
                 evidence = MatchEvidence(title=title, authors=authors, language=language)
                 search_title = parse_title_labels(title).title
                 search_author = (identity_authors(authors)[0] or authors)[0]
-                page = await adapter.search(
-                    f"title:{phrase(search_title)} author:{phrase(search_author)}", 1
-                )
+                if name == "openlibrary":
+                    query = f'title:"{search_title.replace(chr(34), " ")}" author:"{search_author.replace(chr(34), " ")}"'
+                else:
+                    query = f'intitle:{search_title} inauthor:{search_author}'
+                page = await adapter.search(query, 1, language)
                 candidates = {
                     item.external_id: item for item in page.items if compatible(evidence, item)
                 }
                 if gateway.stale:
                     raise AdapterError(FailureKind.UNAVAILABLE, "Secondary catalog is unavailable")
                 # One page is the automatic lookup budget. An incomplete search cannot prove
-                # uniqueness; leave further disambiguation to the existing explicit-match UI.
+                # uniqueness; leave further disambiguation to the explicit-match UI.
                 if page.has_more or len(candidates) > 1:
                     return None, "needs-review", "Several possible matches need a catalog review"
                 if not candidates:
@@ -181,13 +182,23 @@ async def lookup(title, authors, language):
                     book.canonical_id and book.canonical_id != book.external_id
                 ):
                     return None, "needs-review", "Secondary book details need an explicit match"
-                return book, "completed", "Missing metadata checked against Open Library"
-        except TimeoutError as error:
-            raise AdapterError(FailureKind.TIMEOUT, "Secondary catalog lookup timed out") from error
-        except AdapterError as error:
-            if error.kind == FailureKind.PARSER:
-                await gateway.invalidate()
-            raise
+                label = "Open Library" if name == "openlibrary" else "Google Books"
+                return book, "completed", f"Missing metadata checked against {label}"
+            except AdapterError as error:
+                if error.kind == FailureKind.PARSER:
+                    await gateway.invalidate()
+                raise
+
+    try:
+        async with asyncio.timeout(60):
+            result = await search_provider(provider)
+            # Only a clean Open Library no-match permits Google Books fallback.
+            # Ambiguity, stale data or provider failure never gets bypassed.
+            if provider == "openlibrary" and result[0] is None and result[1] == "completed":
+                return await search_provider("googlebooks")
+            return result
+    except TimeoutError as error:
+        raise AdapterError(FailureKind.TIMEOUT, "Secondary catalog lookup timed out") from error
 
 
 async def valid_target(db, operation):
@@ -263,7 +274,7 @@ async def enrich(operation_id):
             else:
                 status, message = "completed", "Missing recording details checked against Audible"
         else:
-            book, status, message = await lookup(title, authors, language)
+            book, status, message = await lookup(title, authors, language, provider)
     except Exception as failure:
         error, book = failure, None
         retryable = not isinstance(failure, AdapterError) or failure.kind in {

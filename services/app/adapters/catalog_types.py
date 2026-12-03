@@ -4,8 +4,8 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator
 
-Provider = Literal["hardcover", "openlibrary", "audible", "custom"]
-CATALOG_PROVIDERS = ("hardcover", "openlibrary", "audible", "custom")
+Provider = Literal["hardcover", "openlibrary", "googlebooks", "audible", "custom"]
+CATALOG_PROVIDERS = ("hardcover", "openlibrary", "googlebooks", "audible", "custom")
 
 
 def year(value) -> int | None:
@@ -27,6 +27,7 @@ def cover_url(value) -> str | None:
             and host
             in {
                 "covers.openlibrary.org",
+                "books.google.com",
                 "assets.hardcover.app",
                 "covers.libro.fm",
                 "i.gr-assets.com",

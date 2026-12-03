@@ -321,3 +321,60 @@ async def test_hardcover_schema_and_scope_errors_have_distinct_safe_guidance(cod
     assert caught.value.kind == kind
     assert message in str(caught.value)
     assert "private diagnostic" not in str(caught.value)
+
+
+
+@pytest.mark.asyncio
+async def test_google_books_parses_volume_metadata_and_safely_upgrades_its_cover():
+    from app.adapters.catalog_providers import GoogleBooks
+
+    calls = []
+
+    async def request(method, path, *, params=None):
+        calls.append((method, path, params))
+        if path == "volumes":
+            return {
+                "totalItems": 1,
+                "items": [{
+                    "id": "abc_123",
+                    "volumeInfo": {
+                        "title": "A Book",
+                        "authors": ["Writer One"],
+                        "description": "Description",
+                        "publishedDate": "2004-05",
+                        "language": "en",
+                        "categories": ["Fiction"],
+                        "imageLinks": {"thumbnail": "http://books.google.com/books/content?id=abc_123"},
+                    },
+                }],
+            }
+        return {"id": "abc_123", "volumeInfo": {"title": "A Book", "authors": ["Writer One"], "publishedDate": "2004", "language": "en"}}
+
+    adapter = GoogleBooks(request)
+    page = await adapter.search("intitle:A Book inauthor:Writer", 1, "en")
+    assert page.provider == "googlebooks"
+    assert page.items[0].publication_year == 2004
+    assert page.items[0].cover_url == "https://books.google.com/books/content?id=abc_123"
+    book = await adapter.fetch("abc_123")
+    assert book.title == "A Book"
+    assert calls[0][2]["langRestrict"] == "en"
+
+
+@pytest.mark.asyncio
+async def test_google_books_rejects_untrusted_cover_hosts_and_invalid_ids():
+    from app.adapters.catalog_providers import GoogleBooks
+
+    async def request(method, path, *, params=None):
+        return {"totalItems": 1, "items": [{
+            "id": "valid-id",
+            "volumeInfo": {
+                "title": "A Book",
+                "authors": ["Writer"],
+                "imageLinks": {"thumbnail": "https://127.0.0.1/private"},
+            },
+        }]}
+
+    book = (await GoogleBooks(request).search("A Book", 1)).items[0]
+    assert book.cover_url is None
+    with pytest.raises(AdapterError):
+        await GoogleBooks(request).fetch("../private")

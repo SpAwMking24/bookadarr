@@ -44,6 +44,7 @@ def catalog_endpoint(provider):
     endpoints = {
         "hardcover": settings.hardcover_url,
         "openlibrary": settings.openlibrary_url,
+        "googlebooks": "https://www.googleapis.com/books/v1",
         "audible": f"https://api.audible.{MARKETPLACES[settings.audible_region]}",
         "audible-storefront": f"https://www.audible.{MARKETPLACES[settings.audible_region]}",
         "audnexus": "https://api.audnex.us",

@@ -4,7 +4,7 @@ Hardcover remains the default work catalog. Additional sources have specific job
 
 | Source | Added value | Automatic behavior |
 | --- | --- | --- |
-| Open Library | Missing book description, publication year, cover, ebook editions | Existing bounded, unique-match enrichment |
+| Open Library | Missing book description, publication year, cover, ebook editions | First bounded, unique-match enrichment source |\n| Google Books | Additional description, publication year, language, cover and subject coverage | Automatic last-resort fallback after a clean Open Library no-match; never establishes identity or overrides Hardcover/Open Library values |
 | Audible | Recording ASIN, narrators, language, abridgment, runtime, recording release date, recording series | Enrich an explicit Hardcover ASIN; exact-ASIN fallback during audio import; search fallback when the primary catalog has no results |
 | Audnexus | Missing recording details on the same ASIN | Fill missing narrator/runtime-related details after Audible; never counted as independent identity corroboration |
 | Official award organizations | Why a work or performance was recognized | Bundled, verified collections; no account needed |
@@ -70,7 +70,7 @@ are never returned in capabilities, snapshots, or job payloads.
 | `BOOK_CUSTOM_METADATA_URL` | Optional administrator-managed HTTP(S) endpoint, including local services; no URL credentials/query/fragment |
 | `BOOK_CUSTOM_METADATA_TOKEN` | Optional bearer token sent only to that endpoint |
 
-The metadata proxy applies to Hardcover, Open Library, Audible, Audnexus, NYT, custom
+The metadata proxy applies to Hardcover, Open Library, Google Books, Audible, Audnexus, NYT, custom
 metadata, and catalog-cover downloads. A proxy failure never falls back to a direct
 connection. Library/download connections and existing Goodreads/Libro.fm scrapers have
 their own network behavior; this setting does not reroute the whole application.
@@ -96,8 +96,8 @@ original evidence URLs, category/year, coverage, status, and subject (`work`, `r
 or `edition`). Keep illustrator credits separate from authors and narrators. Do not
 turn short-fiction nominations or author-career awards into full-book requests.
 
-Add another automatic metadata provider only after a representative corpus demonstrates
-incremental coverage or better accuracy for a specified field. Author portraits, chapter
+Google Books is admitted as a bounded last-resort source for missing descriptive fields.\nIts results are accepted only when the existing title/author compatibility checks find one\nunique match. It cannot establish book identity, overwrite locked fields, or displace\nHardcover/Open Library values. Reassess its incremental coverage against a representative\ncorpus before expanding the fields it may supply.\n\n<!-- Prior source-admission policy retained for future providers:
+incremental coverage or better accuracy for a specified field. --> Author portraits, chapter
 exports, automatic series/author identity merging, a full historical awards archive,
 and provider-specific regional integrations remain separate work; none are assumed to
 be more accurate simply because another app supports them.

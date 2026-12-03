@@ -67,6 +67,7 @@ are never returned in capabilities, snapshots, or job payloads.
 | --- | --- |
 | `BOOK_AUDIBLE_REGION` | `us` (default), `uk`, `au`, `ca`, `de`, `es`, `fr`, `in`, `it`, `jp` |
 | `BOOK_NYT_API_KEY` | Books API key from the New York Times; enable Books API access on that key |
+| `BOOK_GOOGLE_BOOKS_API_KEY` | Optional Google Books API key; sent only to Google Books requests |
 | `BOOK_METADATA_PROXY_URL` | Optional HTTP(S) forward proxy; user/password may be included |
 | `BOOK_CUSTOM_METADATA_URL` | Optional administrator-managed HTTP(S) endpoint, including local services; no URL credentials/query/fragment |
 | `BOOK_CUSTOM_METADATA_TOKEN` | Optional bearer token sent only to that endpoint |

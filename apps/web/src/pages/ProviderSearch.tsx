@@ -196,7 +196,7 @@ export default function ProviderSearch({
           Search books
         </button>
       </form>
-      {!embedded && q.trim() && local.data?.items.length ? (
+      {!embedded && q.trim() && provider === "audible" && local.data?.items.length ? (
         <section className="search-local" aria-label="Matches in your catalog">
           <div className="section-heading">
             <h2>In your catalog</h2>

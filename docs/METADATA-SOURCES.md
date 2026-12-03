@@ -4,7 +4,8 @@ Hardcover remains the default work catalog. Additional sources have specific job
 
 | Source | Added value | Automatic behavior |
 | --- | --- | --- |
-| Open Library | Missing book description, publication year, cover, ebook editions | First bounded, unique-match enrichment source |\n| Google Books | Additional description, publication year, language, cover and subject coverage | Automatic last-resort fallback after a clean Open Library no-match; never establishes identity or overrides Hardcover/Open Library values |
+| Open Library | Missing book description, publication year, cover, ebook editions | First bounded, unique-match enrichment source |
+| Google Books | Additional description, publication year, language, cover and subject coverage | Automatic last-resort fallback after a clean Open Library no-match; never establishes identity or overrides Hardcover/Open Library values |
 | Audible | Recording ASIN, narrators, language, abridgment, runtime, recording release date, recording series | Enrich an explicit Hardcover ASIN; exact-ASIN fallback during audio import; search fallback when the primary catalog has no results |
 | Audnexus | Missing recording details on the same ASIN | Fill missing narrator/runtime-related details after Audible; never counted as independent identity corroboration |
 | Official award organizations | Why a work or performance was recognized | Bundled, verified collections; no account needed |

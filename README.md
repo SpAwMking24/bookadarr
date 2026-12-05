@@ -70,18 +70,16 @@ The image is published as `ghcr.io/spawmking24/bookadarr`. Use `latest` for the 
 
 ### Docker Compose (recommended)
 
-Save this as `compose.yaml`. Change both passwords to the same value, set `PUBLIC_URL` to the address you will use in your browser, and adjust `PUID`, `PGID` and the folders to suit your server.
+Save this as `compose.yaml`. This example is compatible with TrueNAS Compose app validation (no top-level project `name`). Change both passwords to the same value, set `PUBLIC_URL` to the address you will use in your browser, and adjust `PUID`, `PGID` and the folders to suit your server.
 
 ```yaml
-name: bookadarr
-
 services:
   bookadarr:
     image: ghcr.io/spawmking24/bookadarr:latest
     environment:
       PUID: 1000
       PGID: 1000
-      TZ: Etc/UTC
+      TZ: Europe/London
       PUBLIC_URL: http://localhost:8000
       DB_HOST: postgres
       DB_NAME: bookadarr

@@ -66,7 +66,7 @@ Bookadarr connects the pieces of a self-hosted book setup so you do not have to.
 
 You need Docker and a folder for your configuration and books. Bookadarr runs as two containers: the app and PostgreSQL. No Git, Python or `.env` file is required.
 
-The image is published as `ghcr.io/spawmking24/bookadarr`. There is no tagged release yet, so use `dev`, which follows the newest build of main. Once releases exist, `latest` will track the newest stable one and `vX.Y.Z` tags will pin a version.
+The image is published as `ghcr.io/spawmking24/bookadarr`. Use `latest` for the newest stable release, `vX.Y.Z` to pin a specific release, or `main` to follow the latest build from the main branch. The `dev` tag is reserved for development builds.
 
 ### Docker Compose (recommended)
 
@@ -77,7 +77,7 @@ name: bookadarr
 
 services:
   bookadarr:
-    image: ghcr.io/spawmking24/bookadarr:dev
+    image: ghcr.io/spawmking24/bookadarr:latest
     environment:
       PUID: 1000
       PGID: 1000
@@ -157,7 +157,7 @@ docker compose up -d
 
 ## Status
 
-Early release, run by one person for a personal setup. Expect rough edges. Some pages in `docs/` still describe features inherited from the original project and are being reviewed.
+Early release, run by one person for a personal setup. Expect rough edges. Stable container images are published to GHCR when a version tag (for example, `v0.1.0`) is pushed. Builds from `main` are published separately as `main`. Some pages in `docs/` still describe features inherited from the original project and are being reviewed.
 
 ## Origins and thanks
 

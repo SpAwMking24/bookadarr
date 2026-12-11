@@ -74,6 +74,8 @@ export default function QuickAdd({
   const [resolvedId, setResolvedId] = useState(workId);
   const id = workId || resolvedId;
   const command = useRef({ mode: undefined as Mode, key: randomUUID() });
+  // Nothing to download when both formats are already in the library.
+  const bothOwned = !!(coverFormats?.ebook && coverFormats?.audio);
   const defaults = useQuery({
     queryKey: ["quick-add-defaults"],
     queryFn: async () =>
@@ -82,12 +84,12 @@ export default function QuickAdd({
           params: { path: { scope: "personal" } },
         }),
       ),
-    enabled: engaged,
+    enabled: engaged && !bothOwned,
     staleTime: coverFormats ? 60_000 : 0,
   });
   const status = useQuery({
     queryKey: ["quick-add", id],
-    enabled: !!id && engaged,
+    enabled: !!id && engaged && !bothOwned,
     queryFn: async () =>
       result(
         await api.GET("/api/requests/quick-add/latest/{work_id}", {
@@ -292,7 +294,7 @@ export default function QuickAdd({
           </button>
         </div>
         {missingPreference && <PreferencePrompt cover />}
-        {(starting || feedbackError || (engaged && status.data)) &&
+        {(starting || feedbackError || (engaged && status.data && !bothOwned)) &&
           !missingPreference && (
             <span
               className="cover-quick-status"

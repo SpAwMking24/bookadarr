@@ -66,8 +66,7 @@ export default function BookCover({
     providerBook?.provider !== "audible" &&
     canDownload &&
     !!session &&
-    !!(work || providerBook) &&
-    !(work?.availability?.ebook && work?.availability?.audio);
+    !!(work || providerBook);
   async function resolveWork() {
     let book = providerBook!;
     if (book.provider === "goodreads" || book.provider === "curation") {

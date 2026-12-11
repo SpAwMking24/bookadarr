@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Download, Headphones } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api, result, type Auth } from "../api/client";
 import { canStartDownload } from "../permissions";
 import { Notice } from "../components";
@@ -44,6 +44,7 @@ export default function QuickAdd({
   actionLabel?: string;
 }) {
   const cache = useQueryClient();
+  const navigate = useNavigate();
   const { data: session } = useQuery<Auth | null>({
     queryKey: ["session"],
     enabled: false,
@@ -214,6 +215,11 @@ export default function QuickAdd({
           : preference === "either"
             ? "Either format"
             : "Saved preferences";
+  function openOwned(event: { preventDefault(): void; stopPropagation(): void }) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (id) navigate(`/books/${id}`);
+  }
   function choose(mode: Mode) {
     if (menu.current) menu.current.open = false;
     setEngaged(true);
@@ -256,25 +262,31 @@ export default function QuickAdd({
         <div className="cover-quick-formats">
           <button
             type="button"
-            disabled={busy || coverFormats.ebook || !ebookDownload}
+            className={coverFormats.ebook ? "is-owned" : undefined}
+            disabled={!coverFormats.ebook && (busy || !ebookDownload)}
             aria-label={
               coverFormats.ebook
-                ? "Ebook already in library"
+                ? "Ebook in library, open book"
                 : "Quick download ebook"
             }
-            onClick={() => choose("ebook")}
+            onClick={(event) =>
+              coverFormats.ebook ? openOwned(event) : choose("ebook")
+            }
           >
             <BookOpen size={18} aria-hidden="true" />
           </button>
           <button
             type="button"
-            disabled={busy || coverFormats.audio || !audioDownload}
+            className={coverFormats.audio ? "is-owned" : undefined}
+            disabled={!coverFormats.audio && (busy || !audioDownload)}
             aria-label={
               coverFormats.audio
-                ? "Audiobook already in library"
+                ? "Audiobook in library, open book"
                 : "Quick download audiobook"
             }
-            onClick={() => choose("audio")}
+            onClick={(event) =>
+              coverFormats.audio ? openOwned(event) : choose("audio")
+            }
           >
             <Headphones size={18} aria-hidden="true" />
           </button>

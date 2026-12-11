@@ -300,7 +300,8 @@ button.book-card {
 .book-link:hover .book-cover:has(.cover-quick-add) .cover-formats,
 .book-link:focus-within .book-cover:has(.cover-quick-add) .cover-formats,
 .book-cover:has(.cover-quick-add.has-feedback) .cover-formats {
-  display: none;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .offline-banner {
@@ -382,4 +383,55 @@ section[aria-label="Authors"] + * { margin-top: 28px; }
   letter-spacing: 0.04em;
   text-transform: uppercase;
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+}
+
+/* Smooth hover: the corner badges fade out while the round buttons fade and ease in. */
+.book-cover .cover-formats {
+  transition: opacity 180ms ease;
+}
+.cover-quick-add {
+  transition:
+    opacity 180ms ease,
+    visibility 0s linear 180ms;
+}
+.book-link:hover .cover-quick-add,
+.book-link:focus-within .cover-quick-add,
+.book-cover:hover .cover-quick-add,
+.book-cover:focus-within .cover-quick-add,
+.cover-quick-add.has-feedback {
+  transition-delay: 0s;
+}
+.cover-quick-add .cover-quick-formats button {
+  transform: scale(0.8);
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background 160ms ease,
+    border-color 160ms ease;
+}
+.book-link:hover .cover-quick-add .cover-quick-formats button,
+.book-link:focus-within .cover-quick-add .cover-quick-formats button,
+.book-cover:hover .cover-quick-add .cover-quick-formats button,
+.book-cover:focus-within .cover-quick-add .cover-quick-formats button,
+.cover-quick-add.has-feedback .cover-quick-formats button {
+  transform: scale(1);
+}
+/* A format already in the collection stays green and opens the book. */
+.cover-quick-add .cover-quick-formats button.is-owned,
+.cover-quick-add .cover-quick-formats button.is-owned:disabled {
+  opacity: 1;
+  background: #155b40;
+  color: #c7ffe1;
+  border-color: transparent;
+}
+.cover-quick-add .cover-quick-formats button.is-owned:hover {
+  background: #1b7552;
+  border-color: #fff;
+  color: #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .book-cover .cover-formats,
+  .cover-quick-add,
+  .cover-quick-add .cover-quick-formats button {
+    transition: none;
+  }
 }

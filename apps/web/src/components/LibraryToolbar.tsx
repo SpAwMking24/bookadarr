@@ -12,8 +12,6 @@ export default function LibraryToolbar({
   placeholder,
   q,
   onSearch,
-  medium,
-  onMedium,
   libraries,
   libraryId,
   onLibrary,
@@ -25,8 +23,8 @@ export default function LibraryToolbar({
   placeholder: string;
   q: string;
   onSearch: (q: string) => void;
-  medium: Medium;
-  onMedium: (medium: Medium) => void;
+  medium?: Medium;
+  onMedium?: (medium: Medium) => void;
   libraries?: Array<{ id: string; name: string }>;
   libraryId?: string;
   onLibrary?: (id: string) => void;
@@ -63,22 +61,6 @@ export default function LibraryToolbar({
         />
       </form>
       <div className="library-media-chips" role="group" aria-label="Media">
-        {(
-          [
-            ["any", "All"],
-            ["ebook", "Ebooks"],
-            ["audio", "Audiobooks"],
-          ] as const
-        ).map(([value, text]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={medium === value}
-            onClick={() => onMedium(value)}
-          >
-            {text}
-          </button>
-        ))}
         {onFollowing && (
           <button
             type="button"

@@ -156,22 +156,6 @@ export default function MyLibrary({
               role="group"
               aria-label="Media"
             >
-              {(
-                [
-                  ["any", "All"],
-                  ["ebook", "Ebooks"],
-                  ["audio", "Audiobooks"],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={medium === value}
-                  onClick={() => change("medium", value === "any" ? "" : value)}
-                >
-                  {label}
-                </button>
-              ))}
               <details className="library-more">
                 <summary>
                   <SlidersHorizontal size={15} aria-hidden="true" /> Filters

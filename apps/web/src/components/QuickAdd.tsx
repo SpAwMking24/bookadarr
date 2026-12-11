@@ -240,7 +240,7 @@ export default function QuickAdd({
     return (
       <div
         ref={bind}
-        className={`cover-quick-add ${starting || missingPreference || feedbackError || (engaged && status.data) ? "has-feedback" : ""}`}
+        className={`cover-quick-add ${starting || missingPreference || feedbackError || (engaged && status.data && !bothOwned) ? "has-feedback" : ""}`}
         onMouseEnter={() => setEngaged(true)}
         onFocus={() => setEngaged(true)}
       >

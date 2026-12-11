@@ -1,4 +1,4 @@
-import { savedFormat, searchUrl } from "./components/SearchFormatTabs";
+import { searchUrl } from "./components/SearchFormatTabs";
 import NavigationContinuity from "./components/NavigationContinuity";
 import { AudioPlayerProvider } from "./components/AudioPlayerContext";
 import { AudioPlayerUI } from "./components/AudioPlayerUI";
@@ -358,7 +358,7 @@ function Shell({ auth }: { auth: Auth }) {
   });
   function searchSubmit(event: FormEvent) {
     event.preventDefault();
-    navigate(searchUrl(search, savedFormat()));
+    navigate(searchUrl(search));
   }
   if (
     auth.user.onboarding_status === "pending" &&

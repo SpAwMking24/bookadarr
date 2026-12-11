@@ -1,3 +1,4 @@
+import SuggestInput, { suggestDiscover } from "../components/SuggestInput";
 import InfiniteScroll from "../components/InfiniteScroll";
 import BookCover from "../components/BookCover";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -11,9 +12,6 @@ import { Check, Search } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, result } from "../api/client";
 import type { components } from "../api/schema";
-import SearchFormatTabs, {
-  rememberFormat,
-} from "../components/SearchFormatTabs";
 import SearchAuthors, { matchingAuthors } from "../components/SearchAuthors";
 import DiscoveryShelf, { type Shelf } from "../components/DiscoveryShelf";
 import SearchResultRow from "../components/SearchResultRow";
@@ -134,18 +132,6 @@ export default function ProviderSearch({
     <>
       {!embedded && <h1 className="sr-only">Search books</h1>}
       {embedded && <h3>Find the correct catalog record</h3>}
-      {!embedded && (
-        <SearchFormatTabs
-          value={provider === "audible" ? "audiobook" : "ebook"}
-          onChange={(format) => {
-            rememberFormat(format);
-            setParams({
-              q: input.trim() || q,
-              provider: format === "audiobook" ? "audible" : "automatic",
-            });
-          }}
-        />
-      )}
       <form
         className="panel library-filters catalog-search-form"
         onSubmit={(event) => {
@@ -156,9 +142,10 @@ export default function ProviderSearch({
       >
         <label className="grow">
           Title, author or identifier
-          <input
+          <SuggestInput
+            suggest={suggestDiscover}
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onValue={setInput}
             required
             maxLength={300}
           />

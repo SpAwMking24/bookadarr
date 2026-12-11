@@ -94,6 +94,8 @@ export default function SuggestInput({
   const [active, setActive] = useState(-1);
   const ref = useRef<HTMLInputElement>(null);
   const skip = useRef(false);
+  const deleting = useRef(false);
+  const composing = useRef(false);
 
   useEffect(() => {
     const q = value.trim();
@@ -109,8 +111,15 @@ export default function SuggestInput({
     const t = setTimeout(() => {
       suggest(q, ctl.signal)
         .then((list) => {
-          setItems(list.filter((s) => s.toLowerCase() !== q.toLowerCase()));
+          // Best match first: suggestions that continue what was typed lead the list.
+          const lower = q.toLowerCase();
+          const ordered = [
+            ...list.filter((s) => s.toLowerCase().startsWith(lower)),
+            ...list.filter((s) => !s.toLowerCase().startsWith(lower)),
+          ];
+          setItems(ordered.filter((s) => s.toLowerCase() !== lower));
           setActive(-1);
+          complete(q, ordered[0]);
         })
         .catch(() => setItems([]));
     }, delay);
@@ -119,6 +128,30 @@ export default function SuggestInput({
       ctl.abort();
     };
   }, [value, suggest, minChars, delay]);
+
+  /** Fill in the rest of the best match as selected text, like a browser address bar. */
+  function complete(typed: string, best?: string) {
+    const input = ref.current;
+    if (
+      !input ||
+      !best ||
+      deleting.current ||
+      composing.current ||
+      document.activeElement !== input ||
+      input.value.trim() !== typed ||
+      input.selectionStart !== input.value.length ||
+      !best.toLowerCase().startsWith(typed.toLowerCase()) ||
+      best.length <= typed.length
+    )
+      return;
+    const full = input.value + best.slice(typed.length);
+    skip.current = true;
+    onValue(full);
+    requestAnimationFrame(() => {
+      if (document.activeElement === input && input.value === full)
+        input.setSelectionRange(typed.length, full.length);
+    });
+  }
 
   function pick(text: string) {
     skip.current = true;
@@ -143,8 +176,16 @@ export default function SuggestInput({
         aria-controls={id}
         aria-autocomplete="list"
         onChange={(e) => {
+          const native = e.nativeEvent as InputEvent;
+          deleting.current = !!native.inputType?.startsWith("delete");
           onValue(e.target.value);
           setOpen(true);
+        }}
+        onCompositionStart={() => {
+          composing.current = true;
+        }}
+        onCompositionEnd={() => {
+          composing.current = false;
         }}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}

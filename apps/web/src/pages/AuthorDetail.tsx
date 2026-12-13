@@ -3,12 +3,11 @@ import { browseCache, refreshPending } from "../queryPolicies";
 import InfiniteScroll from "../components/InfiniteScroll";
 import BookLink from "../components/BookLink";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ExternalLink, UserRound } from "lucide-react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { ArrowLeft, UserRound } from "lucide-react";
+import { Link, useParams } from "react-router-dom";
 import { api, result } from "../api/client";
 import { BookCard, Loading, Notice } from "../components";
 import BookCover from "../components/BookCover";
-import DetailTabs from "../components/DetailTabs";
 
 import FollowCatalog, {
   DownloadAllChoice,
@@ -16,10 +15,6 @@ import FollowCatalog, {
 } from "../components/FollowCatalog";
 import { FollowFilterEditor } from "../components/FollowFilters";
 
-const tabs = [
-  ["books", "Books"],
-  ["about", "About the author"],
-] as const;
 export default function AuthorDetail({ canEdit }: { canEdit: boolean }) {
   const { externalId = "" } = useParams();
   return (
@@ -33,8 +28,8 @@ function AuthorContent({
   externalId: string;
   canEdit: boolean;
 }) {
-  const [params] = useSearchParams();
-  const tab = params.get("tab") === "about" ? "about" : "books";
+  const [bioOpen, setBioOpen] = useState(false);
+  const [sort, setSort] = useState<"date" | "title">("date");
   const [imageFailed, setImageFailed] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const query = usePagedQuery({
@@ -83,6 +78,12 @@ function AuthorContent({
     {},
     ...(query.loadedPages || []).map((p) => p.known_works || {}),
   );
+  const sorted =
+    sort === "title"
+      ? [...data.items].sort((a, b) =>
+          a.title.localeCompare(b.title, undefined, { sensitivity: "base" }),
+        )
+      : data.items;
   return (
     <article className="reader-page catalog-reader entity-detail">
       <div className="book-topbar">
@@ -108,17 +109,27 @@ function AuthorContent({
           <h1 ref={heading} tabIndex={-1}>
             {author.name}
           </h1>
-          <p className="entity-intro">
-            Explore the books and the person behind them.
-          </p>
-          {author.bio && <p className="entity-bio-preview">{author.bio}</p>}
-          {(author.bio || canEdit) && (
+          {author.bio && (
+            <>
+              <p
+                id="author-bio"
+                className={bioOpen ? "entity-bio-full" : "entity-bio-preview"}
+              >
+                {author.bio}
+              </p>
+              <button
+                type="button"
+                className="entity-bio-more"
+                aria-expanded={bioOpen}
+                aria-controls="author-bio"
+                onClick={() => setBioOpen(!bioOpen)}
+              >
+                {bioOpen ? "Less" : "More"}
+              </button>
+            </>
+          )}
+          {canEdit && (
             <div className="entity-hero-actions">
-              {author.bio && (
-                <Link className="reader-action-link" to="?tab=about">
-                  Read biography →
-                </Link>
-              )}
               {canEdit && (
                 <FollowCatalog
                   kind="author"
@@ -138,15 +149,6 @@ function AuthorContent({
               follow={existingFollow}
             />
           )}
-          <div className="reader-outbound">
-            <a
-              href={`https://hardcover.app/authors/${encodeURIComponent(author.slug || externalId)}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              View on Hardcover <ExternalLink size={13} />
-            </a>
-          </div>
         </div>
       </header>
       {data.warning && (
@@ -154,37 +156,27 @@ function AuthorContent({
           {data.warning}
         </p>
       )}
-      <DetailTabs tabs={tabs} selected={tab} label="Author sections" />
-      <div
-        id="detail-tab-panel"
-        role="tabpanel"
-        aria-labelledby={`detail-tab-${tab}`}
-        tabIndex={0}
-      >
-        {tab === "about" ? (
-          <section className="reader-section">
-            <p className="eyebrow">BEHIND THE BOOKS</p>
-            <h2>About {author.name}</h2>
-            <p className="reader-prose reader-synopsis">
-              {author.bio || "No biography is available for this author yet."}
-            </p>
-          </section>
-        ) : (
+      <div>
+        {
           <section className="book-tab-section">
             <div className="book-tab-heading author-books-heading">
-              <div className="author-books-title">
-                <h2>Books by {author.name}</h2>
-                <span className="muted">Publication order</span>
-              </div>
+              <h2 className="sr-only">Books</h2>
+              <label className="author-books-sort">
+                <span className="sr-only">Sort books</span>
+                <select
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as "date" | "title")}
+                >
+                  <option value="date">Publication date</option>
+                  <option value="title">A to Z</option>
+                </select>
+              </label>
               {canEdit && (
                 <DownloadAllChoice externalId={externalId} name={author.name} />
               )}
             </div>
-            <p className="muted">
-              Explore a title for editions, reviews, and library availability.
-            </p>
             <div className="entity-book-grid">
-              {data.items.map((book) => {
+              {sorted.map((book) => {
                 const work = knownWorks[book.external_id];
                 return work ? (
                   <BookCard
@@ -222,7 +214,7 @@ function AuthorContent({
             )}
             <InfiniteScroll query={query} />
           </section>
-        )}
+        }
       </div>
     </article>
   );

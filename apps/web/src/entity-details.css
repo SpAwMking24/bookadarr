@@ -843,3 +843,25 @@
 .library-author-details .download-all-bar {
   width: 100%;
 }
+
+.entity-bio-full {
+  line-height: 1.7;
+  max-width: 70ch;
+  white-space: pre-line;
+}
+.entity-bio-more {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 4px 0 10px;
+  color: var(--accent, #e2b36b);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.author-books-sort select {
+  min-height: 36px;
+  border-radius: 999px;
+  padding: 0 14px;
+}

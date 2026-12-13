@@ -379,7 +379,7 @@ function AuthorTile({
         {author?.bio && externalId && (
           <Link
             className="reader-action-link"
-            to={`/authors/hardcover/${externalId}?tab=about`}
+            to={`/authors/hardcover/${externalId}`}
           >
             Read biography →
           </Link>

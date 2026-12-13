@@ -16,6 +16,7 @@ from app.adapters.audiobookshelf import external_id
 from app.adapters.contracts import AdapterError
 from app.adapters.grimmory import Grimmory
 from app.adapters.http import configured_url
+from app.adapters.local_library import transport_for
 from app.db.models import (
     Integration,
     InventoryItemState,
@@ -59,6 +60,7 @@ async def fetch_cover(
                 timeout=10,
                 follow_redirects=False,
                 trust_env=False,
+                transport=transport_for(base_url),
             ) as client,
             client.stream("GET", f"api/items/{item_id}/cover", params={"width": 480}) as response,
         ):

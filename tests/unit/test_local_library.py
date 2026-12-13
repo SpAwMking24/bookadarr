@@ -1,0 +1,73 @@
+import zipfile
+
+import pytest
+
+from app.adapters.audiobookshelf import Audiobookshelf
+from app.adapters.local_library import LOCAL_URL, encode_token, is_local
+from app.domain.library_covers import fetch_cover
+from app.importing.backend import verify_backend
+
+CONTAINER = (
+    '<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+    '<rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>'
+)
+PACKAGE = (
+    '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0">'
+    '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Shock Wave</dc:title>'
+    "<dc:creator>Clive Cussler</dc:creator></metadata><manifest>"
+    '<item id="c" href="cover.jpg" properties="cover-image"/></manifest></package>'
+)
+OPF = (
+    '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf"><metadata '
+    'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">'
+    '<dc:title>Sahara</dc:title><dc:creator opf:role="aut">Clive Cussler</dc:creator>'
+    '<dc:creator opf:role="nrt">Scott Brick</dc:creator>'
+    '<meta name="calibre:series" content="Dirk Pitt"/>'
+    '<meta name="calibre:series_index" content="11"/></metadata></package>'
+)
+
+
+@pytest.mark.asyncio
+async def test_folder_library_answers_the_library_api_from_disk(tmp_path):
+    ebooks, audio = tmp_path / "eb", tmp_path / "au"
+    book = ebooks / "Clive Cussler" / "Shock Wave"
+    book.mkdir(parents=True)
+    with zipfile.ZipFile(book / "Shock Wave.epub", "w") as archive:
+        archive.writestr("META-INF/container.xml", CONTAINER)
+        archive.writestr("OEBPS/content.opf", PACKAGE)
+        archive.writestr("OEBPS/cover.jpg", b"\xff\xd8cover\xff\xd9")
+    recording = audio / "Clive Cussler" / "Sahara"
+    (recording / "CD1").mkdir(parents=True)
+    (recording / "CD1" / "01.mp3").write_bytes(b"x" * 100)
+    (recording / "metadata.opf").write_text(OPF)
+    (recording / "cover.jpg").write_bytes(b"\xff\xd8x\xff\xd9")
+    token = encode_token(
+        [
+            {"id": "eb", "name": "Ebooks", "path": str(ebooks)},
+            {"id": "au", "name": "Audiobooks", "path": str(audio)},
+        ]
+    )
+    assert is_local(LOCAL_URL)
+    async with Audiobookshelf(LOCAL_URL, token) as client:
+        capabilities, _ = await client.authorize()
+        assert "scan" in capabilities.operations
+        assert [lib["id"] for lib in await client.libraries()] == ["eb", "au"]
+        rows, total = await client.page("eb", 0)
+        assert total == 1
+        [epub] = [item async for item in client.inventory_items("eb", rows)]
+        assert (epub.title, epub.authors, epub.full_ebook) == (
+            "Shock Wave",
+            ["Clive Cussler"],
+            True,
+        )
+        assert (await fetch_cover(LOCAL_URL, token, epub.id))[1] == "image/jpeg"
+        rows, total = await client.page("au", 0)
+        [book_audio] = [item async for item in client.inventory_items("au", rows)]
+        assert book_audio.title == "Sahara" and book_audio.full_audio
+        assert book_audio.narrators == ["Scott Brick"]
+        assert book_audio.series == [{"name": "Dirk Pitt", "sequence": "11"}]
+        assert book_audio.path == str(recording)
+        await client.update_series(book_audio.id, "Dirk Pitt", "12")
+        assert (await client.item(book_audio.id)).series[0]["sequence"] == "12"
+        receipt = await verify_backend(client, "eb", str(ebooks), str(ebooks), "ebook")
+        assert receipt["configuration_validated"]

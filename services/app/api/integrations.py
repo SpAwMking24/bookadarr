@@ -13,7 +13,7 @@ from app.adapters.http import configured_url
 from app.api.dependencies import Admin, Database
 from app.api.operations import OperationView
 from app.config import get_settings
-from app.db.models import AuditEvent, Integration, Library, Operation
+from app.db.models import AuditEvent, ImportDestination, Integration, Library, Operation
 from app.domain.operations import enqueue_sync
 from app.security import decrypt_secrets, encrypt_secrets
 
@@ -285,3 +285,186 @@ async def sync_status(integration_id: UUID, operation_id: UUID, admin: Admin, db
             404, "Library sync no longer available. Refresh libraries or sync again."
         )
     return operation
+
+
+class LocalFoldersView(BaseModel):
+    integration_id: UUID
+    libraries: list[dict]
+    destinations_moved: int
+    verifications_started: int
+    disabled_connections: list[str]
+
+
+@router.post("/local-folders", response_model=LocalFoldersView, include_in_schema=False)
+async def use_local_folders(admin: Admin, db: Database):
+    """Use Bookadarr's own folders as the library instead of Audiobookshelf or Grimmory.
+
+    Every library folder Bookadarr already imports into becomes a Bookadarr folder
+    library, the folders are re-pointed at it and re-verified, and the old library
+    server connections are disabled (not deleted). Files are never moved or changed.
+    """
+    import re
+    from uuid import uuid4
+
+    from app.adapters.local_library import LOCAL_URL, encode_token, is_local
+    from app.domain.downloaders import TRANSFER_KINDS
+    from app.importing.destination_view import view
+    from app.importing.storage import storage_settings
+    from app.jobs.queue import enqueue
+
+    settings = await storage_settings(db)
+    destinations = (
+        await db.scalars(
+            select(ImportDestination).where(
+                ImportDestination.deleted_at.is_(None),
+                ImportDestination.workflow == "library",
+            )
+        )
+    ).all()
+    roots = {
+        row.root_key: settings.import_destinations[row.root_key]
+        for row in destinations
+        if row.root_key in settings.import_destinations
+    }
+    if not roots:
+        raise HTTPException(422, "Add a library folder first, then switch to Bookadarr folders")
+    media = {}
+    for row in destinations:
+        if row.root_key in roots:
+            media.setdefault(str(roots[row.root_key]), set()).add(row.medium)
+    libraries = []
+    for path, kinds in sorted(media.items()):
+        name = (
+            "Books"
+            if kinds == {"ebook", "audio"}
+            else "Ebooks"
+            if kinds == {"ebook"}
+            else "Audiobooks"
+        )
+        slug = re.sub(r"[^A-Za-z0-9_-]+", "-", path.strip("/"))[-50:].strip("-") or "library"
+        libraries.append({"id": slug, "name": name, "path": path})
+    names = [library["name"] for library in libraries]
+    for library in libraries:
+        if names.count(library["name"]) > 1:
+            library["name"] = f"{library['name']} ({library['path']})"[:200]
+    token = encode_token(libraries)
+    existing = await db.scalar(
+        select(Integration).where(
+            Integration.owner_id.is_(None),
+            Integration.deleted_at.is_(None),
+            Integration.kind == "audiobookshelf",
+            Integration.base_url == LOCAL_URL,
+        )
+    )
+    capabilities = await inspect_connection("audiobookshelf", LOCAL_URL, {"token": token})
+    if existing:
+        record = existing
+        record.encrypted_secrets = encrypt_secrets({"token": token})
+        record.enabled, record.status, record.last_error = True, "connected", None
+        record.capabilities = capabilities
+        record.credential_generation += 1
+    else:
+        record = Integration(
+            kind="audiobookshelf",
+            name="Bookadarr folders",
+            base_url=LOCAL_URL,
+            config={"public_url": LOCAL_URL, "created_by": str(admin.id), "local_folders": True},
+            encrypted_secrets=encrypt_secrets({"token": token}),
+            enabled=True,
+            status="connected",
+            capabilities=capabilities,
+        )
+        db.add(record)
+    await db.flush()
+    by_path = {}
+    for library in libraries:
+        row = await db.scalar(
+            select(Library).where(
+                Library.integration_id == record.id, Library.external_id == library["id"]
+            )
+        )
+        if not row:
+            row = Library(integration_id=record.id, external_id=library["id"], name=library["name"])
+            db.add(row)
+        row.name, row.accessible = library["name"], True
+        await db.flush()
+        by_path[library["path"]] = row
+    moved, verify = 0, []
+    for row in destinations:
+        if row.root_key not in roots:
+            continue
+        target = by_path[str(roots[row.root_key])]
+        previous = row.probe or {}
+        routes = previous.get("download_routes") or ([previous] if previous else [])
+        downloader_ids = [
+            item["setup_downloader"]["id"] for item in routes if item.get("setup_downloader")
+        ]
+        if row.library_id != target.id or row.backend_path != str(roots[row.root_key]):
+            row.library_id, row.backend_path = target.id, str(roots[row.root_key])
+            row.probe, row.probe_token, row.probe_operation_id = None, None, None
+            moved += 1
+        verify.append((row, downloader_ids))
+    await db.flush()
+    disabled = []
+    for other in (
+        await db.scalars(
+            select(Integration).where(
+                Integration.owner_id.is_(None),
+                Integration.deleted_at.is_(None),
+                Integration.kind.in_(["audiobookshelf", "grimmory"]),
+                Integration.id != record.id,
+                Integration.enabled.is_(True),
+            )
+        )
+    ).all():
+        if not is_local(other.base_url):
+            other.enabled = False
+            disabled.append(other.name)
+    db.add(AuditEvent(actor_id=admin.id, action="integration.local_folders", entity_id=record.id))
+    await db.flush()
+    from app.importing.setup_verification import prepare_probe
+
+    downloaders = (
+        await db.scalars(
+            select(Integration).where(
+                Integration.kind.in_(list(TRANSFER_KINDS)),
+                Integration.deleted_at.is_(None),
+                Integration.enabled.is_(True),
+                Integration.status == "connected",
+            )
+        )
+    ).all()
+    started = 0
+    for row, preferred in verify:
+        if row.probe and row.probe.get("status") == "verified":
+            continue
+        choice = next(
+            (d for d in downloaders if str(d.id) in preferred),
+            downloaders[0] if downloaders else None,
+        )
+        if not choice:
+            continue
+        try:
+            operation = await prepare_probe(
+                db,
+                destination_id=row.id,
+                downloader_id=choice.id,
+                downloader_generation=choice.credential_generation,
+                expected_revision=(await view(db, row)).revision,
+                actor_id=admin.id,
+                idempotency_key=f"local-folders:{row.id}:{uuid4()}",
+            )
+        except HTTPException:
+            continue
+        operation.job_id = await enqueue(db, "organization.probe", operation_id=str(operation.id))
+        started += 1
+    await enqueue_sync(db, admin.id, record.id, f"local-folders-sync:{uuid4()}")
+    record.next_sync_at = datetime.now(UTC)
+    await db.commit()
+    return LocalFoldersView(
+        integration_id=record.id,
+        libraries=libraries,
+        destinations_moved=moved,
+        verifications_started=started,
+        disabled_connections=disabled,
+    )

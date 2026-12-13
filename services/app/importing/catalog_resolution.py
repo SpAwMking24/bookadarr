@@ -148,7 +148,11 @@ async def schedule(db, row, matches):
     from app.domain.title_matching import parenthetical_alias_title
 
     catalog = await catalog_identity(db, work, requester.id)
-    authors_agree = facts.authors == [sorted(normalized(name) for name in work.authors)]
+    work_authors = {normalized(name) for name in work.authors}
+    # Any shared author or co-author is enough.
+    authors_agree = bool(facts.authors) and all(
+        set(names) & work_authors for names in facts.authors
+    )
     if (
         not facts.titles
         or not authors_agree

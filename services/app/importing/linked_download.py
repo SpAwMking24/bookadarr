@@ -45,13 +45,18 @@ def request_file_conflicts(
     conflicts = list(facts.issues)
     # Several ISBNs can describe formats of the same book. Independent title
     # and author tags can confirm a book request without selecting an edition.
-    if title_agrees and authors and facts.authors == [authors]:
+    if (
+        title_agrees
+        and authors
+        and facts.authors
+        and all(set(names) & set(authors) for names in facts.authors)
+    ):
         conflicts = [issue for issue in conflicts if issue != MULTIPLE_IDENTIFIERS]
     if facts.titles and not title_agrees:
         conflicts.append("The files name a different book")
     if any(
-        not (names and set(names) <= set(authors))
-        and not (credited and title_agrees and set(authors) <= set(names))
+        # Any shared author or co-author is enough.
+        not (names and set(names) & set(authors))
         for names in facts.authors
     ):
         conflicts.append("The files name a different author")
@@ -78,9 +83,7 @@ def _filename_agrees(file_paths, work) -> bool:
     return False
 
 
-def agrees_with_request(
-    work, release, facts, *, series=(), verified_titles=(), file_paths=()
-):
+def agrees_with_request(work, release, facts, *, series=(), verified_titles=(), file_paths=()):
     # Missing tags are common in M4B files. Conflicting tags still require review.
     if request_file_conflicts(
         work, release, facts, series=series, verified_titles=verified_titles
@@ -101,10 +104,10 @@ def agrees_with_request(
         for value in facts.titles
     )
     file_authors_cover = bool(facts.authors) and all(
-        set(authors) <= set(value) for value in facts.authors
+        set(authors) & set(value) for value in facts.authors
     )
     file_authors_subset = bool(facts.authors) and all(
-        value and set(value) <= set(authors) for value in facts.authors
+        value and set(value) & set(authors) for value in facts.authors
     )
     file_corroborated = file_titles_agree and file_authors_cover
     filename_corroborated = _filename_agrees(file_paths, work)
@@ -131,19 +134,28 @@ def agrees_with_request(
             )
         )
     )
-    if not compatible_title(shown, work.title) and not credited_release and not file_identity_confirmed:
+    if (
+        not compatible_title(shown, work.title)
+        and not credited_release
+        and not file_identity_confirmed
+    ):
         return False
     if facts.titles and not file_titles_agree:
         return False
     if any(
-        not (value and set(value) <= set(authors)) and not (credited_source and file_corroborated)
+        not (value and set(value) & set(authors)) and not (credited_source and file_corroborated)
         for value in facts.authors
     ):
         return False
     release_authors = sorted(normalized(name) for name in release.get("authors", []))
-    if release_authors and not (set(release_authors) <= set(authors)):
+    if release_authors and not (set(release_authors) & set(authors)):
         return False
-    if not release_authors and not facts.authors and not credited_release and not filename_corroborated:
+    if (
+        not release_authors
+        and not facts.authors
+        and not credited_release
+        and not filename_corroborated
+    ):
         return False
     if work.language and any(value != language_key(work.language) for value in facts.languages):
         return False

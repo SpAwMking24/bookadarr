@@ -1,9 +1,12 @@
 import asyncio
+import logging
 from urllib.parse import unquote, urlsplit, urlunsplit
 
 import httpx
 
 from app.adapters.contracts import AdapterError, FailureKind, ResponseTooLarge
+
+log = logging.getLogger(__name__)
 
 
 def configured_url(value: str) -> str:
@@ -32,6 +35,10 @@ def configured_url(value: str) -> str:
 class JsonEndpoint:
     def __init__(self, base_url: str, token: str | None = None, *, transport=None, proxy=None):
         self.response_headers = {}
+        if transport is None:
+            from app.adapters.local_library import transport_for
+
+            transport = transport_for(base_url)
         self.client = httpx.AsyncClient(
             base_url=configured_url(base_url) + "/",
             headers={
@@ -132,10 +139,27 @@ class JsonEndpoint:
                     )
                 return value
         except (httpx.TimeoutException, TimeoutError) as error:
+            log.warning("%s %s timed out on %s", method, path, _host(self.client))
             raise AdapterError(
                 FailureKind.TIMEOUT, "The server did not respond in time."
             ) from error
         except httpx.HTTPError as error:
+            log.warning(
+                "%s %s could not reach %s: %s",
+                method,
+                path,
+                _host(self.client),
+                type(error).__name__,
+            )
             raise AdapterError(
                 FailureKind.ROUTE, "The server could not be reached. Check its URL and network."
             ) from error
+
+
+def _host(client) -> str:
+    """Scheme, host and port only, so logs never carry credentials."""
+    try:
+        url = client.base_url
+        return f"{url.scheme}://{url.host}" + (f":{url.port}" if url.port else "")
+    except Exception:
+        return "unknown server"

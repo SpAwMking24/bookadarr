@@ -28,7 +28,8 @@ async def corroborated_titles(db, work, selection, inspection, group, facts, kno
         or not facts.titles
         or facts.issues
         or not authors
-        or facts.authors != [authors]
+        or not facts.authors
+        or not all(set(names) & set(authors) for names in facts.authors)
         or (
             work.language and any(value != language_key(work.language) for value in facts.languages)
         )

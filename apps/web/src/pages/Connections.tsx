@@ -3,6 +3,7 @@ import Destinations from "./Destinations";
 import LibraryAccess from "./LibraryAccess";
 import SettingHelp from "../components/SettingHelp";
 import ConnectionStatus from "../components/ConnectionStatus";
+import LocalFolders from "../components/LocalFolders";
 import {
   CheckCircle2,
   ChevronDown,
@@ -90,6 +91,13 @@ export default function Connections({
           onChoose={setEditing}
         />
       </div>
+      <LocalFolders
+        active={
+          !!connections.data?.some(
+            (c) => c.enabled && c.base_url.includes("bookadarr-folders.local"),
+          )
+        }
+      />
       <Notice error={connections.error || command.error} />
       {message && (
         <p className="notice" role="status">
@@ -129,7 +137,11 @@ export default function Connections({
                   books and audiobooks
                 </p>
               )}
-              <p className="muted break-text">{connection.base_url}</p>
+              <p className="muted break-text">
+                {connection.base_url.includes("bookadarr-folders.local")
+                  ? "Your library folders on this server"
+                  : connection.base_url}
+              </p>
               <p className="muted connection-detail">
                 {connection.version ? `v${connection.version} · ` : ""}
                 {connection.last_success_at
@@ -140,14 +152,16 @@ export default function Connections({
                 <p className="notice error">{connection.last_error}</p>
               )}
               <div className="button-row">
-                <button
-                  className="settings-icon-button"
-                  aria-label="Edit connection"
-                  title="Edit connection"
-                  onClick={() => setEditing(connection)}
-                >
-                  <Pencil size={16} />
-                </button>
+                {!connection.base_url.includes("bookadarr-folders.local") && (
+                  <button
+                    className="settings-icon-button"
+                    aria-label="Edit connection"
+                    title="Edit connection"
+                    onClick={() => setEditing(connection)}
+                  >
+                    <Pencil size={16} />
+                  </button>
+                )}
                 <button
                   aria-label="Test connection"
                   title="Test connection"

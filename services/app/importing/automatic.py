@@ -654,6 +654,11 @@ async def plan_ready(db, row, selection, inspection, approver, destination, curr
                 match.evidence,
                 allowed_members=work_members.get(candidate.work_id, []),
             )
+        if candidate and not reason and candidate.work_id not in works:
+            # A match against a merged (redirected) catalogue entry is the same book.
+            canonical_id = (await canonical_work(db, candidate.work_id)).id
+            if canonical_id in works:
+                candidate = candidate.model_copy(update={"work_id": canonical_id})
         if (match.status != "matched" and not linked) or not candidate:
             reason = reason or match.message
             if not reason or reason == match.message:

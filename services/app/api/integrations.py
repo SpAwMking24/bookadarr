@@ -13,7 +13,14 @@ from app.adapters.http import configured_url
 from app.api.dependencies import Admin, Database
 from app.api.operations import OperationView
 from app.config import get_settings
-from app.db.models import AuditEvent, ImportDestination, Integration, Library, Operation
+from app.db.models import (
+    AuditEvent,
+    ImportDestination,
+    Integration,
+    Library,
+    LibraryGrant,
+    Operation,
+)
 from app.domain.operations import enqueue_sync
 from app.security import decrypt_secrets, encrypt_secrets
 
@@ -420,6 +427,24 @@ async def use_local_folders(admin: Admin, db: Database):
         if not is_local(other.base_url):
             other.enabled = False
             disabled.append(other.name)
+    # People who could see the old libraries keep access to the folder libraries.
+    granted = set(
+        (
+            await db.scalars(
+                select(LibraryGrant.user_id)
+                .join(Library, Library.id == LibraryGrant.library_id)
+                .join(Integration, Integration.id == Library.integration_id)
+                .where(
+                    Integration.kind.in_(["audiobookshelf", "grimmory"]),
+                    Integration.id != record.id,
+                )
+            )
+        ).all()
+    )
+    for user_id in granted:
+        for target in by_path.values():
+            if not await db.get(LibraryGrant, (user_id, target.id)):
+                db.add(LibraryGrant(user_id=user_id, library_id=target.id))
     db.add(AuditEvent(actor_id=admin.id, action="integration.local_folders", entity_id=record.id))
     await db.flush()
     from app.importing.setup_verification import prepare_probe

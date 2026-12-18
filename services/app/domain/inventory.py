@@ -81,7 +81,7 @@ def summary_fingerprint(items: list[dict]) -> dict[str, tuple]:
 
 
 # Bump when the item parser or identity rules need a complete detail refresh.
-INVENTORY_SCHEMA = 3
+INVENTORY_SCHEMA = 4
 DETAIL_REFRESH = timedelta(hours=24)
 APPLY_BATCH = 100
 SNAPSHOT_BYTES = 4 * 1024 * 1024
@@ -291,6 +291,55 @@ async def record_read_issue(db, library, item, now):
         issue.resolved_at = now
 
 
+async def inherited_link(db, library, integration_id, item, medium, files):
+    """Carry a book match over from another library connection that saw the same files.
+
+    Used when switching to Bookadarr folders: the folder library sees the files the old
+    Audiobookshelf or Grimmory connection already matched, so the match is reused
+    instead of asking for review again. Files are compared by name and size.
+    """
+    from pathlib import PurePosixPath
+
+    from app.adapters.local_library import is_local
+
+    base_url = await db.scalar(select(Integration.base_url).where(Integration.id == integration_id))
+    if not is_local(base_url) or not files:
+        return None
+    signature = sorted((PurePosixPath(file.path).name, file.size) for file in files)
+    first = files[0]
+    rows = (
+        await db.execute(
+            select(LibraryAsset, Library.integration_id, Integration.kind)
+            .join(Library, Library.id == LibraryAsset.library_id)
+            .join(Integration, Integration.id == Library.integration_id)
+            .where(
+                LibraryAsset.medium == medium,
+                LibraryAsset.library_id != library.id,
+                Library.integration_id != integration_id,
+                LibraryAsset.files.contains([{"size": first.size}]),
+            )
+        )
+    ).all()
+    for old, old_integration, old_kind in rows:
+        old_signature = sorted(
+            (PurePosixPath(entry.get("path", "")).name, entry.get("size")) for entry in old.files
+        )
+        if old_signature != signature:
+            continue
+        old_namespace = f"{'grimmory' if old_kind == 'grimmory' else 'abs'}:{old_integration}"
+        previous = await db.scalar(
+            select(ProviderObject).where(
+                ProviderObject.provider == old_namespace,
+                ProviderObject.kind == f"item:{medium}",
+                ProviderObject.external_id == old.external_id,
+            )
+        )
+        if not previous or not previous.work_id:
+            continue
+        return previous
+    return None
+
+
 async def apply_item(db, library, item, generation, integration_id, seen, *, kind=None):
     now = datetime.now(UTC)
     observed_media = {medium for medium in ("ebook", "audio") if getattr(item, medium)}
@@ -359,6 +408,18 @@ async def apply_item(db, library, item, generation, integration_id, seen, *, kin
                 )
                 if asset:
                     asset.external_id = item.id
+        if not link or (not link.work_id and not link.manual_lock):
+            previous = await inherited_link(db, library, integration_id, item, medium, files)
+            if previous:
+                if not link:
+                    link = ProviderObject(
+                        provider=namespace, kind=f"item:{medium}", external_id=item.id
+                    )
+                    db.add(link)
+                link.work_id, link.version_id = previous.work_id, previous.version_id
+                link.match_status, link.manual_lock = previous.match_status, previous.manual_lock
+                link.metadata_source_id, link.snapshot = previous.metadata_source_id, {}
+                await db.flush()
         if asset and asset.state == "intentionally-removed":
             # A part folded into a combined book stays retired while its old entry lingers.
             asset.last_seen_at, asset.seen_generation = now, generation

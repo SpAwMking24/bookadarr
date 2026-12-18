@@ -302,6 +302,73 @@ class LocalFoldersView(BaseModel):
     disabled_connections: list[str]
 
 
+async def move_requests(db, integration_id, replaced, by_medium):
+    """Point requests and downloads at the folder libraries instead of the old ones.
+
+    A request remembers the library it should land in. Once the old library
+    connection is disabled those requests show as unavailable, so each one moves
+    to the folder library that now holds that format.
+    """
+    from app.db.models import (
+        AcquisitionIntent,
+        AcquisitionReservation,
+        ImportEntry,
+        MonitoredRelease,
+    )
+
+    current = set(
+        (await db.scalars(select(Library.id).where(Library.integration_id == integration_id))).all()
+    )
+
+    def target(medium, value):
+        if not value:
+            return None
+        try:
+            old = UUID(str(value))
+        except ValueError:
+            return None
+        if old in current:
+            return None
+        return replaced.get((medium, old)) or by_medium.get(medium)
+
+    for model in (AcquisitionIntent, ImportEntry, MonitoredRelease):
+        rows = (
+            await db.scalars(
+                select(model).where(
+                    model.specification.has_key("ebook_library_id")
+                    | model.specification.has_key("audio_library_id")
+                )
+            )
+        ).all()
+        for row in rows:
+            spec = dict(row.specification or {})
+            changed = False
+            for medium in ("ebook", "audio"):
+                new = target(medium, spec.get(medium + "_library_id"))
+                if new:
+                    spec[medium + "_library_id"] = str(new)
+                    changed = True
+            if changed:
+                row.specification = spec
+    reservations = (
+        await db.scalars(
+            select(AcquisitionReservation).where(
+                AcquisitionReservation.destination_id.is_not(None),
+                AcquisitionReservation.destination_id.not_in(current),
+                AcquisitionReservation.state.in_(["planned", "selected", "committed"]),
+            )
+        )
+    ).all()
+    for reservation in reservations:
+        medium = (reservation.requirements or {}).get("medium")
+        new = replaced.get((medium, reservation.destination_id)) or by_medium.get(medium)
+        if not new and len(set(by_medium.values())) == 1:
+            new = next(iter(by_medium.values()))
+        if new:
+            reservation.destination_id, reservation.scope = new, str(new)
+    await db.flush()
+
+
 @router.post("/local-folders", response_model=LocalFoldersView, include_in_schema=False)
 async def use_local_folders(admin: Admin, db: Database):
     """Use Bookadarr's own folders as the library instead of Audiobookshelf or Grimmory.
@@ -396,7 +463,7 @@ async def use_local_folders(admin: Admin, db: Database):
         row.name, row.accessible = library["name"], True
         await db.flush()
         by_path[library["path"]] = row
-    moved, verify = 0, []
+    moved, verify, replaced, by_medium = 0, [], {}, {}
     for row in destinations:
         if row.root_key not in roots:
             continue
@@ -406,6 +473,9 @@ async def use_local_folders(admin: Admin, db: Database):
         downloader_ids = [
             item["setup_downloader"]["id"] for item in routes if item.get("setup_downloader")
         ]
+        if row.library_id and row.library_id != target.id:
+            replaced[(row.medium, row.library_id)] = target.id
+        by_medium.setdefault(row.medium, target.id)
         if row.library_id != target.id or row.backend_path != str(roots[row.root_key]):
             row.library_id, row.backend_path = target.id, str(roots[row.root_key])
             row.probe, row.probe_token, row.probe_operation_id = None, None, None
@@ -427,6 +497,7 @@ async def use_local_folders(admin: Admin, db: Database):
         if not is_local(other.base_url):
             other.enabled = False
             disabled.append(other.name)
+    await move_requests(db, record.id, replaced, by_medium)
     # People who could see the old libraries keep access to the folder libraries.
     granted = set(
         (

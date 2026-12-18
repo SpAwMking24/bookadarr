@@ -1058,6 +1058,14 @@ async def view(db, user, intent, *, related=None):
                     target.message = "Already in the requester's library"
     except HTTPException:
         can_open_book = False
+        if user.role != "viewer":
+            # Keep the book's name when only the destination library is unavailable.
+            from app.domain.visibility import visible_work as _visible_work
+
+            known = await db.scalar(
+                select(Work.title).where(Work.id == intent.work_id, _visible_work(user))
+            )
+            work_title = known or work_title
         targets = [
             TargetView(slot=slot, state="paused", message="Request access needs attention")
             for slot in spec.slots()

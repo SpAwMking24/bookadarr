@@ -70,7 +70,7 @@ export function statusLabel(request: StatusRequest, target: StatusTarget) {
   if (target.selection_status === "failed") return "Download not started";
   if (["queued", "running"].includes(target.selection_status || ""))
     return "Preparing download";
-  if (target.state === "wanted") return "Wanted";
+  if (target.state === "wanted") return "Searching sources";
   if (target.state === "cancelled") return "Withdrawn";
   return target.state;
 }

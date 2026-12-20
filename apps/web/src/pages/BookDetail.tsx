@@ -19,10 +19,7 @@ import {
 import { api, result } from "../api/client";
 import { fetchWorkEbook } from "../api/reader";
 import { useListenableAudio } from "../hooks/useListenableAudio";
-import {
-  BookHero,
-  releaseIsAhead,
-} from "../components/BookPresentation";
+import { BookHero, releaseIsAhead } from "../components/BookPresentation";
 import FollowRelease, { useReleaseWatch } from "../components/FollowRelease";
 import BookReaderDetails, {
   useLocalBookMetadata,
@@ -34,7 +31,6 @@ import BookMetadata from "./BookMetadata";
 import WorkMerge from "./WorkMerge";
 import Wanted, { type WantedVersion } from "./Wanted";
 import ListChoice from "./ListChoice";
-import BookDownloads from "../components/BookDownloads";
 import BookDetailsStatus from "../components/BookDetailsStatus";
 import BookDialog from "../components/BookDialog";
 import CatalogEditions from "../components/CatalogEditions";
@@ -46,7 +42,6 @@ const tabs = [
   ["editions", "Editions"],
   ["authors", "Authors"],
   ["reviews", "Reviews"],
-  ["downloads", "Downloads"],
 ] as const;
 
 export default function BookDetail({
@@ -387,108 +382,93 @@ function BookDetailContent({
           aria-label={tab === "manage" ? "Book metadata" : "Book section"}
           tabIndex={0}
         >
-            {tab === "library" && (
-              <section className="book-tab-section">
-                <div className="book-tab-heading">
-                  <h2>Library copies</h2>
-                </div>
-                <div className="button-row" aria-label="Library formats">
-                  <Link to={href("library")} state={location.state}>
-                    All formats
-                  </Link>
-                  {work.availability.ebook && (
-                    <Link to={`${href("library")}&format=ebook`}>Ebooks</Link>
-                  )}
-                  {work.availability.audio && (
-                    <Link to={`${href("library")}&format=audio`}>
-                      Audiobooks
-                    </Link>
-                  )}
-                </div>
-                {admin && <PartSets workId={id} />}
-                <LibraryAssets
-                  key={params.get("format") || "any"}
-                  workId={id}
-                  admin={admin}
-                  compact
-                  medium={
-                    params.get("format") === "audio"
-                      ? "audio"
-                      : params.get("format") === "ebook"
-                        ? "ebook"
-                        : "any"
-                  }
-                />
-              </section>
-            )}
-            {tab === "editions" && (
-              <CatalogEditions
-                admin={admin}
-                work={work}
-                readerBook={matchedBook}
-                request={canEdit ? request : undefined}
-              />
-            )}
-            {(tab === "authors" || tab === "reviews") &&
-              (matching ? (
-                <Loading />
-              ) : hardcover ? (
-                <BookReaderDetails
-                  canEdit={canEdit}
-                  externalId={hardcover.external_id}
-                  section={tab}
-                />
-              ) : (
-                <section className="book-tab-section">
-                  <h2>
-                    {tab === "authors" ? "About the authors" : "Reader reviews"}
-                  </h2>
-                  <p className="muted">
-                    Match this book to Hardcover to show{" "}
-                    {tab === "authors"
-                      ? "author biographies"
-                      : "ratings and reviews"}{" "}
-                    here.
-                  </p>
-                  <Link to={href("manage")}>Book metadata →</Link>
-                </section>
-              ))}
-            {tab === "downloads" && releasesOpen && (
-              <section
-                className="book-tab-section"
-                aria-label="Download sources"
-              >
-                <Suspense fallback={<Loading />}>
-                  <BookSources
-                    key={`${id}:${params.get("request") || ""}`}
-                    work={work}
-                    canAcquire={canEdit}
-                  />
-                </Suspense>
-              </section>
-            )}
-            {tab === "downloads" && (
-              <BookDownloads
+          {tab === "library" && (
+            <section className="book-tab-section">
+              <div className="book-tab-heading">
+                <h2>Library copies</h2>
+              </div>
+              <div className="button-row" aria-label="Library formats">
+                <Link to={href("library")} state={location.state}>
+                  All formats
+                </Link>
+                {work.availability.ebook && (
+                  <Link to={`${href("library")}&format=ebook`}>Ebooks</Link>
+                )}
+                {work.availability.audio && (
+                  <Link to={`${href("library")}&format=audio`}>Audiobooks</Link>
+                )}
+              </div>
+              {admin && <PartSets workId={id} />}
+              <LibraryAssets
+                key={params.get("format") || "any"}
                 workId={id}
-                otherReleases={
-                  canEdit && !releasesOpen && !unreleased
-                    ? `/books/${id}?${new URLSearchParams({ tab: "sources", releaseAll: "1" })}`
-                    : undefined
+                admin={admin}
+                compact
+                medium={
+                  params.get("format") === "audio"
+                    ? "audio"
+                    : params.get("format") === "ebook"
+                      ? "ebook"
+                      : "any"
                 }
               />
-            )}
-            {tab === "manage" && (
-              <section className="book-tab-section book-management">
-                <BookMetadata work={work} admin={admin} toolsOnly />
-                <BookGrouping work={work} admin={admin} />
-                {admin && (
-                  <details className="book-management-advanced">
-                    <summary>Merge a duplicate book</summary>
-                    <WorkMerge work={work} />
-                  </details>
-                )}
+            </section>
+          )}
+          {tab === "editions" && (
+            <CatalogEditions
+              admin={admin}
+              work={work}
+              readerBook={matchedBook}
+              request={canEdit ? request : undefined}
+            />
+          )}
+          {(tab === "authors" || tab === "reviews") &&
+            (matching ? (
+              <Loading />
+            ) : hardcover ? (
+              <BookReaderDetails
+                canEdit={canEdit}
+                externalId={hardcover.external_id}
+                section={tab}
+              />
+            ) : (
+              <section className="book-tab-section">
+                <h2>
+                  {tab === "authors" ? "About the authors" : "Reader reviews"}
+                </h2>
+                <p className="muted">
+                  Match this book to Hardcover to show{" "}
+                  {tab === "authors"
+                    ? "author biographies"
+                    : "ratings and reviews"}{" "}
+                  here.
+                </p>
+                <Link to={href("manage")}>Book metadata →</Link>
               </section>
-            )}
+            ))}
+          {tab === "downloads" && releasesOpen && (
+            <section className="book-tab-section" aria-label="Download sources">
+              <Suspense fallback={<Loading />}>
+                <BookSources
+                  key={`${id}:${params.get("request") || ""}`}
+                  work={work}
+                  canAcquire={canEdit}
+                />
+              </Suspense>
+            </section>
+          )}
+          {tab === "manage" && (
+            <section className="book-tab-section book-management">
+              <BookMetadata work={work} admin={admin} toolsOnly />
+              <BookGrouping work={work} admin={admin} />
+              {admin && (
+                <details className="book-management-advanced">
+                  <summary>Merge a duplicate book</summary>
+                  <WorkMerge work={work} />
+                </details>
+              )}
+            </section>
+          )}
         </div>
       )}
       {canEdit && action && (

@@ -45,7 +45,7 @@ const emptyCopy: Record<RequestFilter, string> = {
   attention: "Nothing needs you right now.",
   closed: "No declined or withdrawn requests.",
   pending: "No requests are waiting for approval.",
-  downloading: "No downloads yet.",
+  downloading: "Nothing is downloading right now.",
   library: "No requests are in the library yet.",
   declined: "No declined requests.",
   withdrawn: "No withdrawn requests.",

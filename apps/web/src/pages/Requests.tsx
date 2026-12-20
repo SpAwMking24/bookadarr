@@ -18,7 +18,11 @@ export default function Requests({
   const { hash, search } = useLocation();
   const navigate = useNavigate();
   const params = new URLSearchParams(search);
-  const selected = requestFilter(hash, params.get("status"));
+  // Downloads shows what is actually downloading. Other filters stay reachable by link.
+  const selected =
+    !hash && !params.get("status")
+      ? "downloading"
+      : requestFilter(hash, params.get("status"));
   const sort = params.get("sort") === "title" ? "title" : "newest";
   const counts = useRequestCounts().data;
   const attention =

@@ -9,7 +9,7 @@ export function requestTargetLabel(target: Target) {
   if (target.next_action === "downloads") return "Acquisition pending";
   return (
     {
-      wanted: "Searching sources",
+      wanted: "Wanted",
       satisfied: "Available",
       paused: "Paused",
       cancelled: "Cancelled",

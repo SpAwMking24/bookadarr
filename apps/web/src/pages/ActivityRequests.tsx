@@ -45,7 +45,7 @@ const emptyCopy: Record<RequestFilter, string> = {
   attention: "Nothing needs you right now.",
   closed: "No declined or withdrawn requests.",
   pending: "No requests are waiting for approval.",
-  downloading: "Nothing is downloading right now.",
+  downloading: "No downloads yet.",
   library: "No requests are in the library yet.",
   declined: "No declined requests.",
   withdrawn: "No withdrawn requests.",
@@ -784,27 +784,6 @@ function RequestCard({
                         aria-hidden
                       />
                     </button>
-                    {[
-                      "Needs review",
-                      "Source needs review",
-                      "Searching sources",
-                      "Waiting for source",
-                      "Request queued",
-                      "Preparing download",
-                    ].includes(label) && (
-                      <p className="request-status-hint">
-                        {target.review_message ||
-                          target.message ||
-                          (label === "Source needs review"
-                            ? "Choose a matching download source"
-                            : "Checking download files")}
-                      </p>
-                    )}
-                    {label === "Queued" && target.attempt_message && (
-                      <p className="request-status-hint">
-                        {target.attempt_message}
-                      </p>
-                    )}
                   </>
                 )}
                 <div className="request-row-tools">

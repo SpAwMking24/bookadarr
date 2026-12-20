@@ -80,7 +80,7 @@ test("a cancelled transfer is no longer Downloading", () => {
       attempt_state: "cancelled",
       next_action: "downloads",
     }),
-    "Searching sources",
+    "Wanted",
   );
 });
 

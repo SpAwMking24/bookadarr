@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, CircleCheck, Download, LoaderCircle } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { api, result, type Auth } from "../api/client";
+import { api, result } from "../api/client";
 import type { components } from "../api/schema";
 import { randomUUID } from "../randomUUID";
 
@@ -18,7 +18,7 @@ const labels: Record<SavedDownload["state"], string> = {
   failed: "Download not started",
   cancelled: "Download cancelled",
   selected: "Release prepared",
-  "needs-review": "Review release",
+  "needs-review": "Not downloaded",
 };
 
 export default function SourceReleaseDownload({
@@ -56,10 +56,6 @@ export default function SourceReleaseDownload({
   const cache = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
-  const { data: session } = useQuery<Auth | null>({
-    queryKey: ["session"],
-    enabled: false,
-  });
   const [operationId, setOperationId] = useState<string>();
   const [useWedge, setUseWedge] = useState(false);
   const [metadataDownloader, setMetadataDownloader] = useState("");
@@ -179,10 +175,9 @@ export default function SourceReleaseDownload({
                     : "selected"
           : undefined);
   const failed = state === "failed" || state === "needs-review";
-  const canReview =
-    state === "needs-review" &&
-    session?.user.role === "admin" &&
-    !!reviewContext;
+  // A release the reader picks downloads straight away; the server trusts the
+  // choice, so there is no separate review step.
+  const canReview = false as boolean;
   const tone =
     state === "needs-review"
       ? "info"

@@ -87,6 +87,8 @@ class AutomaticSelectionInput(BaseModel):
     alternate_destination_revision: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     download_when_ready: bool = False
     use_wedge: bool = False
+    # The reader clicked this exact release; trust its title and author.
+    chosen_by_user: bool = False
 
     @model_validator(mode="after")
     def fallback_route(self):
@@ -343,6 +345,8 @@ async def begin(
         command.pop("download_when_ready")  # Preserve earlier preparation-only command receipts.
     if not body.use_wedge:
         command.pop("use_wedge")
+    if not body.chosen_by_user or body.result_id is None:
+        command.pop("chosen_by_user", None)
     excluded_source_ids = sorted({str(value) for value in (excluded_source_ids or []) if value})
     if excluded_source_ids and not recovery_selection_id:
         raise HTTPException(409, "Source exclusions are only valid during recovery")
@@ -521,6 +525,7 @@ async def candidates(db, operation, work, profile, rule, version):
             version=version,
             unattended=operation.payload["command"].get("download_when_ready", False),
             catalog=operation.payload.get("pack_catalog"),
+            chosen_by_user=bool(operation.payload["command"].get("chosen_by_user")),
         )
         if recovery_excludes_source(row, release, excluded_source_ids):
             problems.append(
@@ -1005,6 +1010,7 @@ async def run(identifier):
                     descriptor=descriptor,
                     unattended=body.download_when_ready,
                     catalog=operation.payload.get("pack_catalog"),
+                    chosen_by_user=bool(operation.payload["command"].get("chosen_by_user")),
                 )
                 from app.domain import release_blocklist
 
@@ -1176,6 +1182,11 @@ async def run(identifier):
                             "result_id": str(row.id),
                             "inspections": len(payload["inspected"]),
                             "reported_seeders": fresh.seeders,
+                            **(
+                                {"chosen_by_user": True}
+                                if operation.payload["command"].get("chosen_by_user")
+                                else {}
+                            ),
                             **(
                                 {
                                     "source_popularity": {

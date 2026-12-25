@@ -53,7 +53,14 @@ def eligibility(
     descriptor=None,
     unattended=False,
     catalog=None,
+    chosen_by_user=False,
 ):
+    """Return reasons a release cannot be selected.
+
+    chosen_by_user: the reader picked this exact release, so its title and author
+    are taken on trust. The request's own language, edition and abridgment rules
+    and transport checks (seeders, live peers, formats, collections) still apply.
+    """
     release = catalog_language_release(release, work)
     preferences = constrained_preferences(preferences, rule)
     assessment = assess_release(release, work, preferences, rule["medium"])
@@ -67,9 +74,13 @@ def eligibility(
     )
     allow_incomplete = preferences.allow_incomplete_release_metadata
     if (
-        assessment.identity == "unmatched"
-        or (assessment.identity != "corroborated" and not allow_incomplete)
-    ) and not pack_sources:
+        (
+            assessment.identity == "unmatched"
+            or (assessment.identity != "corroborated" and not allow_incomplete)
+        )
+        and not pack_sources
+        and not chosen_by_user
+    ):
         reasons.append("The source must corroborate the catalog title and author")
     if release.medium != rule["medium"] and not (allow_incomplete and release.medium is None):
         reasons.append("The source must identify the requested medium")
@@ -102,7 +113,7 @@ def eligibility(
     text = " ".join(
         [release.raw_title, getattr(release, "title", ""), *getattr(release, "tags", [])]
     )
-    if PARTIAL.search(text):
+    if PARTIAL.search(text) and not chosen_by_user:
         reasons.append("The source labels this release as partial content")
     if is_pack:
         if not preferences.allows_series_packs:

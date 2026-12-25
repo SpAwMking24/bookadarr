@@ -567,6 +567,7 @@ async def _selected_release(
             result_id=result_id,
             download_when_ready=True,
             use_wedge=use_wedge,
+            chosen_by_user=True,
             **automatic_routes.selection_clients(routes, release.medium),
         ),
         key,

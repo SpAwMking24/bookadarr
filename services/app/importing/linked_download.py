@@ -192,6 +192,9 @@ async def file_match(db, work, selection, inspection, group):
         )
     options = {"series": catalog["series"], "verified_titles": titles}
     file_paths = [file.path for file in getattr(group, "files", ())]
+    if (selection.frozen.get("automatic_selection") or {}).get("chosen_by_user"):
+        # The reader picked this exact release for this book; take the files on trust.
+        return RequestFileMatch(work.id, titles or tuple(facts.titles), [], True)
     return RequestFileMatch(
         work.id,
         titles,

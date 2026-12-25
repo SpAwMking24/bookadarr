@@ -504,11 +504,8 @@ async def test_clicked_release_download_is_pinned_and_idempotent(
         )
         db.add(other)
         if blocked:
-            original.release_snapshot = {
-                **original.release_snapshot,
-                "authors": ["Wrong Author"],
-                "title": "Unrelated Book",
-            }
+            # A clicked release skips title and author checks, but not transport checks.
+            original.release_snapshot = {**original.release_snapshot, "seeders": 0}
     path = f"/api/source-searches/{authorized['search']}/results/{authorized['result']}/download"
     response = await client.post(path, headers={"Idempotency-Key": "clicked-release-download"})
     assert response.status_code == 202, response.text
@@ -633,6 +630,7 @@ async def test_known_book_download_does_not_require_provider_match(
         search = await db.get(Operation, authorized["search"])
         search.payload = {**search.payload, "profile": profiles[0]}
         if choice == "mismatched":
+            # A release the reader clicks is downloaded even when its title disagrees.
             original = await db.get(SourceResult, authorized["result"])
             original.release_snapshot = {
                 **original.release_snapshot,
@@ -655,19 +653,13 @@ async def test_known_book_download_does_not_require_provider_match(
     await automatic_selection.run(identifier)
     async with database() as db:
         operation = await db.get(Operation, identifier)
-        assert operation.status == ("held" if choice == "mismatched" else "completed"), (
-            operation.message
-        )
+        assert operation.status == "completed", operation.message
         intent = await db.get(AcquisitionIntent, UUID(operation.payload["command"]["intent_id"]))
         assert intent.work_id == catalog["work"]
         if choice != "automatic":
             assert operation.payload["command"]["result_id"] == str(authorized["result"])
-        assert await db.scalar(select(func.count()).select_from(DownloadAttempt)) == (
-            0 if choice == "mismatched" else 1
-        )
-    assert authorized["resolver"].calls == (
-        [] if choice == "mismatched" else [authorized["result"]]
-    )
+        assert await db.scalar(select(func.count()).select_from(DownloadAttempt)) == (1)
+    assert authorized["resolver"].calls == ([authorized["result"]])
 
 
 async def test_clicked_release_rejects_result_from_another_search(client, database, authorized):

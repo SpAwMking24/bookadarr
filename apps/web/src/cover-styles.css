@@ -495,23 +495,66 @@ dialog,
   }
 }
 
-/* Downloads: cancel X sits at the far right of each line; medium text follows the theme. */
+/* Downloads: status, progress and actions share one line, with the cancel X at the far right. */
 .request-ledger .request-medium {
   color: var(--text);
 }
-.request-ledger .request-progress-line {
+.request-ledger th:nth-child(1) {
+  width: 44%;
+}
+.request-ledger th:nth-child(2) {
+  width: 14%;
+}
+.request-ledger th:nth-child(3) {
+  width: 42%;
+}
+.request-ledger .request-state-line {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.request-ledger .request-progress-body {
+  gap: 10px;
   min-width: 0;
-  flex: 1;
 }
-.request-ledger .request-progress-line .request-cancel {
-  flex: none;
+.request-ledger .request-row-tools {
   margin: 0;
+}
+.request-ledger .request-state-line .request-cancel {
+  flex: none;
+  margin: 0 0 0 auto;
+}
+.request-ledger button.request-transfer {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  justify-content: stretch;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 280px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.request-ledger .request-transfer progress {
+  width: 100%;
+  max-width: none;
+  height: 6px;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--line);
+}
+.request-transfer progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.request-transfer progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.request-transfer progress::-moz-progress-bar {
+  background: var(--accent);
 }
 
 .author-coauthor {

@@ -641,3 +641,36 @@ async def test_empty_default_search_broadens_and_preserves_matching_and_paginati
         s for s in observed["sources"] if s["key"] == ("mam" if source == "mam" else "prowlarr:7")
     )
     assert unit["query"] == ("custom m4b" if scenario == "custom" else chosen)
+
+
+async def test_viewed_search_leaves_the_automatic_backlog(
+    client, admin, database, catalog, source_http
+):
+    from app.jobs.queue import get_queue
+    from app.jobs.worker import worker_pool_config
+
+    await configure_mam(client)
+
+    async def lane(identifier):
+        async with database() as db:
+            job = (await db.get(Operation, identifier)).payload["workers"]["mam"]["job_id"]
+            return await db.scalar(
+                text("SELECT queue_name FROM book_queue.procrastinate_jobs WHERE id=:id"),
+                {"id": job},
+            )
+
+    async with database() as db, db.begin():
+        background = await book_sources.start(
+            db,
+            await db.get(User, UUID(admin["id"])),
+            catalog["work"],
+            SearchInput(),
+            "background-search",
+        )
+        identifier = background.id
+    assert await lane(identifier) == "sources"
+    assert (await read(client, identifier)).status_code == 200
+    assert await lane(identifier) == book_sources.VIEWED_QUEUE
+    pools = {name: queues for name, queues, _ in worker_pool_config(get_queue())}
+    assert pools["sources-viewed"] == {book_sources.VIEWED_QUEUE}
+    assert "sources" not in pools["background"]

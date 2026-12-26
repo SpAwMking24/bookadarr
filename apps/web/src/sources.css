@@ -1030,6 +1030,14 @@
 }
 
 /* Overall book search progress without exposing individual providers. */
+.book-sources {
+  scroll-margin-top: 72px;
+}
+.source-searching {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .book-sources .source-progress {
   padding: 14px 16px;
   margin: 0;

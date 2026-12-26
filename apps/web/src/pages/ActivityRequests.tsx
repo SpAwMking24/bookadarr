@@ -64,6 +64,8 @@ function chipState(label: string) {
   if (label === "Download not started") return "failed";
   if (
     [
+      "Starting download",
+      "Downloaded",
       "Preparing download",
       "Searching sources",
       "Waiting for source",
@@ -104,6 +106,8 @@ function targetNotes(label: string, target: Target) {
 type RowAction = {
   key: string;
   label: string;
+  /** Fuller name for screen readers. */
+  name?: string;
   icon: LucideIcon;
   href?: string;
   danger?: boolean;
@@ -312,7 +316,6 @@ export default function ActivityRequests({
                   <th>Book</th>
                   <th>Format</th>
                   <th>Status</th>
-                  <th>Progress</th>
                 </tr>
               </thead>
               {visible.map((request) => (
@@ -439,6 +442,7 @@ function targetPlan(
 ): TargetPlan {
   const more: RowAction[] = [];
   if (target.state === "satisfied") return { more, reviewable: false };
+  // The row already names the format; screen readers get it from the full label.
   const qualify = (label: string) =>
     request.targets.length > 1
       ? `${label} · ${mediumLabel(target.slot)}`
@@ -451,14 +455,16 @@ function targetPlan(
   if (reviewable)
     primary = {
       key: `review-${target.slot}`,
-      label: qualify("Review"),
+      label: "Review",
+      name: qualify("Review"),
       icon: ClipboardCheck,
       onSelect: open,
     };
   else if (target.next_action === "search" && request.can_open_book)
     primary = {
       key: `search-${target.slot}`,
-      label: qualify("Choose download"),
+      label: "Choose download",
+      name: qualify("Choose download"),
       icon: Search,
       href: `/books/${request.work_id}?tab=sources&request=${request.id}&slot=${target.slot}`,
     };
@@ -497,6 +503,7 @@ function ActionButton({
       <ContextLink
         className={primary ? "control-action primary" : "control-action"}
         to={action.href}
+        aria-label={action.name}
       >
         <Icon size={14} aria-hidden />
         {action.label}
@@ -507,6 +514,7 @@ function ActionButton({
       type="button"
       disabled={busy}
       className={primary ? "primary" : undefined}
+      aria-label={action.name}
       data-danger={action.danger || undefined}
       onClick={action.onSelect}
     >
@@ -672,30 +680,35 @@ function RequestCard({
             : []),
         ];
         const detailsId = `request-details-${request.id}-${target.slot}`;
-        const label = statusLabel(request, target);
-        const active = label === "Downloading";
+        const progress =
+          typeof target.progress === "number"
+            ? Math.max(0, Math.min(1, target.progress))
+            : null;
+        const state = statusLabel(request, target);
+        // The bar replaces the status only while data is really arriving.
+        const transferring =
+          state === "Downloading" &&
+          progress !== null &&
+          progress < 1 &&
+          (progress > 0 || !!target.download_speed);
+        const label =
+          state !== "Downloading" || transferring
+            ? state
+            : progress === 1
+              ? "Downloaded"
+              : "Starting download";
         const spinning = [
-          "Downloading",
+          "Starting download",
           "Importing",
           "Preparing download",
           "Searching sources",
           "Request queued",
         ].includes(label);
-        const progress =
-          typeof target.progress === "number"
-            ? Math.max(0, Math.min(1, target.progress))
-            : null;
         const notes = targetNotes(label, target);
-        const telemetry = active
-          ? [
-              transferSpeed(target.download_speed),
-              target.eta_seconds != null
-                ? `${transferTime(target.eta_seconds)} left`
-                : "",
-            ]
-              .filter((part) => part && !part.startsWith("—"))
-              .join(" · ")
-          : "";
+        const remaining =
+          transferring && target.eta_seconds != null
+            ? transferTime(target.eta_seconds)
+            : "—";
         const actionOnly =
           !!plan.primary &&
           !(
@@ -750,111 +763,106 @@ function RequestCard({
                 </span>
               </td>
               <td>
-                {!actionOnly && (
-                  <>
+                <div className="request-state-line">
+                  {transferring ? (
                     <button
                       type="button"
-                      className="request-status"
-                      data-state={chipState(label)}
+                      className="request-transfer"
                       title={["View request details", ...notes].join(". ")}
-                      aria-label={`${label}: ${request.work_title} ${mediumLabel(target.slot).toLowerCase()} request details`}
+                      aria-label={`Downloading: ${request.work_title} ${mediumLabel(target.slot).toLowerCase()} request details`}
                       aria-expanded={isExpanded}
                       aria-controls={detailsId}
                       onClick={() =>
                         setExpanded(isExpanded ? null : target.slot)
                       }
                     >
-                      {spinning ? (
-                        <LoaderCircle
+                      <progress
+                        max={1}
+                        value={progress}
+                        aria-label={`${request.work_title} ${mediumLabel(target.slot).toLowerCase()} download progress`}
+                      />
+                      <span>
+                        {Math.round(progress * 100)}%
+                        {remaining !== "—" && ` · ${remaining} left`}
+                      </span>
+                    </button>
+                  ) : (
+                    !actionOnly && (
+                      <button
+                        type="button"
+                        className="request-status"
+                        data-state={chipState(label)}
+                        title={["View request details", ...notes].join(". ")}
+                        aria-label={`${label}: ${request.work_title} ${mediumLabel(target.slot).toLowerCase()} request details`}
+                        aria-expanded={isExpanded}
+                        aria-controls={detailsId}
+                        onClick={() =>
+                          setExpanded(isExpanded ? null : target.slot)
+                        }
+                      >
+                        {spinning ? (
+                          <LoaderCircle
+                            size={14}
+                            className="source-download-spinner"
+                            aria-hidden
+                          />
+                        ) : label === "In library" ? (
+                          <CircleCheck size={14} aria-hidden />
+                        ) : label === "Needs review" ||
+                          label === "Source needs review" ||
+                          label === "Download not started" ? (
+                          <CircleAlert size={14} aria-hidden />
+                        ) : null}
+                        {label}
+                        <ChevronRight
                           size={14}
-                          className="source-download-spinner"
+                          className="request-details-chevron"
                           aria-hidden
                         />
-                      ) : label === "In library" ? (
-                        <CircleCheck size={14} aria-hidden />
-                      ) : label === "Needs review" ||
-                        label === "Source needs review" ||
-                        label === "Download not started" ? (
-                        <CircleAlert size={14} aria-hidden />
-                      ) : null}
-                      {label}
-                      <ChevronRight
-                        size={14}
-                        className="request-details-chevron"
-                        aria-hidden
-                      />
-                    </button>
-                  </>
-                )}
-                <div className="request-row-tools">
-                  {index === 0 && request.can_decide ? (
-                    <>
+                      </button>
+                    )
+                  )}
+                  <div className="request-row-tools">
+                    {index === 0 && request.can_decide ? (
+                      <>
+                        <button
+                          className="primary"
+                          disabled={busy}
+                          onClick={() =>
+                            onDecide("approved", request.can_start_download)
+                          }
+                        >
+                          <Check size={14} aria-hidden />
+                          {request.can_start_download
+                            ? "Approve and download"
+                            : "Approve"}
+                        </button>
+                        <button
+                          disabled={busy}
+                          data-danger
+                          onClick={() => onDecide("declined", false)}
+                        >
+                          <X size={14} aria-hidden />
+                          Decline
+                        </button>
+                      </>
+                    ) : index === 0 && request.can_start_download ? (
                       <button
                         className="primary"
                         disabled={busy}
-                        onClick={() =>
-                          onDecide("approved", request.can_start_download)
-                        }
+                        onClick={() => onDecide("approved", true)}
                       >
-                        <Check size={14} aria-hidden />
-                        {request.can_start_download
-                          ? "Approve and download"
-                          : "Approve"}
+                        <Download size={14} aria-hidden />
+                        Download
                       </button>
-                      <button
-                        disabled={busy}
-                        data-danger
-                        onClick={() => onDecide("declined", false)}
-                      >
-                        <X size={14} aria-hidden />
-                        Decline
-                      </button>
-                    </>
-                  ) : index === 0 && request.can_start_download ? (
-                    <button
-                      className="primary"
-                      disabled={busy}
-                      onClick={() => onDecide("approved", true)}
-                    >
-                      <Download size={14} aria-hidden />
-                      Download
-                    </button>
-                  ) : (
-                    plan.primary && (
-                      <ActionButton action={plan.primary} busy={busy} primary />
-                    )
-                  )}
-                </div>
-              </td>
-              <td>
-                <div className="request-progress-line">
-                  <div className="request-progress-body">
-                    <div className="request-transfer-progress">
-                      {target.state === "satisfied" ? (
-                        <span className="muted">Verified in library</span>
-                      ) : progress === 1 ? (
-                        <span className="muted">Download complete</span>
-                      ) : progress !== null ? (
-                        <>
-                          <span className="request-percent">
-                            {Math.round(progress * 100)}%
-                          </span>
-                          <progress
-                            max={1}
-                            value={progress}
-                            aria-label={`${request.work_title} ${mediumLabel(target.slot).toLowerCase()} download progress`}
-                          />
-                        </>
-                      ) : active ? (
-                        <span className="muted">Connecting…</span>
-                      ) : (
-                        <span className="muted">—</span>
-                      )}
-                    </div>
-                    {telemetry && (
-                      <p className="request-transfer-telemetry muted">
-                        {telemetry}
-                      </p>
+                    ) : (
+                      plan.primary && (
+                        <ActionButton
+                          action={plan.primary}
+                          busy={busy}
+                          primary
+                        />
+                      )
                     )}
                   </div>
                   {cancelReason && target.state !== "satisfied" && (
@@ -875,7 +883,7 @@ function RequestCard({
             </tr>
             {isExpanded && (
               <tr id={detailsId} className="request-detail-row">
-                <td colSpan={4}>
+                <td colSpan={3}>
                   <div className="request-detail-content">
                     {plan.reviewable && (
                       <RequestReview target={target} onSettled={refresh} />
@@ -917,7 +925,7 @@ function RequestCard({
       })}
       {withdrawReason && (
         <tr>
-          <td colSpan={4} className="request-dialog-cell">
+          <td colSpan={3} className="request-dialog-cell">
             <BookDialog
               title="Cancel request"
               close={() => setWithdrawReason(null)}
@@ -955,13 +963,6 @@ function RequestCard({
       )}
     </tbody>
   );
-}
-
-function transferSpeed(value?: number | null) {
-  if (value == null) return "—";
-  if (value >= 1048576) return `${(value / 1048576).toFixed(1)} MiB/s`;
-  if (value >= 1024) return `${Math.round(value / 1024)} KiB/s`;
-  return `${value} B/s`;
 }
 
 function transferTime(value?: number | null) {

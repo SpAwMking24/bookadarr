@@ -118,14 +118,6 @@
 .request-status[aria-expanded="true"] .request-details-chevron {
   transform: rotate(90deg);
 }
-.request-transfer-progress {
-  min-width: 0;
-  flex-wrap: wrap;
-  font-size: 12px;
-}
-.request-transfer-progress progress {
-  max-width: 100%;
-}
 .reader-operational .book-detail-hero {
   grid-template-columns: 72px minmax(0, 1fr);
   gap: 18px;
@@ -603,9 +595,6 @@
   }
   .request-detail-content {
     padding: 8px 4px;
-  }
-  .request-transfer-progress {
-    justify-content: flex-end;
   }
 }
 

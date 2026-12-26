@@ -35,7 +35,8 @@ def test_worker_pools_cover_registered_queues_without_overlap():
             )
             assignments[queue_name] = name
 
-    assert set(assignments) == registered - {"recovery"}
+    # Searches move to this lane when viewed; no task registers it.
+    assert set(assignments) == registered - {"recovery"} | {"sources-viewed"}
 
 
 def test_busy_queues_have_independent_capacity():

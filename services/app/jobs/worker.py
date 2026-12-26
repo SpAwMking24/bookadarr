@@ -150,6 +150,8 @@ def worker_pool_config(queue):
     inventory = {"inventory"}
     confirmation = {"confirmation"}
     sources = {"sources"}
+    # Searches open on a book page; see book_sources.expedite.
+    viewed_sources = {"sources-viewed"}
     acquisition = {"acquisition"}
     lists = {"lists"}
     metadata = {"metadata"}
@@ -162,6 +164,7 @@ def worker_pool_config(queue):
         | inventory
         | confirmation
         | sources
+        | viewed_sources
         | acquisition
         | lists
         | metadata
@@ -177,6 +180,7 @@ def worker_pool_config(queue):
         ("inventory", inventory, 1),
         ("confirmation", confirmation, 1),
         ("sources", sources, 2),
+        ("sources-viewed", viewed_sources, 2),
         ("acquisition", acquisition, 2),
         ("lists", lists, 1),
         ("metadata", metadata, 1),

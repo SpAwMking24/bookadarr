@@ -1,5 +1,6 @@
 """Durable, owner-scoped source searches with independently persisted source outcomes."""
 
+import asyncio
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -40,6 +41,7 @@ from app.jobs.retry import SourceSearchRetry
 from app.security import encrypt_secrets
 
 MAX_INDEXERS = 20
+VIEWED_QUEUE = "sources-viewed"
 
 
 def indexer_discovery_message(eligible):
@@ -301,6 +303,37 @@ async def enqueue_sources(db, operation):
     operation.payload = payload
 
 
+async def expedite(db, operation):
+    """Move a search somebody is looking at out of the automatic backlog.
+
+    Automatic searches can queue hundreds of jobs. Waiting jobs for this search move
+    to their own worker lane; running and finished jobs are left alone.
+    """
+    jobs = {worker.get("job_id") for worker in (operation.payload.get("workers") or {}).values()}
+    jobs = sorted({job for job in {*jobs, operation.job_id} if job is not None})
+    if operation.status == "completed" or not jobs:
+        return
+    await db.execute(
+        text(
+            "UPDATE book_queue.procrastinate_jobs SET queue_name=:lane "
+            "WHERE id = ANY(:jobs) AND status='todo' AND queue_name='sources'"
+        ),
+        {"lane": VIEWED_QUEUE, "jobs": jobs},
+    )
+
+
+async def when_free(call):
+    """Wait for a source that is busy with another search instead of giving up."""
+    for attempt in range(10):
+        try:
+            return await call()
+        except AdapterError as error:
+            busy = error.kind == FailureKind.RATE_LIMIT and "another request" in str(error)
+            if not busy or attempt == 9:
+                raise
+            await asyncio.sleep(2)
+
+
 async def launch(db, operation, user, work):
     """Freeze the final query evidence only after prerequisite catalog observation."""
     payload = deepcopy(operation.payload)
@@ -378,9 +411,13 @@ def refresh_status(operation, payload):
     operation.status = (
         "completed" if all(s in {"completed", "failed"} for s in states) else "running"
     )
+    count = sum(s.get("count") or 0 for s in payload["sources"].values())
+    found = f"{count} release{'' if count == 1 else 's'} found" if count else "No releases found"
     operation.message = (
-        ("Search finished with source errors" if "failed" in states else "Source search completed")
+        (f"{found}, but some sources had errors" if "failed" in states else found)
         if operation.status == "completed"
+        else "Waiting for a free source"
+        if all(s == "queued" for s in states)
         else "Searching connected sources"
     )
     operation.payload = payload
@@ -649,27 +686,31 @@ async def run(identifier, source):
 
                     async def fetch_native(query, offset, generation=generation):
                         if source == "audiobookbay":
-                            return await abb_call(
+                            return await when_free(
+                                lambda: abb_call(
+                                    owner_id,
+                                    "search",
+                                    ABBSearch(q=query, page=offset // 50 + 1),
+                                    expected_generation=generation,
+                                )
+                            )
+                        return await when_free(
+                            lambda: source_call(
                                 owner_id,
                                 "search",
-                                ABBSearch(q=query, page=offset // 50 + 1),
+                                MAMSearch(
+                                    q=query,
+                                    medium=payload["medium"],
+                                    language_ids=[1]
+                                    if payload["profile"]["preferences"].get("language")
+                                    in {"en", "eng"}
+                                    else [],
+                                    offset=offset,
+                                    limit=50,
+                                ),
+                                with_generation=True,
                                 expected_generation=generation,
                             )
-                        return await source_call(
-                            owner_id,
-                            "search",
-                            MAMSearch(
-                                q=query,
-                                medium=payload["medium"],
-                                language_ids=[1]
-                                if payload["profile"]["preferences"].get("language")
-                                in {"en", "eng"}
-                                else [],
-                                offset=offset,
-                                limit=50,
-                            ),
-                            with_generation=True,
-                            expected_generation=generation,
                         )
 
                     page, generation = await search_with_fallback(

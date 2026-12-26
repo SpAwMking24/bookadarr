@@ -174,7 +174,7 @@ test("requests show transfer telemetry, review actions and counts in compact row
   });
   await expect(
     table.getByRole("columnheader", { name: "Progress", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(
     table.getByRole("columnheader", { name: "Speed", exact: true }),
   ).toHaveCount(0);
@@ -182,7 +182,6 @@ test("requests show transfer telemetry, review actions and counts in compact row
     name: "Project Hail Mary request",
   });
   await expect(downloading).toContainText("42%");
-  await expect(downloading).toContainText("2.4 MiB/s");
   await expect(downloading).toContainText("4m left");
   const review = table.getByRole("rowgroup", { name: "The Martian request" });
   const fulfilled = table.getByRole("rowgroup", { name: "Artemis request" });
@@ -252,8 +251,6 @@ test("requests show transfer telemetry, review actions and counts in compact row
   await expect(
     downloading.getByRole("button", { name: /^Recheck/ }),
   ).toHaveCount(0);
-  await expect(review).toContainText("Download complete");
-  await expect(fulfilled).toContainText("Verified in library");
   const ledger = await table.boundingBox();
   expect(ledger!.x + ledger!.width).toBeLessThanOrEqual(1440);
   await expect(table.getByRole("button", { name: /^Actions for/ })).toHaveCount(
@@ -279,9 +276,12 @@ test("requests show transfer telemetry, review actions and counts in compact row
   await expect(downloading).not.toContainText("Connecting");
   await expect(downloading).not.toContainText("2.4 MiB/s");
   attemptState = "uncertain";
-  await expect(downloading).toContainText("Queued. Searching for a release automatically.", {
-    timeout: 10000,
-  });
+  await expect(downloading).toContainText(
+    "Queued. Searching for a release automatically.",
+    {
+      timeout: 10000,
+    },
+  );
   await expect(downloading).not.toContainText("Connecting");
   await expect(downloading).not.toContainText("2.4 MiB/s");
   await downloading

@@ -1,6 +1,6 @@
 import InfiniteScroll from "../components/InfiniteScroll";
 import SourceReleaseDownload from "../components/SourceReleaseDownload";
-import { Info, Search as SearchIcon } from "lucide-react";
+import { Info, LoaderCircle, Search as SearchIcon } from "lucide-react";
 import SourceReleaseDetails, {
   ReleaseTags,
 } from "../components/SourceReleaseDetails";
@@ -29,6 +29,19 @@ function useCanDownloadRelease() {
 
 type Work = components["schemas"]["WorkView"];
 type Search = components["schemas"]["BookSearchView"];
+
+// Download links and seeder counts go out of date, so results are renewed after this.
+const RESULT_LIFETIME = 25 * 60_000;
+
+function renewalTime(data: Search) {
+  const observed = data.sources
+    .map((source) => Date.parse(source.observed_at || ""))
+    .filter(Number.isFinite);
+  const expiry = Date.parse(data.expires_at);
+  return data.status === "completed" && observed.length
+    ? Math.min(expiry, Math.max(...observed) + RESULT_LIFETIME)
+    : expiry;
+}
 
 export default function BookSources({
   work,
@@ -122,8 +135,10 @@ export default function BookSources({
           },
         }),
       ),
-    onSuccess: (value) => {
+    onSuccess: async (value) => {
       key.current = randomUUID();
+      // A poll still in flight would put the previous search back and stop polling.
+      await cache.cancelQueries({ queryKey });
       setQ(value.query);
       cache.setQueryData(queryKey, value);
     },
@@ -165,8 +180,43 @@ export default function BookSources({
     begin.isPending || (search.data && search.data.status !== "completed");
   const data =
     !requestId || search.data?.request_id === requestId ? search.data : null;
+  const ready =
+    !!profiles.data && (!requestId || request.isSuccess) && !!q.trim();
+  const renewed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!data || !ready || begin.isPending || renewed.current === data.id)
+      return;
+    const renew = () => {
+      // One attempt per search, and none while the page is in the background.
+      if (
+        document.hidden ||
+        renewed.current === data.id ||
+        Date.now() < renewalTime(data)
+      )
+        return;
+      renewed.current = data.id;
+      key.current = randomUUID();
+      begin.mutate(0);
+    };
+    renew();
+    const timer = window.setInterval(renew, 15_000);
+    document.addEventListener("visibilitychange", renew);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", renew);
+    };
+  }, [data, ready, begin.isPending, begin.mutate]);
+  // The release list sits below the book details, out of sight on a phone.
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    section.current?.scrollIntoView({ block: "start" });
+  }, []);
   return (
-    <section className="book-sources" aria-label="Book download sources">
+    <section
+      ref={section}
+      className="book-sources"
+      aria-label="Book download sources"
+    >
       <Notice
         error={search.error || profiles.error || request.error || begin.error}
       />
@@ -202,6 +252,16 @@ export default function BookSources({
           <SearchIcon size={16} /> Search
         </button>
       </form>
+      {(begin.isPending || (!data && search.isPending)) && (
+        <p className="source-searching" role="status">
+          <LoaderCircle
+            size={16}
+            className="source-download-spinner"
+            aria-hidden
+          />
+          {data ? "Refreshing results…" : "Starting search…"}
+        </p>
+      )}
       {data && (
         <Results
           key={data.id}
@@ -317,6 +377,13 @@ function Results({
       ? 100
       : Math.round((completedSources / totalSources) * 100)
     : 0;
+  const searchingNow = [
+    ...new Set(
+      data.sources
+        .filter((source) => source.state === "running")
+        .map((source) => source.name),
+    ),
+  ];
   const needsRefresh =
     expired || data.items.some((item) => unavailableReason(item));
   const pageIndex = Math.max(
@@ -385,7 +452,11 @@ function Results({
   }, [sourceValid, formatValid, sortValid]);
   const needle = text.trim().toLowerCase();
   const squash = (value: string) =>
-    value.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    value
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
   const wanted = ` ${squash(data.query || "")} `;
   const namesBook = (item: Search["items"][number]) =>
     wanted.trim().length < 2 ||
@@ -460,10 +531,19 @@ function Results({
       {totalSources > 0 && (
         <section className="source-progress" aria-label="Search progress">
           <div className="source-progress-heading">
-            <strong>
+            <strong className="source-searching" role="status">
+              {data.status !== "completed" && (
+                <LoaderCircle
+                  size={16}
+                  className="source-download-spinner"
+                  aria-hidden
+                />
+              )}
               {data.status === "completed"
                 ? "Search complete"
-                : "Finding matching releases"}
+                : searchingNow.length
+                  ? `Searching ${searchingNow.join(", ")}…`
+                  : "Waiting for a source…"}
             </strong>
             <span>{progress}%</span>
           </div>
@@ -510,7 +590,7 @@ function Results({
             </strong>
             <p>
               {expired
-                ? "Search results are kept for 25 minutes. Connection health is separate; refresh to get current download links."
+                ? "Results refresh by themselves every 25 minutes while this page is open."
                 : "A result expired or its source settings changed. Refresh to get current download links."}
             </p>
           </div>

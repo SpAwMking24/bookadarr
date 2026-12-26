@@ -1,0 +1,183 @@
+import { expect, test } from "../fixtures";
+
+// The offline worker would answer API calls before these mocks do.
+test.use({ serviceWorkers: "block" });
+
+const work = {
+  id: "work-1",
+  title: "Shock Wave",
+  authors: ["Clive Cussler"],
+  versions: [],
+  availability: { owned: false, ebook: false, audio: false, stale: false },
+};
+const profile = { id: null, generation: 0, preferences: {} };
+
+function common(path: string): unknown {
+  if (path === "/api/auth/me")
+    return {
+      user: {
+        id: "reader",
+        role: "admin",
+        username: "reader",
+        display_name: "Reader",
+        onboarding_status: "completed",
+      },
+      csrf_token: "test",
+    };
+  if (path === "/api/setup/onboarding") return { status: "completed" };
+  if (path === "/api/catalog/works/work-1") return work;
+  if (path === "/api/acquisition/profiles") return [profile];
+  if (path === "/api/acquisition/preferences/personal")
+    return { effective: {} };
+  if (path === "/api/metadata/works/work-1")
+    return {
+      sources: [],
+      conflicts: [],
+      fields: {},
+      versions: [],
+      versions_total: 0,
+    };
+  if (path.endsWith("/reader-match")) return { book: null };
+  if (path.endsWith("/reader-details")) return { authors: [], reviews: [] };
+  if (path.endsWith("/versions")) return [];
+  if (path.includes("/quick-add/latest/")) return null;
+  return { items: [], total: 0, groups: [], members: [] };
+}
+
+test("release search shows it is working and renews results after 25 minutes", async ({
+  page,
+}, testInfo) => {
+  let searches = 0;
+  let polls = 0;
+  let saved: Record<string, unknown> | null = null;
+  let source: Record<string, unknown> = {};
+  const show = (state: string, status: string) => {
+    source = {
+      key: "mam",
+      name: "MAM",
+      state,
+      count: 0,
+      message: "",
+      has_more: false,
+      observed_at:
+        state === "completed" ? new Date(Date.now()).toISOString() : null,
+    };
+    saved = { ...saved, status, sources: [source] };
+  };
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    let data = common(path);
+    if (path.endsWith("/source-searches/latest")) {
+      polls += 1;
+      data = saved;
+    } else if (path.endsWith("/source-searches")) {
+      searches += 1;
+      saved = {
+        id: `search-${searches}`,
+        work_id: work.id,
+        request_id: null,
+        query: "Shock Wave",
+        medium: "all",
+        offset: 0,
+        stale_identity: false,
+        profile,
+        items: [],
+        expires_at: new Date(Date.now() + 2 * 3600_000).toISOString(),
+      };
+      show("queued", "running");
+      data = saved;
+    }
+    await route.fulfill({ json: data });
+  });
+  await page.clock.install();
+  await page.goto("/books/work-1?tab=sources");
+  await expect(page.getByText("Waiting for a source…")).toBeVisible();
+  show("running", "running");
+  await page.clock.runFor(2000);
+  await expect(page.getByText("Searching MAM…")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("searching.png") });
+  show("completed", "completed");
+  await page.clock.runFor(2000);
+  await expect(page.getByText("Search complete")).toBeVisible();
+  const settled = polls;
+  await page.clock.runFor(24 * 60_000);
+  expect(searches).toBe(1);
+  expect(polls).toBeLessThan(settled + 3);
+  await page.clock.runFor(2 * 60_000);
+  await expect.poll(() => searches).toBe(2);
+  await expect(page.getByText("Waiting for a source…")).toBeVisible();
+});
+
+test("downloads show one status column and a bar only while transferring", async ({
+  page,
+}, testInfo) => {
+  const request = (id: string, title: string, targets: object[]) => ({
+    id,
+    work_id: id,
+    work_title: title,
+    authors: ["Clive Cussler"],
+    can_open_book: true,
+    can_withdraw: true,
+    approval_status: "approved",
+    created_at: "2026-12-24T10:00:00Z",
+    reasons: [
+      { id: `${id}-r`, active: true, kind: "manual", label: "Your request" },
+    ],
+    targets,
+  });
+  const live = {
+    state: "wanted",
+    attempt_id: "a",
+    attempt_state: "downloading",
+  };
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const data =
+      path === "/api/requests"
+        ? {
+            items: [
+              request("one", "Not Quite Dead Yet", [
+                { slot: "ebook", state: "wanted", next_action: "search" },
+                { slot: "audio", state: "wanted", next_action: "search" },
+              ]),
+              request("two", "The Assassin", [
+                { slot: "ebook", ...live, progress: null },
+                {
+                  slot: "audio",
+                  ...live,
+                  progress: 0.42,
+                  download_speed: 2516582,
+                  eta_seconds: 185,
+                },
+              ]),
+              request("three", "Plague Ship", [
+                { slot: "audio", ...live, progress: 0, eta_seconds: 8640000 },
+              ]),
+            ],
+            total: 3,
+            offset: 0,
+            limit: 10,
+          }
+        : common(path);
+    return route.fulfill({ json: data });
+  });
+  await page.goto("/requests");
+  const table = page.getByRole("table");
+  await expect(table.getByRole("columnheader")).toHaveText([
+    "Book",
+    "Format",
+    "Status",
+  ]);
+  await expect(table.getByRole("progressbar")).toHaveCount(1);
+  await expect(table).toContainText("42% · 4m left");
+  await expect(table.getByText("Starting download")).toHaveCount(2);
+  await expect(
+    table.getByRole("link", { name: "Choose download · Audiobook" }),
+  ).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("desktop.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: testInfo.outputPath("mobile.png") });
+});

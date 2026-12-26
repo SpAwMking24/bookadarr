@@ -19,7 +19,14 @@ from app.api.source_artifacts import SourceArtifactView, artifact_view
 from app.db.models import AcquisitionIntent, Operation, SourceConnection, SourceResult
 from app.domain import collection_review, release_download_status, series_preparation
 from app.domain.automatic_eligibility import collection_candidate
-from app.domain.book_sources import SearchInput, accessible_work, checked, refresh_search, start
+from app.domain.book_sources import (
+    SearchInput,
+    accessible_work,
+    checked,
+    expedite,
+    refresh_search,
+    start,
+)
 from app.domain.release_profiles import (
     ProfileSnapshot,
     ReleaseAssessment,
@@ -112,6 +119,7 @@ class BookSearchView(BaseModel):
 
 async def view(db, user, operation_id):
     operation, changed = await refresh_search(db, operation_id, user.id)
+    await expedite(db, operation)
     payload = deepcopy(operation.payload)
     preparation = payload.get("catalog_preparation")
     profile = ProfileSnapshot.model_validate(payload["profile"])

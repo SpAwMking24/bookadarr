@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BookOpen, Headphones } from "lucide-react";
 import "./opening-logo.css";
 import { readDisplayPreferences } from "../displayPreferences";
 
@@ -25,7 +26,7 @@ export default function OpeningLogo() {
   const [visible, setVisible] = useState(play);
   useEffect(() => {
     if (!visible) return;
-    const timer = setTimeout(() => setVisible(false), 1900);
+    const timer = setTimeout(() => setVisible(false), 4000);
     return () => clearTimeout(timer);
   }, [visible]);
   if (!visible) return null;
@@ -36,7 +37,15 @@ export default function OpeningLogo() {
       onClick={() => setVisible(false)}
     >
       <OpeningMark />
-      <span>Bookadarr</span>
+      <span className="opening-name">Bookadarr</span>
+      <div className="opening-kinds">
+        <span className="from-left">
+          <BookOpen size={20} /> Ebooks
+        </span>
+        <span className="from-right">
+          <Headphones size={20} /> Audiobooks
+        </span>
+      </div>
     </div>
   );
 }

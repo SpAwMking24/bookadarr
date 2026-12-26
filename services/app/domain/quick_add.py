@@ -5,12 +5,14 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select, text
+from sqlalchemy import exists, select, text
+from sqlalchemy.orm import aliased
 
 from app.adapters.source_releases import SOURCE_NAMES
 from app.config import get_settings
 from app.db.models import (
     AcquisitionIntent,
+    AcquisitionReason,
     AcquisitionReservation,
     AcquisitionTarget,
     MonitoredRelease,
@@ -36,6 +38,16 @@ from app.domain.work_graph import canonical_work
 from app.jobs.queue import enqueue
 
 KIND = "acquisition.quick-add"
+WINDOW = timedelta(hours=1)
+# Other sources get this long to offer something better once a clear match is found.
+EARLY_PICK_GRACE = timedelta(seconds=45)
+RETRY_DELAYS = (
+    timedelta(minutes=30),
+    timedelta(hours=2),
+    timedelta(hours=6),
+    timedelta(hours=24),
+)
+RETRY_LIMIT = 30
 
 
 def _idle_outcome(targets, pending, held):
@@ -128,7 +140,7 @@ async def _begin(db, user, work_id, options, key, *, dispatch):
         "command": command,
         "intent_id": str(intent.id),
         "slots": {},
-        "expires_at": (datetime.now(UTC) + timedelta(minutes=20)).isoformat(),
+        "expires_at": (datetime.now(UTC) + WINDOW).isoformat(),
         **({"approval_dispatch": True} if dispatch else {}),
     }
     status, message = _idle_outcome(targets, pending, held)
@@ -169,7 +181,7 @@ async def _begin(db, user, work_id, options, key, *, dispatch):
     return operation
 
 
-async def start_search(db, user, operation, intent, pending, held, payload):
+async def start_search(db, user, operation, intent, pending, held, payload, *, search=None):
     spec = acquisition.RequestSpec.model_validate(intent.specification)
     profile = ProfileSnapshot.model_validate(intent.release_policy)
     # A copy already in the library needs no download route.
@@ -197,11 +209,14 @@ async def start_search(db, user, operation, intent, pending, held, payload):
         "index": 0,
         "tried": [],
     }
+    if search:
+        # Results the reader is already looking at cover every connected source.
+        plan.update(strategy="rank_all", order=[])
     only = [order[0]] if plan["strategy"] == "priority" and order else None
     payload["routes"] = routes.model_dump(mode="json")
     payload["source_plan"] = plan
     operation.message = "Searching"
-    search = await book_sources.start(
+    search = search or await book_sources.start(
         db,
         user,
         intent.work_id,
@@ -248,7 +263,7 @@ async def resume_search(db, user, operation):
     pending, held = await _search_targets(db, targets)
     payload.pop("waiting_for_release", None)
     # The parked request was created before release day. The quick-add window starts now.
-    payload["expires_at"] = (datetime.now(UTC) + timedelta(minutes=20)).isoformat()
+    payload["expires_at"] = (datetime.now(UTC) + WINDOW).isoformat()
     grant_spec = acquisition.RequestOptions.model_validate(payload["command"]["specification"])
     token = approval_dispatch.set(bool(payload.get("approval_dispatch")))
     grant = download_authorization.set(grant_spec)
@@ -290,12 +305,14 @@ async def run(identifier):
             automatic_routes.permitted(user)
             if datetime.fromisoformat(payload["expires_at"]) <= datetime.now(UTC):
                 raise HTTPException(409, "Quick add timed out; check Downloads before retrying")
-            search, changed = await book_sources.refresh_search(
-                db, UUID(payload["search_id"]), user.id
-            )
+            search_id = UUID(payload["search_id"])
+            # Source workers update the same search while it is running.
+            await transaction_lock(db, f"source-search:{search_id}")
+            search, changed = await book_sources.refresh_search(db, search_id, user.id)
             if changed:
                 raise HTTPException(409, "Book details changed; search sources again")
-            if search.status == "completed":
+            early = search.status != "completed"
+            if not early or await _early_pick(db, user, payload, search):
                 intent = await db.get(AcquisitionIntent, UUID(payload["intent_id"]))
                 spec = acquisition.RequestSpec.model_validate(intent.specification)
                 routes = automatic_routes.AutomaticRoutes.model_validate(payload["routes"])
@@ -324,11 +341,24 @@ async def run(identifier):
                                         **automatic_routes.selection_clients(routes, medium),
                                         download_when_ready=True,
                                     ),
-                                    f"quick-select:{operation.id}:{slot}:{source_key}",
+                                    f"quick-select:{operation.id}:{slot}:{source_key}"
+                                    + (":early" if early else ""),
                                 )
+                                if early:
+                                    progress["early"] = True
                             progress["operation_id"] = str(child.id)
                             progress["message"] = child.message
-                            if child.status in automatic_selection.TERMINAL:
+                            if (
+                                progress.get("early")
+                                and child.status in automatic_selection.TERMINAL
+                                and child.status != "completed"
+                            ):
+                                # The early match fell through; let the other sources answer.
+                                progress.pop("operation_id")
+                                progress.pop("early")
+                                progress["message"] = "Searching"
+                                payload["early_pick"] = {"state": "off"}
+                            elif child.status in automatic_selection.TERMINAL:
                                 plan = payload.setdefault(
                                     "source_plan",
                                     {
@@ -455,6 +485,208 @@ async def run(identifier):
             operation.job_id = await enqueue(
                 db, KIND, schedule_in={"seconds": 3}, operation_id=str(identifier)
             )
+
+
+async def _pending_slots(db, user, payload, search):
+    """Automatic picker inputs for each format that still needs a release."""
+    intent = await db.get(AcquisitionIntent, UUID(payload["intent_id"]))
+    spec = acquisition.RequestSpec.model_validate(intent.specification)
+    routes = automatic_routes.AutomaticRoutes.model_validate(payload["routes"])
+    for slot, progress in payload["slots"].items():
+        if progress.get("done"):
+            continue
+        medium = spec.preferred_medium if slot == "either" else slot
+        yield automatic_selection.AutomaticSelectionInput(
+            intent_id=intent.id,
+            slot=slot,
+            search_id=search.id,
+            **automatic_routes.selection_clients(routes, medium),
+            download_when_ready=True,
+        )
+
+
+async def _early_pick(db, user, payload, search):
+    """Stop waiting for slow sources once every wanted format has had a match for a while."""
+    early = payload.get("early_pick") or {}
+    if early.get("state") == "off":
+        return False
+    if early.get("state") == "on":
+        return True
+    flagged = bool(search.payload.get("early_pick"))
+    search.payload = {**search.payload, "early_pick": True}
+    matched = True
+    try:
+        async for body in _pending_slots(db, user, payload, search):
+            if not await automatic_selection.has_match(db, user, body):
+                matched = False
+                break
+    except HTTPException:
+        matched = False
+    now = datetime.now(UTC)
+    if matched:
+        seen = datetime.fromisoformat(early["seen"]) if early.get("seen") else now
+        if now - seen >= EARLY_PICK_GRACE:
+            payload["early_pick"] = {"state": "on"}
+            return True
+        payload["early_pick"] = {"seen": seen.isoformat()}
+    else:
+        payload.pop("early_pick", None)
+    if not flagged:
+        search.payload = {k: v for k, v in search.payload.items() if k != "early_pick"}
+    return False
+
+
+def _latest_unfinished(*conditions):
+    """Each request's newest attempt, when it stopped without a download."""
+    newer = aliased(Operation)
+    return (
+        select(Operation)
+        .where(
+            Operation.kind == KIND,
+            Operation.status.in_(["held", "failed"]),
+            ~Operation.payload.has_key("waiting_for_release"),
+            ~Operation.payload.has_key("recovery_retirement"),
+            ~exists().where(
+                newer.owner_id == Operation.owner_id,
+                newer.kind == KIND,
+                newer.payload["intent_id"].astext == Operation.payload["intent_id"].astext,
+                newer.created_at > Operation.created_at,
+            ),
+            *conditions,
+        )
+        .order_by(Operation.updated_at)
+    )
+
+
+async def _retry(db, previous, key, *, search=None):
+    """Try an unfinished request again, optionally with results that are already in."""
+    from app.domain.permissions import approval_dispatch, download_authorization
+
+    user = await db.get(User, previous.owner_id)
+    intent = await db.get(AcquisitionIntent, UUID(previous.payload["intent_id"]))
+    if not user or not user.active or user.role == "viewer" or not intent:
+        return None
+    await transaction_lock(db, f"operation:{user.id}:{key}")
+    if await db.scalar(
+        select(Operation.id).where(Operation.owner_id == user.id, Operation.idempotency_key == key)
+    ):
+        return None
+    if not await db.scalar(
+        select(AcquisitionReason.id)
+        .where(AcquisitionReason.intent_id == intent.id, AcquisitionReason.active.is_(True))
+        .limit(1)
+    ):
+        return None  # The reader withdrew this request.
+    command = previous.payload["command"]
+    options = acquisition.RequestOptions.model_validate(command["specification"])
+    token = approval_dispatch.set(bool(previous.payload.get("approval_dispatch")))
+    grant = download_authorization.set(options)
+    try:
+        automatic_routes.permitted(user)
+        work = await acquisition.acquisition_lock(db, intent.work_id)
+        if (
+            await db.scalar(
+                _latest_unfinished(Operation.id == previous.id).with_only_columns(Operation.id)
+            )
+            is None
+        ):
+            return None  # Another attempt started while this one waited for the lock.
+        await acquisition.evaluate(db, user, intent)
+        await db.flush()
+        targets = list(
+            await db.scalars(
+                select(AcquisitionTarget)
+                .where(AcquisitionTarget.intent_id == intent.id)
+                .order_by(AcquisitionTarget.slot)
+            )
+        )
+        pending, held = await _search_targets(db, targets)
+        if not pending:
+            return None
+        payload = {
+            "command": deepcopy(command),
+            "intent_id": str(intent.id),
+            "slots": {},
+            "expires_at": (datetime.now(UTC) + WINDOW).isoformat(),
+            "retries": int(previous.payload.get("retries") or 0) + (0 if search else 1),
+            **({"approval_dispatch": True} if previous.payload.get("approval_dispatch") else {}),
+        }
+        operation = Operation(
+            owner_id=user.id,
+            kind=KIND,
+            idempotency_key=key,
+            status="queued",
+            payload=deepcopy(payload),
+            message="Searching",
+        )
+        db.add(operation)
+        await db.flush()
+        await start_search(db, user, operation, intent, pending, held, payload, search=search)
+        if search:
+            matched = False
+            search.payload = {**search.payload, "early_pick": True}
+            async for body in _pending_slots(db, user, operation.payload, search):
+                matched = matched or await automatic_selection.has_match(db, user, body)
+            if not matched:
+                raise HTTPException(409, "These results do not contain a clear match")
+            search.payload = {k: v for k, v in search.payload.items() if k != "early_pick"}
+        await sync_monitor(db, user, work, operation, command["specification"])
+        return operation
+    finally:
+        download_authorization.reset(grant)
+        approval_dispatch.reset(token)
+
+
+async def adopt_results(search_id):
+    """A search opened from the book page can finish a request that is still waiting."""
+    if get_settings().recovery_mode:
+        return
+    async with session_factory()() as db, db.begin():
+        await transaction_lock(db, f"source-search:{search_id}")
+        search = await db.get(Operation, search_id)
+        if not search or search.payload.get("viewed") is not True:
+            return
+        for previous in list(
+            await db.scalars(
+                _latest_unfinished(
+                    Operation.owner_id == search.owner_id,
+                    Operation.payload["command"]["work_id"].astext == search.payload["work"]["id"],
+                )
+            )
+        ):
+            try:
+                async with db.begin_nested():
+                    if await _retry(db, previous, f"quick-adopt:{search.id}", search=search):
+                        return
+            except HTTPException:
+                await db.refresh(search)
+
+
+async def schedule_retries():
+    """Search again for requests that found nothing, backing off to once a day."""
+    if get_settings().recovery_mode:
+        return
+    async with session_factory()() as db, db.begin():
+        now = datetime.now(UTC)
+        started = 0
+        for previous in list(
+            await db.scalars(
+                _latest_unfinished(Operation.updated_at <= now - RETRY_DELAYS[0]).limit(200)
+            )
+        ):
+            retries = int(previous.payload.get("retries") or 0)
+            if retries >= RETRY_LIMIT:
+                continue
+            if previous.updated_at > now - RETRY_DELAYS[min(retries, len(RETRY_DELAYS) - 1)]:
+                continue
+            try:
+                async with db.begin_nested():
+                    started += bool(await _retry(db, previous, f"quick-retry:{previous.id}"))
+            except HTTPException:
+                # Settings need attention first. Look again after the usual delay.
+                previous.updated_at = now
+            if started >= 3:
+                return
 
 
 async def repair(db, operation):

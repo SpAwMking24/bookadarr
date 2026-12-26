@@ -8,16 +8,16 @@
   gap: 18px;
   background: #16171a;
   color: #ebcda7;
-  animation: opening-leave 0.35s ease-in 1.5s forwards;
+  animation: opening-leave 0.66s ease-in 3.3s forwards;
 }
-.opening-logo > span {
+.opening-name {
   font-size: 1.5rem;
   font-weight: 700;
   letter-spacing: 0.02em;
   opacity: 0;
-  animation: opening-rise 0.45s ease-out 0.85s forwards;
+  animation: opening-rise 0.85s ease-out 1.61s forwards;
 }
-.opening-logo svg {
+.opening-logo > svg {
   width: 148px;
   overflow: visible;
   fill: none;
@@ -26,10 +26,28 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.opening-kinds {
+  display: flex;
+  gap: 28px;
+  font-size: 0.95rem;
+}
+.opening-kinds > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  animation: opening-slide 0.8s cubic-bezier(0.2, 0.8, 0.3, 1) 2.05s forwards;
+}
+.opening-kinds > .from-left {
+  --from: -90px;
+}
+.opening-kinds > .from-right {
+  --from: 90px;
+}
 .opening-band {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: opening-draw 0.6s ease-in-out forwards;
+  animation: opening-draw 1.14s ease-in-out forwards;
 }
 .opening-cup {
   fill: #ebcda7;
@@ -37,12 +55,12 @@
   opacity: 0;
   transform-box: fill-box;
   transform-origin: center;
-  animation: opening-pop 0.3s ease-out 0.45s forwards;
+  animation: opening-pop 0.57s ease-out 0.85s forwards;
 }
 .opening-page {
   opacity: 0;
   transform-origin: 256px 375px;
-  animation: opening-open 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.15) 0.5s forwards;
+  animation: opening-open 1.04s cubic-bezier(0.2, 0.9, 0.3, 1.15) 0.95s forwards;
 }
 .opening-play {
   fill: #ebcda7;
@@ -50,7 +68,7 @@
   opacity: 0;
   transform-box: fill-box;
   transform-origin: center;
-  animation: opening-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.4) 0.9s forwards;
+  animation: opening-pop 0.66s cubic-bezier(0.2, 0.9, 0.3, 1.4) 1.71s forwards;
 }
 @keyframes opening-draw {
   to {
@@ -81,6 +99,16 @@
   from {
     opacity: 0;
     transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes opening-slide {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from));
   }
   to {
     opacity: 1;

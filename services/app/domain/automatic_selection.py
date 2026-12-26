@@ -5,6 +5,7 @@ import math
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from pathlib import PurePosixPath
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
@@ -261,7 +262,9 @@ async def context(db, user_id, body, *, recovery_selection_id=None):
     search, changed = await checked(db, body.search_id, user_id)
     if changed or UUID(search.payload["work"]["id"]) != work.id:
         raise HTTPException(409, "The source search no longer matches this request")
-    if search.status != "completed":
+    # A release the reader picked, or a clear match held for a short grace period,
+    # does not wait for the slowest source to answer.
+    if search.status != "completed" and not (body.result_id or search.payload.get("early_pick")):
         raise HTTPException(409, "Wait for the source search to finish")
     if datetime.fromisoformat(search.payload["expires_at"]) <= datetime.now(UTC):
         raise HTTPException(409, "Source results expired; refresh the source search")
@@ -671,6 +674,24 @@ def eligible_candidates(ranked, payload):
         for item in ranked
         if not item[3] and (str(item[1].id) in verified or str(item[1].id) not in inspected)
     ]
+
+
+async def has_match(db, user, body):
+    """True when results so far contain a release the automatic picker would accept."""
+    _, work, _, profile, rule, version = await context(db, user.id, body)
+    search = await db.get(Operation, body.search_id)
+    payload = {
+        "command": body.model_dump(mode="json", exclude_none=True),
+        "work": search.payload["work"],
+        "pack_catalog": await pack_coverage.catalog(db, user, work)
+        if profile.preferences.allows_series_packs
+        else None,
+        "inspected": [],
+    }
+    probe = SimpleNamespace(owner_id=user.id, payload=payload)
+    return bool(
+        eligible_candidates(await candidates(db, probe, work, profile, rule, version), payload)
+    )
 
 
 async def run(identifier):

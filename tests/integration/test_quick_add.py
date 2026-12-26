@@ -1,5 +1,6 @@
 # ruff: noqa: F401, F811
 from copy import deepcopy
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -492,6 +493,8 @@ async def test_clicked_release_download_is_pinned_and_idempotent(
             "medium": "all",
             "offset": 0,
         }
+        # A click does not wait for the remaining sources.
+        search.status = "running" if automatic_folders else "completed"
         original = await db.get(SourceResult, authorized["result"])
         other = SourceResult(
             owner_id=original.owner_id,
@@ -737,3 +740,132 @@ async def test_quick_add_searches_short_title_first_and_downloads_without_subtit
     assert latest.json()["status"] == "completed", latest.text
     async with database() as db:
         assert await db.scalar(select(func.count()).select_from(DownloadAttempt)) == 1
+
+
+async def reopen(database, search_id):
+    """Leave one source still searching."""
+    async with database() as db, db.begin():
+        search = await db.get(Operation, search_id)
+        payload = deepcopy(search.payload)
+        payload["sources"]["slow"] = {
+            "state": "running",
+            "name": "Slow",
+            "count": None,
+            "message": "",
+            "generation": str(uuid4()),
+        }
+        search.payload, search.status = payload, "running"
+
+
+async def fail(database, identifier, *, age=timedelta(hours=1)):
+    async with database() as db, db.begin():
+        operation = await db.get(Operation, identifier)
+        payload = deepcopy(operation.payload)
+        for slot in payload["slots"].values():
+            slot.update(done=True, failed=True, message="No match")
+        operation.payload, operation.status = payload, "held"
+        operation.updated_at = datetime.now(UTC) - age
+
+
+async def newest(database):
+    async with database() as db:
+        return await db.scalar(
+            select(Operation)
+            .where(Operation.kind == quick_add.KIND)
+            .order_by(Operation.created_at.desc())
+            .limit(1)
+        )
+
+
+async def test_clear_match_downloads_without_waiting_for_a_slow_source(
+    client, database, authorized, catalog, monkeypatch
+):
+    await defaults(client, authorized)
+    identifier = UUID((await add(client, catalog["work"])).json()["id"])
+    await complete_search(database, identifier, authorized)
+    search_id = UUID((await newest(database)).payload["search_id"])
+    await reopen(database, search_id)
+    await quick_add.run(identifier)
+    waiting = await newest(database)
+    assert waiting.payload["early_pick"]["seen"]
+    assert "operation_id" not in waiting.payload["slots"]["audio"]
+    monkeypatch.setattr(quick_add, "EARLY_PICK_GRACE", timedelta(0))
+    await quick_add.run(identifier)
+    child = UUID((await newest(database)).payload["slots"]["audio"]["operation_id"])
+    await automatic_selection.run(child)
+    await quick_add.run(identifier)
+    assert (await newest(database)).status == "completed"
+    async with database() as db:
+        assert await db.scalar(select(func.count()).select_from(DownloadAttempt)) == 1
+
+
+async def test_early_pick_that_falls_through_waits_for_every_source(
+    client, database, authorized, catalog, monkeypatch
+):
+    monkeypatch.setattr(quick_add, "EARLY_PICK_GRACE", timedelta(0))
+    await defaults(client, authorized)
+    identifier = UUID((await add(client, catalog["work"])).json()["id"])
+    await complete_search(database, identifier, authorized)
+    search_id = UUID((await newest(database)).payload["search_id"])
+    await reopen(database, search_id)
+    await quick_add.run(identifier)
+    first = (await newest(database)).payload["slots"]["audio"]["operation_id"]
+    async with database() as db, db.begin():
+        (await db.get(Operation, UUID(first))).status = "held"
+        search = await db.get(Operation, search_id)
+        payload = deepcopy(search.payload)
+        payload["sources"]["slow"]["state"] = "completed"
+        search.payload, search.status = payload, "completed"
+    await quick_add.run(identifier)
+    assert (await newest(database)).status == "running"
+    await quick_add.run(identifier)
+    second = (await newest(database)).payload["slots"]["audio"]["operation_id"]
+    assert second != first
+
+
+async def test_unfinished_request_is_searched_again_once_it_is_due(
+    client, database, authorized, catalog
+):
+    await defaults(client, authorized)
+    identifier = UUID((await add(client, catalog["work"])).json()["id"])
+    await fail(database, identifier, age=timedelta(minutes=5))
+    await quick_add.schedule_retries()
+    assert (await newest(database)).id == identifier
+    await fail(database, identifier)
+    await quick_add.schedule_retries()
+    retried = await newest(database)
+    assert retried.id != identifier
+    assert (retried.status, retried.payload["retries"]) == ("queued", 1)
+    await quick_add.schedule_retries()
+    assert (await newest(database)).id == retried.id
+
+
+async def test_withdrawn_request_is_not_searched_again(client, database, authorized, catalog):
+    await defaults(client, authorized)
+    identifier = UUID((await add(client, catalog["work"])).json()["id"])
+    await fail(database, identifier)
+    async with database() as db, db.begin():
+        await db.execute(update(AcquisitionReason).values(active=False))
+    await quick_add.schedule_retries()
+    assert (await newest(database)).id == identifier
+
+
+@pytest.mark.parametrize("viewed", [True, False])
+async def test_search_opened_from_the_book_page_finishes_a_waiting_request(
+    client, database, authorized, catalog, viewed
+):
+    await defaults(client, authorized)
+    identifier = UUID((await add(client, catalog["work"])).json()["id"])
+    await complete_search(database, identifier, authorized)
+    await fail(database, identifier)
+    search_id = UUID((await newest(database)).payload["search_id"])
+    async with database() as db, db.begin():
+        search = await db.get(Operation, search_id)
+        search.payload = {**search.payload, "viewed": viewed}
+    await quick_add.adopt_results(search_id)
+    adopted = await newest(database)
+    assert (adopted.id != identifier) is viewed
+    if viewed:
+        assert adopted.payload["search_id"] == str(search_id)
+        await quick_add.run(adopted.id)
+        assert (await newest(database)).payload["slots"]["audio"]["operation_id"]

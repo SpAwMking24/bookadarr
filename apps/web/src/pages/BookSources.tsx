@@ -396,56 +396,6 @@ function Results({
   const setDetailId = (value: string | null) => updateView({ release: value });
   const detailIndex = data.items.findIndex((item) => item.id === detailId);
   const detailItem = data.items[detailIndex];
-  const sort = view.get("releaseSort") || "profile";
-  const text = view.get("releaseFilter") || "";
-  const source = view.get("releaseSource") || "";
-  const format = view.get("releaseFormat") || "";
-  const hideBlocked = true;
-  const setSort = (v: string) => updateView({ releaseSort: v });
-  const setText = (v: string) => updateView({ releaseFilter: v });
-  const setSource = (v: string) => updateView({ releaseSource: v });
-  const setFormat = (v: string) => updateView({ releaseFormat: v });
-  const origins = new Map(
-    data.items.map(({ release }) => [sourceKey(release), sourceName(release)]),
-  );
-  const formats = [
-    ...new Set(
-      data.items.flatMap(({ release }) =>
-        (release.formats || []).map((value) => value.toLowerCase()),
-      ),
-    ),
-  ].sort();
-  const hasUnknownFormat = data.items.some(
-    ({ release }) => !release.formats?.length,
-  );
-  const showSources = origins.size > 1;
-  const showFormats = formats.length + Number(hasUnknownFormat) > 1;
-  const showSort = data.items.length > 1;
-  const hasSeeders = data.items.some(({ release }) => release.seeders != null);
-  const hasSize = data.items.some(({ release }) => release.size_bytes != null);
-  const sourceValid = !source || (showSources && origins.has(source));
-  const formatValid =
-    !format ||
-    (showFormats &&
-      (format === "unknown" ? hasUnknownFormat : formats.includes(format)));
-  const sortValid =
-    sort === "profile" ||
-    (showSort &&
-      (sort === "seeds"
-        ? hasSeeders
-        : sort === "smallest" || sort === "largest"
-          ? hasSize
-          : true));
-  const activeSource = sourceValid ? source : "";
-  const activeFormat = formatValid ? format : "";
-  const activeSort = sortValid ? sort : "profile";
-  useEffect(() => {
-    if (!sourceValid) setSource("");
-    if (!formatValid) setFormat("");
-    if (!sortValid) setSort("profile");
-    if (!sourceValid || !formatValid || !sortValid) setPageIndex(0);
-  }, [sourceValid, formatValid, sortValid]);
-  const needle = text.trim().toLowerCase();
   const squash = (value: string) =>
     value
       .normalize("NFKD")
@@ -458,51 +408,18 @@ function Results({
     [item.release.title, item.release.raw_title].some(
       (value) => !!value && ` ${squash(value)} `.includes(wanted),
     );
-  const offTopic = data.items.filter((item) => !namesBook(item)).length;
-  const showOffTopic = view.get("releaseOffTopic") === "1";
-  const filtered = data.items
+  const available = data.items
     .map((item, rank) => ({ item, rank }))
-    .filter(({ item }) => {
-      const release = item.release;
-      return (
-        (showOffTopic || namesBook(item)) &&
-        (!activeSource || sourceKey(release) === activeSource) &&
-        (!activeFormat ||
-          (activeFormat === "unknown"
-            ? !release.formats?.length
-            : release.formats?.some(
-                (value) => value.toLowerCase() === activeFormat,
-              ))) &&
-        (!hideBlocked ||
-          (!unavailableReason(item) && !item.assessment.blocked.length)) &&
-        (!needle ||
-          [
-            release.title,
-            release.raw_title,
-            ...(release.authors || []),
-            ...(release.narrators || []),
-          ].some((value) => value.toLowerCase().includes(needle)))
-      );
-    });
-  filtered.sort((a, b) => {
-    let order = 0;
-    if (activeSort === "seeds")
-      order = compareKnown(
-        a.item.release.seeders,
-        b.item.release.seeders,
-        true,
-      );
-    else if (activeSort === "smallest" || activeSort === "largest")
-      order = compareKnown(
-        a.item.release.size_bytes,
-        b.item.release.size_bytes,
-        activeSort === "largest",
-      );
-    else if (activeSort === "title")
-      order = a.item.release.title.localeCompare(b.item.release.title);
-    return order || a.rank - b.rank;
-  });
-  const filteredView = !!(needle || activeSource || activeFormat);
+    .filter(
+      ({ item }) => !unavailableReason(item) && !item.assessment.blocked.length,
+    );
+  const named = available.filter(
+    ({ item }) => namesBook(item) || item.download,
+  );
+  // When nothing names the book, plausible matches are better than an empty list.
+  const filtered = named.length
+    ? named
+    : available.filter(({ item }) => item.assessment.identity !== "unmatched");
   const visibleCount = (pageIndex + 1) * 50;
   // The top result in preferred order that is clearly this book and ready to download.
   const best =
@@ -516,11 +433,7 @@ function Results({
             canDownload(item.release.medium),
         )
       : undefined;
-  const showAll =
-    !best ||
-    view.get("releaseAll") === "1" ||
-    filteredView ||
-    activeSort !== "profile";
+  const showAll = !best || view.get("releaseAll") === "1";
   return (
     <>
       {totalSources > 0 && (
@@ -544,7 +457,7 @@ function Results({
           </div>
           <progress value={progress} max={100} aria-label="Search completion" />
           <p>
-            {data.items.length} {data.items.length === 1 ? "result" : "results"}{" "}
+            {filtered.length} {filtered.length === 1 ? "result" : "results"}{" "}
             found
           </p>
         </section>
@@ -677,104 +590,13 @@ function Results({
             <button type="button" onClick={() => setDetailId(best.id)}>
               <Info size={16} aria-hidden /> Details
             </button>
-            {!showAll && data.items.length > 1 && (
+            {!showAll && filtered.length > 1 && (
               <button
                 type="button"
                 onClick={() => updateView({ releaseAll: "1" })}
               >
-                Show all {data.items.length} results
+                Show all {filtered.length} results
               </button>
-            )}
-          </div>
-        </section>
-      )}
-      {showAll && best && view.get("releaseAll") === "1" && (
-        <button
-          type="button"
-          className="source-hide-all"
-          onClick={() => updateView({ releaseAll: null, releasePage: null })}
-        >
-          Hide other results
-        </button>
-      )}
-      {showAll && data.items.length > 0 && (
-        <section
-          className="panel release-comparison"
-          aria-label="Compare loaded releases"
-        >
-          <div className="library-filters">
-            <label className="grow">
-              <span className="sr-only">Filter title, author or narrator</span>
-              <input
-                placeholder="Filter releases…"
-                value={text}
-                maxLength={300}
-                onChange={(event) => {
-                  setText(event.target.value);
-                  setPageIndex(0);
-                }}
-              />
-            </label>
-            {showSort && (
-              <label>
-                <span className="sr-only">Sort this view</span>
-                <select
-                  value={activeSort}
-                  onChange={(event) => {
-                    setSort(event.target.value);
-                    setPageIndex(0);
-                  }}
-                >
-                  <option value="profile">Preferred order</option>
-                  {hasSize && (
-                    <option value="smallest">Smallest download</option>
-                  )}
-                  {hasSize && <option value="largest">Largest download</option>}
-                  <option value="title">Title A–Z</option>
-                </select>
-              </label>
-            )}
-
-            {showSources && (
-              <label>
-                <span className="sr-only">Result source</span>
-                <select
-                  value={activeSource}
-                  onChange={(event) => {
-                    setSource(event.target.value);
-                    setPageIndex(0);
-                  }}
-                >
-                  <option value="">All sources</option>
-                  {[...origins].map(([key, name]) => (
-                    <option key={key} value={key}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {showFormats && (
-              <label>
-                <span className="sr-only">Reported format</span>
-                <select
-                  value={activeFormat}
-                  onChange={(event) => {
-                    setFormat(event.target.value);
-                    setPageIndex(0);
-                  }}
-                >
-                  <option value="">All formats</option>
-                  {formats.map((value) => (
-                    <option key={value} value={value}>
-                      {value.toUpperCase()}
-                    </option>
-                  ))}
-                  {hasUnknownFormat && (
-                    <option value="unknown">Unknown format</option>
-                  )}
-                </select>
-              </label>
             )}
           </div>
         </section>
@@ -783,32 +605,23 @@ function Results({
         <>
           <p className="sr-only" aria-live="polite">
             {data.items.length} releases
-            {filteredView ? ` · ${filtered.length} match your filters` : ""}
             {filtered.length > 0
               ? ` · showing ${1}–${Math.min(visibleCount, filtered.length)}`
               : ""}
           </p>
-          {offTopic > 0 && (
-            <p className="notice">
-              {showOffTopic
-                ? `Showing ${offTopic} results that do not name this book. `
-                : `${offTopic} results that do not name this book are hidden. `}
-              <button
-                type="button"
-                onClick={() =>
-                  updateView({ releaseOffTopic: showOffTopic ? null : "1" })
-                }
-              >
-                {showOffTopic ? "Hide them" : "Show them"}
-              </button>
-            </p>
-          )}
-          {filteredView && !filtered.length && (
-            <p className="notice">
-              No loaded releases match these filters. Clear the filters to see
-              the other results.
-            </p>
-          )}
+          {data.status === "completed" &&
+            data.items.length > 0 &&
+            !needsRefresh &&
+            !filtered.length && (
+              <div className="source-refresh-notice" role="status">
+                <div>
+                  <strong>No matching releases found</strong>
+                </div>
+                <button disabled={refreshing} onClick={onRefresh}>
+                  {refreshing ? "Searching…" : "Retry"}
+                </button>
+              </div>
+            )}
           {!!filtered.length && (
             <div
               className="source-table-scroll"
@@ -914,7 +727,6 @@ function Results({
                                 !item.release.personal_freeleech
                               }
                               disabled={
-                                data.status !== "completed" ||
                                 !!unavailableReason(item) ||
                                 item.assessment.blocked.length > 0
                               }
@@ -960,30 +772,4 @@ function Results({
       />
     </>
   );
-}
-
-function sourceKey(release: Search["items"][number]["release"]) {
-  return release.source === "prowlarr"
-    ? `prowlarr:${release.indexer_id}`
-    : release.source;
-}
-
-function sourceName(release: Search["items"][number]["release"]) {
-  return release.source === "mam"
-    ? "MAM"
-    : release.source === "audiobookbay"
-      ? "AudiobookBay"
-      : release.source === "slskd"
-        ? "Soulseek"
-        : `${release.indexer_name || "Prowlarr"} (indexer ${release.indexer_id})`;
-}
-
-function compareKnown(
-  a: number | null | undefined,
-  b: number | null | undefined,
-  descending: boolean,
-) {
-  if (a == null) return b == null ? 0 : 1;
-  if (b == null) return -1;
-  return descending ? b - a : a - b;
 }

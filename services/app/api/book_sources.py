@@ -238,6 +238,8 @@ async def begin(
     idempotency_key: str = Header(min_length=8, max_length=200),
 ):
     operation = await start(db, user, work_id, body, idempotency_key)
+    if user.role != "viewer" and "viewed" not in operation.payload:
+        operation.payload = {**operation.payload, "viewed": True}
     await db.commit()
     return await view(db, user, operation.id)
 

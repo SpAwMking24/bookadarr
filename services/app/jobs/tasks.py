@@ -417,8 +417,10 @@ async def schedule_downloads(timestamp: int) -> None:
 )
 async def search_book_sources(operation_id: str, source: str) -> None:
     from app.domain.book_sources import run
+    from app.domain.quick_add import adopt_results
 
     await run(UUID(operation_id), source)
+    await adopt_results(UUID(operation_id))
 
 
 @tasks.task(name="lists.sync", queue="lists", retry=ShelfRetryStrategy(max_attempts=5, wait=60))
@@ -595,6 +597,14 @@ async def library_scan(user_id: str) -> None:
     from app.domain.series_gap_watch import scan_user
 
     await scan_user(UUID(user_id))
+
+
+@tasks.periodic(cron="*/10 * * * *")
+@tasks.task(name="acquisition.retry-requests", queue="metadata", retry=3)
+async def retry_requests(timestamp: int) -> None:
+    from app.domain.quick_add import schedule_retries
+
+    await schedule_retries()
 
 
 @tasks.task(name="acquisition.quick-add", queue="sources", retry=3)

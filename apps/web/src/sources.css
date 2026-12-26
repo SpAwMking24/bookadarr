@@ -1023,11 +1023,6 @@
   margin-top: 4px;
 }
 
-.source-hide-all {
-  justify-self: start;
-  margin-bottom: 12px;
-}
-
 .quick-add-formats {
   display: flex;
   flex-wrap: wrap;

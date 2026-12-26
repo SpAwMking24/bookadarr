@@ -4,7 +4,9 @@ You need Docker, and a folder for your books. Bookadarr runs as two containers: 
 
 ## 1. Save the file
 
-[Download compose.yaml](https://raw.githubusercontent.com/SpAwMking24/bookadarr/main/compose.yaml). It is the only file you need.
+[Download compose.yaml](https://raw.githubusercontent.com/SpAwMking24/bookadarr/main/compose.yaml) and save it in a new folder. Run the commands below from that folder.
+
+The file uses `ghcr.io/spawmking24/bookadarr:latest`, the stable release. For the interface and offline podcasts shown in these guides, use `ghcr.io/spawmking24/bookadarr:main` instead. This follows ongoing development. See [updates and backups](updating.md) before switching an existing installation.
 
 Change these before you start:
 

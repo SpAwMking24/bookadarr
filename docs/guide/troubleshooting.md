@@ -16,6 +16,8 @@ Start with **Settings, Logs**, or run `docker compose logs --tail=100 bookadarr`
 | Prowlarr reports a search limit | Nothing to do. Bookadarr rests that site and tries again later. See [search limits](sources.md#search-limits) |
 | A book shows **Manual selection** | No release was a safe match. Open it and choose one |
 | Podcast suggestions do not load | The server cannot reach `itunes.apple.com`. Search and suggestions both use it; podcasts you follow still work |
-| Save offline does nothing | Open Bookadarr over HTTPS |
+| No cloud button beside an episode | Check that your build supports offline podcasts and open your HTTPS address in a browser that supports offline storage |
+| A saved episode is missing | Open **Podcasts → On this device** in the browser or app you saved it in. Signing out or clearing site data removes local copies |
+| A download stops while saving offline | Check that the device has enough free space, reconnect and try saving the episode again |
 
 Still stuck? [Open an issue](https://github.com/SpAwMking24/bookadarr/issues) with the message you see and the version from Settings. Remove passwords and keys from logs first.

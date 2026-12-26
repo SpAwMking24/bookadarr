@@ -1,10 +1,20 @@
 # Bookadarr setup guides
 
-![Bookadarr library](images/library.png)
+![Discover with recent library additions and genres](images/guide/19-discover.png)
 
 Bookadarr is a self-hosted home for ebooks, audiobooks and podcasts. It finds the books you ask for, downloads them, adds them to your library, and lets you read or listen in the same app.
 
-**[Watch the setup video](https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-setup.mp4)** · [Download the Android app](https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-android.apk) · [Source code](https://github.com/SpAwMking24/bookadarr)
+The screenshots and videos follow the `:main` image. The stable `:latest` release may look different. [Compare versions](guide/updating.md#which-version-to-use) or [download the Android app](https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-android.apk).
+
+## Video guides
+
+These short videos have on-screen instructions and need no sound.
+
+| Watch | What you’ll learn |
+| --- | --- |
+| [First setup · 1 min](https://spawmking24.github.io/bookadarr/videos/setup.mp4) | Create your account, set up folders and test download connections |
+| [Discover and read · 45 sec](https://spawmking24.github.io/bookadarr/videos/discover.mp4) | Customise shelves, open a book and use the player |
+| [Offline podcasts · 45 sec](https://spawmking24.github.io/bookadarr/videos/podcasts.mp4) | Find a show, save an episode and listen offline |
 
 ## Start here
 

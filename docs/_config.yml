@@ -1,5 +1,5 @@
 title: Bookadarr
-description: Self-hosted ebook and audiobook library with automatic downloads and a built-in reader and player. Setup guides for Docker and TrueNAS.
+description: Self-hosted ebooks, audiobooks and podcasts. Docker and TrueNAS setup, captioned video guides and offline listening.
 url: https://spawmking24.github.io
 baseurl: /bookadarr
 theme: jekyll-theme-primer

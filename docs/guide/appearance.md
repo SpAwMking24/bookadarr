@@ -1,5 +1,27 @@
 # Layouts and appearance
 
+[Watch Discover and read · 45 seconds](https://spawmking24.github.io/bookadarr/videos/discover.mp4)
+
+## Find your way around Discover
+
+![Discover navigation and shelves](../images/guide/19-discover.png)
+
+**For you** contains your shelves. Choose **Browse** to filter books, **Calendar** for upcoming releases, or **Podcasts** for shows. **Lists & series** groups Collections, Awards, Your lists and Your series. On narrow screens, swipe the tab row sideways to see more.
+
+## Choose your shelves
+
+1. Open **Discover → For you**. Tap the grid button at the top right to open **Customise view**.
+2. Choose a layout and cover style, or select **Choose shelves** to change the rows.
+
+![Customise view with Choose shelves](../images/guide/20-view.png)
+
+3. Tick the rows you want, including **Podcasts**. Drag a row or use the arrows to move it.
+4. Select **Save layout**. Hiding a shelf does not remove any books or unfollow shows.
+
+![Shelf visibility, order and Save layout](../images/guide/21-shelves.png)
+
+## General settings
+
 ![General settings](../images/guide/15-general.png)
 
 Open **Settings** and choose **General** in the side menu. On a phone, Settings opens as a list; tap a page to open it and **Settings** at the top to go back.
@@ -9,4 +31,4 @@ Open **Settings** and choose **General** in the side menu. On a phone, Settings 
 - **Page layouts:** choose a list, small covers, covers or large covers for Discover, Library, Favourites, Authors and Search. Each page can also have its own cover style.
 - **Opening logo:** turn the short animation on or off.
 
-The view button at the top right changes the page you are on without going to Settings. On Discover it also has **Choose shelves**, where you show, hide and reorder the rows. Layout and covers are saved on each device, so your phone and computer can look different.
+Layout and cover styles are saved on each device, so your phone and computer can look different.

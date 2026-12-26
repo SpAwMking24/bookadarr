@@ -2,6 +2,8 @@
 
 This works on TrueNAS versions that run apps with Docker Compose.
 
+The example uses the stable `:latest` image. For the new Discover tabs and offline podcasts shown in the screenshots, change the Bookadarr image to `ghcr.io/spawmking24/bookadarr:main`. Leave the PostgreSQL image unchanged.
+
 1. Create a dataset for books and one for Bookadarr's configuration, for example `/mnt/tank/media` and `/mnt/tank/apps/bookadarr`.
 2. Open **Apps**, **Discover Apps**, the three-dot menu, then **Install via YAML**.
 3. Name the app `bookadarr` and paste the text below. Change `tank`, both passwords, the address and the user ID.

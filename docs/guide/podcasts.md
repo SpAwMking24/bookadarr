@@ -27,11 +27,23 @@ Episodes play in the same player as audiobooks, with speed, a sleep timer and lo
 
 ## Save for offline
 
-The cloud button beside an episode saves it on that phone or computer. Saved episodes are listed under **On this device** on the **Podcasts** page and play without a connection. Choose the button again to remove one.
+[Watch the offline podcast walkthrough · 45 seconds](https://spawmking24.github.io/bookadarr/videos/podcasts.mp4)
+
+1. While online, open Bookadarr over HTTPS. Find an episode and tap the **cloud** beside it. The separate tick marks it as played.
+
+   ![Cloud button beside new episodes](../images/guide/22-save.png)
+
+2. Wait for the episode to appear under **Podcasts → On this device**. A cloud with a tick means the copy is ready.
+
+   ![Saved episode under On this device](../images/guide/23-saved.png)
+
+3. When offline, open **Podcasts** on the same device and browser and press play. Tap the checked cloud to remove the copy when you no longer need it.
+
+   ![Saved episode available without a connection](../images/guide/24-offline.png)
 
 Your listening position syncs to your account when you reconnect with Bookadarr open or next open it online. Use your HTTPS address to save episodes and stay signed in. Signing out clears offline copies of both books and episodes from that device.
 
 ## Good to know
 
-- Audio passes through your server from the publisher. Nothing is stored on the server.
+- Audio streams through your server from the publisher. Saved audio stays on your device, not in the server’s book folders.
 - Your server needs to reach the internet directly. Feed addresses inside your home network are refused.

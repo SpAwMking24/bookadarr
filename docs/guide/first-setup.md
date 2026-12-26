@@ -1,8 +1,12 @@
 # First setup
 
-The setup guide opens after you create the first account. The first three steps are all you need to start downloading. You can stop at any point and return from **Settings, General**.
+After installing with [Docker Compose](install.md) or [TrueNAS](truenas.md), open the address you set as `PUBLIC_URL`. Create the first account, which is the administrator. The setup guide opens automatically.
 
-[Watch this as a video](https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-setup.mp4).
+[Watch first setup in one minute](https://spawmking24.github.io/bookadarr/videos/setup.mp4). The video uses example connections. Enter your own server addresses and credentials in Bookadarr.
+
+![Create your administrator account](../images/guide/01-create-account.png)
+
+If you have books already, start with the library folders. For automatic downloads, complete steps 2 and 3 as well. You can return to the wizard from **Settings → General**.
 
 ## 1. Library folders
 
@@ -51,3 +55,7 @@ The last page lists what is connected and what is missing. **Start browsing** ta
 ![Setup summary](../images/guide/10-ready.png)
 
 Search for a book and request it. Bookadarr searches your sources, downloads a match, and adds it to the library. Follow it under **Downloads**. If nothing matches safely, you will see a **Manual selection** button there.
+
+![Search and download progress](../images/guide/18-downloads.png)
+
+Next: [choose your Discover shelves](appearance.md), [read or listen](reading.md) or [save a podcast episode](podcasts.md#save-for-offline).

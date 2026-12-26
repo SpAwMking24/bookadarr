@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { test } from "../fixtures";
+import { test, emptyDiscoveryHome } from "../fixtures";
 
 // Regenerates the README screenshots from demo data. Run with:
 //   DOCS_SHOTS=1 npx playwright test -c playwright.ui.config.ts tests/ui/docs-screenshots.spec.ts
@@ -464,6 +464,31 @@ test("documentation screenshots", async ({ page }) => {
           work,
         })),
       };
+    else if (path === "/api/discovery/home")
+      data = {
+        ...emptyDiscoveryHome(),
+        layout: { order: ["library", "podcasts"], hidden: ["trending", "upcoming", "new-releases"] },
+      };
+    else if (path === "/api/discovery/library")
+      data = {
+        title: "Recent library additions", attribution: "Your library",
+        page: 1, status: "ready", has_more: false, stale: false,
+        items: works.slice(0, 12).map((work) => ({ work, book: work })),
+      };
+    else if (path === "/api/discovery/collections") data = emptyDiscoveryHome().index;
+    else if (path.startsWith("/api/podcasts/episodes/")) {
+      if (path.endsWith("/audio"))
+        return route.fulfill({ contentType: "audio/wav", body: wavBuf });
+      if (path.endsWith("/artwork"))
+        return route.fulfill({ contentType: "image/svg+xml", body: showSvg(0) });
+      const item = episode(0, "Crossing in the dark", 0);
+      data = {
+        asset_id: "podcast:" + item.id, podcast_id: item.podcast_id,
+        title: item.title, authors: [item.podcast_title], cover_url: item.artwork_url,
+        work_id: null, progress: null,
+        tracks: [{ index: 0, src: path + "/audio", chapters: [], duration: item.duration, format: "wav" }],
+      };
+    }
     else if (path === "/api/podcasts")
       data = {
         following: [0, 1, 4, 6, 9].map(podcast),
@@ -655,6 +680,37 @@ test("documentation screenshots", async ({ page }) => {
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.screenshot({ path: `${out}guide/${name}.png` });
   }
+
+  await page.goto("/discover");
+  await page.waitForSelector(".discovery-shelf img");
+  await page.waitForSelector(".podcast-shelf img");
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${out}guide/19-discover.png` });
+  await page.locator(".topbar .layout-menu > summary").click();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${out}guide/20-view.png` });
+  await page.locator(".topbar .layout-menu-shelves").click();
+  await page.waitForSelector(".discover-customizer");
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${out}guide/21-shelves.png` });
+  await page.goto("/podcasts");
+  const save = page.getByRole("button", { name: "Save offline: Crossing in the dark" });
+  await save.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${out}guide/22-save.png` });
+  await save.click();
+  await page.getByRole("heading", { name: "On this device" }).waitFor();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${out}guide/23-saved.png` });
+  await page.context().setOffline(true);
+  await page.getByRole("heading", { name: "Following", exact: true }).waitFor({ state: "hidden" });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${out}guide/24-offline.png` });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${out}offline-mobile.png` });
+  await page.context().setOffline(false);
 
   // 5. Mobile Library
   await page.setViewportSize({ width: 390, height: 844 });

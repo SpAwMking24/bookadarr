@@ -1,5 +1,7 @@
 # Read and listen
 
+[Watch Discover and read · 45 seconds](https://spawmking24.github.io/bookadarr/videos/discover.mp4)
+
 ![Library](../images/guide/11-library.png)
 
 Open a book to read or play it. The ebook and the audiobook sit on the same page.

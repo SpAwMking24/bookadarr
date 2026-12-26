@@ -14,6 +14,12 @@ A new version installs over the old one, and you stay signed in. Most changes ar
 
 Open Bookadarr in Safari, tap **Share**, then **Add to Home Screen**. It opens full screen like an app.
 
+## Before going offline
+
+Open your HTTPS address on the device you will use. Save a book from its details page or tap the cloud beside a podcast episode. Check **Podcasts → On this device** before leaving Wi-Fi. Stay signed in and use the same browser or app: saved files are local to it.
+
+![A saved episode on a phone without a connection](../images/offline-mobile.png)
+
 ## Away from home
 
 Your phone must be able to reach your server. Use a VPN such as Tailscale or WireGuard, or put Bookadarr behind an [HTTPS reverse proxy](../DOCKER.md#https--reverse-proxy).

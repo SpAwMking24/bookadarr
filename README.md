@@ -1,112 +1,82 @@
-<p align="center"><img src="apps/web/public/assets/bookadarr.png" width="96" alt="Bookadarr logo"></p>
+<p align="center"><img src="apps/web/public/assets/bookadarr.png" width="84" alt="Bookadarr logo"></p>
 <h1 align="center">Bookadarr</h1>
-<p align="center">A self-hosted home for ebooks, audiobooks and podcasts. Find them, download them, and read or listen in the same app.</p>
+<p align="center">A self-hosted library for ebooks, audiobooks and podcasts.</p>
 <p align="center">
-  <a href="https://github.com/SpAwMking24/bookadarr/releases/latest">Latest release</a> ·
-  <a href="https://github.com/SpAwMking24/bookadarr/wiki">Wiki and setup guides</a> ·
-  <a href="https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-setup.mp4">Setup video</a> ·
-  <a href="https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-android.apk">Android app</a>
+  <a href="#get-started">Install</a> ·
+  <a href="#video-guides">Video guides</a> ·
+  <a href="https://github.com/SpAwMking24/bookadarr/wiki">Wiki</a> ·
+  <a href="https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-android.apk">Android app</a> ·
+  <a href="https://github.com/SpAwMking24/bookadarr/releases/latest">Latest release</a>
 </p>
 
-<p align="center"><img src="docs/images/library.png" alt="Bookadarr library with book covers" width="820"></p>
+[![Discover with recent books, genres and the five main tabs](docs/images/guide/19-discover.png)](https://github.com/SpAwMking24/bookadarr/wiki/Layouts)
 
-## What it does
+Search for a title, choose ebook or audio, and Bookadarr finds a matching release, downloads it and adds it to your library. Read, listen or save a copy for a journey. Each person in the household has their own shelves and progress.
 
-- **Finds and downloads books.** Ask for a book and Bookadarr searches your sources, picks a match, downloads it and adds it to your library.
-- **Reads and plays them.** An ebook reader and an audiobook player are built in, with your place saved on every device and offline saving on your phone.
-- **Keeps both formats together.** The ebook and audiobook of a title share one page.
-- **Helps you find the next one.** Browse trending books, awards and new releases, follow authors and series, and try ebook and audio samples.
-- **Plays podcasts.** Browse popular shows by category, follow the ones you like, save episodes for offline and carry on where you stopped.
-- **Goes where you read.** Send books to a Kindle, download them in another format, or open your library in KOReader and other OPDS apps.
-- **Upgrades quietly.** Optionally fetches your preferred format when one turns up for a book you own.
-- **Follows your wish lists** from Hardcover, Open Library and CSV files.
-- **Works for a household.** Separate accounts, library access, request limits, and sign-in with OpenID Connect or Plex.
+## Get started
 
-| Works with | |
+| Where are you installing? | Start here |
 | --- | --- |
-| Sources | Prowlarr, MyAnonamouse, Soulseek (slskd), AudiobookBay |
-| Download clients | qBittorrent, Transmission, Deluge, SABnzbd, NZBGet, slskd |
-| Book details | Hardcover, Open Library, Google Books, Audible |
-| Podcasts | Apple's public directory and charts, or any feed address |
-| Notifications | Discord, ntfy, Apprise, webhooks |
+| Docker Compose | [Download compose.yaml](https://raw.githubusercontent.com/SpAwMking24/bookadarr/main/compose.yaml) and follow the [Docker guide](https://github.com/SpAwMking24/bookadarr/wiki/Install). |
+| TrueNAS | Use [Install via YAML](https://github.com/SpAwMking24/bookadarr/wiki/TrueNAS) with your own dataset paths and permissions. |
+| Already running Bookadarr? | [Back up and update](https://github.com/SpAwMking24/bookadarr/wiki/Update-and-back-up), or [set up automatic updates](https://github.com/SpAwMking24/bookadarr/wiki/Update-and-back-up#update-automatically). |
+
+**Which image?** The examples use `ghcr.io/spawmking24/bookadarr:latest` for stable releases. The screenshots and videos show `ghcr.io/spawmking24/bookadarr:main`, including the new Discover tabs and offline podcasts.
+
+After installation, [create your first account](https://github.com/SpAwMking24/bookadarr/wiki/First-setup), choose your [library folders](https://github.com/SpAwMking24/bookadarr/wiki/Library-folders), then connect a [download client](https://github.com/SpAwMking24/bookadarr/wiki/Download-clients) and [source](https://github.com/SpAwMking24/bookadarr/wiki/Download-sources). If you only want to read books you already own, you can skip the download connections.
+
+## Video guides
+
+Choose a preview to play a short MP4. Each step is captioned, so you can follow along without sound.
+
+| [First setup · 1:00](https://spawmking24.github.io/bookadarr/videos/setup.mp4) | [Discover and read · 0:45](https://spawmking24.github.io/bookadarr/videos/discover.mp4) | [Offline podcasts · 0:45](https://spawmking24.github.io/bookadarr/videos/podcasts.mp4) |
+| --- | --- | --- |
+| [![First setup video](docs/images/guide/02-library-folders.png)](https://spawmking24.github.io/bookadarr/videos/setup.mp4) | [![Customise Discover video](docs/images/guide/20-view.png)](https://spawmking24.github.io/bookadarr/videos/discover.mp4) | [![Offline podcast video](docs/images/guide/23-saved.png)](https://spawmking24.github.io/bookadarr/videos/podcasts.mp4) |
+| Create an account, choose folders and test connections. | Arrange shelves, open a book and use the player. | Find a show, save an episode and listen offline. |
+
+## Inside Bookadarr
+
+### One book, both formats
+
+Open a title to switch between its ebook and audiobook. Try available samples, change the reader’s type size or set a sleep timer in the player.
+
+[![Book page with reading, listening and offline controls](docs/images/book-detail.png)](https://github.com/SpAwMking24/bookadarr/wiki/Read-and-listen)
 
 <p align="center">
-  <img src="docs/images/ebook-reader.png" alt="Built-in ebook reader" width="410">
-  <img src="docs/images/audiobook-player.png" alt="Built-in audiobook player" width="410">
-  <img src="docs/images/podcast-discover.png" alt="Podcast discovery" width="410">
-  <img src="docs/images/guide/18-downloads.png" alt="Downloads with progress" width="410">
+  <a href="https://github.com/SpAwMking24/bookadarr/wiki/Read-and-listen#ebooks"><img src="docs/images/ebook-reader.png" alt="Two-page ebook reader" width="47%"></a>
+  <a href="https://github.com/SpAwMking24/bookadarr/wiki/Read-and-listen#audiobooks"><img src="docs/images/audiobook-player.png" alt="Audiobook player and chapters" width="47%"></a>
 </p>
+
+### Make the library yours
+
+In **Discover → For you**, open **Customise view → Choose shelves** to move or hide rows. **Lists & series** brings together Collections, Awards, Your lists and Your series.
+
+[![Library with ebook and audiobook availability on the covers](docs/images/library.png)](https://github.com/SpAwMking24/bookadarr/wiki/Layouts)
+
+### Follow shows and listen offline
+
+Find shows by category, search by name or paste an RSS feed. Tap the cloud beside an episode over HTTPS, then look in **Podcasts → On this device**. Your listening position syncs when you reconnect.
+
 <p align="center">
-  <img src="docs/images/library-mobile.png" alt="Library on a phone" width="230">
-  <img src="docs/images/ebook-reader-mobile.png" alt="Ebook reader on a phone" width="230">
-  <img src="docs/images/audiobook-player-mobile.png" alt="Audiobook player on a phone" width="230">
+  <a href="https://github.com/SpAwMking24/bookadarr/wiki/Podcasts"><img src="docs/images/podcast-discover-mobile.png" width="29%" alt="Find podcasts by category"></a>
+  <a href="https://github.com/SpAwMking24/bookadarr/wiki/Podcasts#save-for-offline"><img src="docs/images/offline-mobile.png" width="29%" alt="A saved episode ready to play without a connection"></a>
+  <a href="https://github.com/SpAwMking24/bookadarr/wiki/Read-and-listen"><img src="docs/images/audiobook-player-mobile.png" width="29%" alt="Audiobook controls on a phone"></a>
 </p>
 
-Screenshots use demo books and podcasts with generated artwork.
+Screenshots use demo books, podcast episodes and generated artwork. The setup demonstrations use example connections.
 
-## Install
+## Guides and integrations
 
-You need Docker. Save this as `compose.yaml`, then change both passwords, `PUBLIC_URL`, the user ID and the `./data` folder.
+| I want to… | Guide |
+| --- | --- |
+| Check a request | [Downloads and manual selection](https://github.com/SpAwMking24/bookadarr/wiki/Read-and-listen#follow-your-downloads) · [Failed downloads](https://github.com/SpAwMking24/bookadarr/wiki/Failed-downloads) |
+| Read on another device | [Android, iPhone and iPad](https://github.com/SpAwMking24/bookadarr/wiki/Phone-apps) · [Kindle, OPDS, conversion and upgrades](https://github.com/SpAwMking24/bookadarr/wiki/Reading-apps-and-Kindle) |
+| Bring in wish lists | [Hardcover, Open Library and CSV](https://github.com/SpAwMking24/bookadarr/wiki/Reading-accounts) |
+| Share a library | [Family accounts](https://github.com/SpAwMking24/bookadarr/wiki/Family-accounts) · [Request limits](https://github.com/SpAwMking24/bookadarr/wiki/Request-limits) · [OpenID Connect](https://github.com/SpAwMking24/bookadarr/wiki/OpenID-Connect) · [Plex](https://github.com/SpAwMking24/bookadarr/wiki/Plex-sign-in) |
+| Connect services | [Prowlarr, MyAnonamouse, Soulseek and AudiobookBay](https://github.com/SpAwMking24/bookadarr/wiki/Download-sources) · [Supported download clients](https://github.com/SpAwMking24/bookadarr/wiki/Download-clients) · [Notifications](https://github.com/SpAwMking24/bookadarr/wiki/Notifications) |
+| Maintain the server | [Server settings](https://github.com/SpAwMking24/bookadarr/wiki/Server-settings) · [Connection health](https://github.com/SpAwMking24/bookadarr/wiki/Connection-health) · [Troubleshooting](https://github.com/SpAwMking24/bookadarr/wiki/Fix-problems) · [Development](docs/DEVELOPMENT.md) |
 
-```yaml
-services:
-  bookadarr:
-    image: ghcr.io/spawmking24/bookadarr:latest
-    environment:
-      PUID: 1000
-      PGID: 1000
-      TZ: Europe/London
-      PUBLIC_URL: http://localhost:8000
-      DB_HOST: postgres
-      DB_NAME: bookadarr
-      DB_USER: bookadarr
-      DB_PASSWORD: change-me
-    volumes:
-      - ./config:/config
-      - ./data:/data
-    ports:
-      - "8000:8000"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    restart: unless-stopped
-    stop_grace_period: 35s
-
-  postgres:
-    image: postgres:18
-    environment:
-      POSTGRES_DB: bookadarr
-      POSTGRES_USER: bookadarr
-      POSTGRES_PASSWORD: change-me
-    volumes:
-      - postgres:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U bookadarr -d bookadarr"]
-      interval: 5s
-      timeout: 5s
-      retries: 12
-    restart: unless-stopped
-
-volumes:
-  postgres:
-```
-
-```sh
-mkdir -p config data && docker compose up -d
-```
-
-Open the address you set and create the first account. A setup guide takes you through the rest.
-
-[![Watch the setup video](docs/images/guide/setup-preview.gif)](https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-setup.mp4)
-
-On TrueNAS? Follow the [TrueNAS guide](https://github.com/SpAwMking24/bookadarr/wiki/TrueNAS).
-
-## Guides
-
-- [Install](https://github.com/SpAwMking24/bookadarr/wiki/Install) · [TrueNAS](https://github.com/SpAwMking24/bookadarr/wiki/TrueNAS) · [First setup](https://github.com/SpAwMking24/bookadarr/wiki/First-setup) · [Phone apps](https://github.com/SpAwMking24/bookadarr/wiki/Phone-apps)
-- [Library folders](https://github.com/SpAwMking24/bookadarr/wiki/Library-folders) · [Download clients](https://github.com/SpAwMking24/bookadarr/wiki/Download-clients) · [Sources](https://github.com/SpAwMking24/bookadarr/wiki/Download-sources) · [Reading accounts](https://github.com/SpAwMking24/bookadarr/wiki/Reading-accounts)
-- [Read and listen](https://github.com/SpAwMking24/bookadarr/wiki/Read-and-listen) · [Podcasts](https://github.com/SpAwMking24/bookadarr/wiki/Podcasts) · [Reading apps and Kindle](https://github.com/SpAwMking24/bookadarr/wiki/Reading-apps-and-Kindle) · [Layouts](https://github.com/SpAwMking24/bookadarr/wiki/Layouts) · [Family accounts](https://github.com/SpAwMking24/bookadarr/wiki/Family-accounts)
-- [Update and back up](https://github.com/SpAwMking24/bookadarr/wiki/Update-and-back-up) · [Fix problems](https://github.com/SpAwMking24/bookadarr/wiki/Fix-problems) · [Server settings](https://github.com/SpAwMking24/bookadarr/wiki/Server-settings) · [Development](docs/DEVELOPMENT.md)
+[Browse the full wiki](https://github.com/SpAwMking24/bookadarr/wiki) · [Read the guides on GitHub Pages](https://spawmking24.github.io/bookadarr/) · [Report a problem](https://github.com/SpAwMking24/bookadarr/issues)
 
 ## Origins and thanks
 

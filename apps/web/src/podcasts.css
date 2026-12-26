@@ -167,9 +167,18 @@
   font-size: 13px;
   white-space: nowrap;
 }
-.podcast-episode-actions .podcast-done {
+.podcast-episode-actions :is(.podcast-done, .podcast-save) {
+  flex: none;
   width: 36px;
   padding: 0;
+}
+.podcast-episode-actions .podcast-save {
+  font-size: 11px;
+}
+.app-shell .podcast-save[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
 }
 .podcast-header {
   display: grid;

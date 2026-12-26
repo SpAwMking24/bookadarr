@@ -16,7 +16,7 @@
 - **Reads and plays them.** An ebook reader and an audiobook player are built in, with your place saved on every device and offline saving on your phone.
 - **Keeps both formats together.** The ebook and audiobook of a title share one page.
 - **Helps you find the next one.** Browse trending books, awards and new releases, follow authors and series, and try ebook and audio samples.
-- **Plays podcasts.** Browse popular shows by category, follow the ones you like and carry on where you stopped.
+- **Plays podcasts.** Browse popular shows by category, follow the ones you like, save episodes for offline and carry on where you stopped.
 - **Goes where you read.** Send books to a Kindle, download them in another format, or open your library in KOReader and other OPDS apps.
 - **Upgrades quietly.** Optionally fetches your preferred format when one turns up for a book you own.
 - **Follows your wish lists** from Hardcover, Open Library and CSV files.

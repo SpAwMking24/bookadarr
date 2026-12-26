@@ -15,6 +15,7 @@ import "../library-lean.css";
 import { BookCard, Empty, Loading, Notice } from "../components";
 import AssetMatchForm from "../components/AssetMatchForm";
 import CollectionContents from "./CollectionContents";
+import PageTabs from "../components/PageTabs";
 import OfflineShelf from "../components/OfflineShelf";
 import { useOnline } from "../offline/useOnline";
 
@@ -84,28 +85,26 @@ export default function MyLibrary({
   return (
     <>
       <h1 className="sr-only">My Library</h1>
-      <div className="page-tabs-bar">
-        <nav className="page-tabs" aria-label="Library shelves">
-          <Link
-            to="/library"
-            aria-current={!groupView && !followingView ? "page" : undefined}
-          >
-            In my libraries
-          </Link>
-          <Link
-            to="/library?view=authors"
-            aria-current={groupView === "authors" ? "page" : undefined}
-          >
-            Authors
-          </Link>
-          <Link
-            to="/library?view=series"
-            aria-current={groupView === "series" ? "page" : undefined}
-          >
-            Series
-          </Link>
-        </nav>
-      </div>
+      <PageTabs
+        label="Library shelves"
+        tabs={[
+          {
+            to: "/library",
+            label: "In my libraries",
+            current: !groupView && !followingView,
+          },
+          {
+            to: "/library?view=authors",
+            label: "Authors",
+            current: groupView === "authors",
+          },
+          {
+            to: "/library?view=series",
+            label: "Series",
+            current: groupView === "series",
+          },
+        ]}
+      />
       {followingView ? (
         <Suspense fallback={<Loading />}>
           <Following />

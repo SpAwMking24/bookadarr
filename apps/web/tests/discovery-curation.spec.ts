@@ -54,6 +54,7 @@ test("awards, filtering, pinning and persisted layout form one discovery flow", 
     path: info.outputPath("discover-desktop.png"),
     fullPage: true,
   });
+  await page.getByRole("link", { name: "Lists & series" }).click();
   await page.getByRole("link", { name: "Awards", exact: true }).click();
   await page
     .getByRole("combobox", { name: "Year", exact: true })
@@ -94,7 +95,10 @@ test("awards, filtering, pinning and persisted layout form one discovery flow", 
     page.getByRole("button", { name: "Follow updates", exact: true }),
   ).toBeVisible();
   await page.getByRole("link", { name: "For you", exact: true }).click();
-  await page.getByRole("button", { name: "Customize", exact: true }).click();
+  await page.locator(".topbar .layout-menu > summary").click();
+  await page
+    .getByRole("button", { name: "Choose shelves", exact: true })
+    .click();
   await page.getByLabel("2025 Fiction nominees", { exact: true }).uncheck();
   await page.getByRole("button", { name: "Save layout", exact: true }).click();
   await page.reload();
@@ -157,6 +161,7 @@ test("manual list preview is bounded and mobile navigation fits", async ({
     path: info.outputPath("collection-mobile.png"),
     fullPage: true,
   });
+  await page.getByRole("link", { name: "Lists & series" }).click();
   await page.getByRole("link", { name: "Awards", exact: true }).click();
   await expect(
     page.getByRole("heading", {
@@ -225,7 +230,7 @@ test("Goodreads cards open verified Hardcover details and lists navigation is co
   ).toHaveCount(0);
   await expect(
     page
-      .getByRole("navigation", { name: "Discover navigation" })
+      .getByRole("navigation", { name: "Lists and series" })
       .getByRole("link", { name: "Your lists", exact: true }),
   ).toBeVisible();
   const link = page.getByRole("link", {

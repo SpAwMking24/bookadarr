@@ -16,6 +16,7 @@ export default function OfflineShelf({
   const needle = q.trim().toLowerCase();
   const books = useOfflineBooks().filter(
     (book) =>
+      book.medium !== "podcast" &&
       (medium === "any" || book.medium === medium) &&
       (!needle ||
         `${book.title} ${book.authors.join(" ")}`.toLowerCase().includes(needle)),

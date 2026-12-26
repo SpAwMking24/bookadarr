@@ -32,6 +32,55 @@
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--accent);
 }
+/* In the top bar the tabs use the empty space beside the page buttons. */
+.topbar-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.topbar-tabs:empty {
+  display: none;
+}
+.app-shell .topbar-tabs .page-tabs {
+  margin: 0;
+}
+.topbar:has(.page-tabs) .search {
+  flex: 0 1 280px;
+  order: 1;
+}
+.topbar:has(.page-tabs) .topbar-actions {
+  order: 2;
+}
+@media (max-width: 1100px) {
+  /* Discover has its own search, so the tabs keep the room. */
+  .topbar:has(.page-tabs) .search {
+    display: none;
+  }
+}
+/* Second level: plain text, so it never competes with the tabs above. */
+.sub-tabs {
+  display: flex;
+  flex-direction: row;
+  gap: 20px;
+  margin: 0 0 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sub-tabs a {
+  flex: none;
+  padding: 6px 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+.sub-tabs a:hover {
+  color: var(--text);
+}
+.sub-tabs a[aria-current="page"] {
+  border-color: var(--accent);
+  color: var(--text);
+}
 @media (max-width: 720px) {
   /* Drop the logo row; the page layout button sits top right. */
   .app-shell .sidebar {

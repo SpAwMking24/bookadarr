@@ -7,7 +7,6 @@
   --explore-accent: #a5b4fc;
 }
 .explore-view-heading,
-.explore-home-tools,
 .explore-detail-heading {
   display: flex;
   align-items: center;
@@ -16,8 +15,7 @@
 }
 .explore button,
 .explore .primary,
-.explore .back-link,
-.explore-home-tools a {
+.explore .back-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -36,18 +34,6 @@
   align-items: center;
   gap: 7px;
   margin: 0 0 8px;
-}
-.explore-home-tools {
-  flex-shrink: 0;
-  justify-content: flex-end;
-  font-size: 12px;
-  color: var(--muted);
-}
-.explore-home-tools button {
-  font-size: 12px;
-  border-color: transparent;
-  background: transparent;
-  padding: 6px 8px;
 }
 .explore .discovery-section {
   border: 0;

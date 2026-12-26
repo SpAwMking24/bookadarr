@@ -26,7 +26,7 @@ The player has chapters, speed, a sleep timer and lock-screen controls. It keeps
 
 ## Offline
 
-**Save ebook offline** and **Save audio offline** keep a copy on that device. Browsers only allow this when Bookadarr is opened over HTTPS.
+**Save ebook offline** and **Save audio offline** keep a copy on that device, and the cloud button does the same for a [podcast episode](podcasts.md#save-for-offline). Your place in saved audio is sent to your account when you are back online. Browsers only allow this when Bookadarr is opened over HTTPS.
 
 ## Samples
 

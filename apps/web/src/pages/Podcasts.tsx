@@ -2,7 +2,11 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Empty, Loading, Notice } from "../components";
 import { PodcastGrid, PodcastSearch } from "../components/PodcastDiscover";
-import PodcastEpisodes, { PodcastArt } from "../components/PodcastEpisodes";
+import PodcastEpisodes, {
+  PodcastArt,
+  useSavedEpisodes,
+} from "../components/PodcastEpisodes";
+import { useOnline } from "../offline/useOnline";
 import {
   podcastRequest,
   podcastsKey,
@@ -28,6 +32,27 @@ export default function Podcasts() {
       podcastRequest<PodcastResult[]>(`/search?q=${encodeURIComponent(query)}`),
   });
   const data = overview.data;
+  const online = useOnline();
+  const saved = useSavedEpisodes();
+  const savedIds = new Set(saved.map((episode) => episode.id));
+  const fresh = data?.fresh.filter((episode) => !savedIds.has(episode.id));
+  const onDevice = !!saved.length && (
+    <>
+      <h2>On this device</h2>
+      <PodcastEpisodes episodes={saved} showPodcast />
+    </>
+  );
+  if (!online)
+    return (
+      <section className="podcasts-page">
+        <h1>Podcasts</h1>
+        {onDevice || (
+          <Empty title="No saved episodes">
+            Save an episode while you are connected to play it offline.
+          </Empty>
+        )}
+      </section>
+    );
   return (
     <section className="podcasts-page">
       <h1>Podcasts</h1>
@@ -59,6 +84,7 @@ export default function Podcasts() {
               <PodcastEpisodes episodes={data.started} showPodcast />
             </>
           )}
+          {onDevice}
           {!!data?.following.length && (
             <>
               <div className="podcast-heading">
@@ -80,10 +106,10 @@ export default function Podcasts() {
               </div>
             </>
           )}
-          {!!data?.fresh.length && (
+          {!!fresh?.length && (
             <>
               <h2>New episodes</h2>
-              <PodcastEpisodes episodes={data.fresh} showPodcast />
+              <PodcastEpisodes episodes={fresh} showPodcast />
             </>
           )}
         </>

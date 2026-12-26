@@ -6,7 +6,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
@@ -249,6 +249,22 @@ async def audio(episode_id: UUID, request: Request, user: CurrentUser, db: Datab
         media_type=kind if kind.startswith("audio/") else fallback,
         headers={**headers, "Cache-Control": "private, no-store"},
     )
+
+
+@router.get("/episodes/{episode_id}/artwork")
+async def artwork(episode_id: UUID, user: CurrentUser, db: Database):
+    found, podcast, _ = await _load_episode(db, user, episode_id)
+    urls = [url for url in (found.artwork_url, podcast.artwork_url) if url]
+    await db.close()
+    for url in dict.fromkeys(urls):
+        try:
+            picture = await feeds.fetch_artwork(url)
+        except feeds.FeedError:
+            continue
+        return Response(
+            picture, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"}
+        )
+    raise HTTPException(404, "This episode has no picture")
 
 
 @router.put("/episodes/{episode_id}/progress", status_code=204)

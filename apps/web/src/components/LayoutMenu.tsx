@@ -1,15 +1,21 @@
-import { LayoutGrid } from "lucide-react";
+import { LayoutGrid, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { LayoutArea } from "../displayPreferences";
 import LayoutChoice from "./LayoutChoice";
 
-/** Changes how the page being viewed shows its books. */
+/** Discover's first page opens its shelf picker when it hears this. */
+export const chooseShelvesEvent = "bookadarr:choose-shelves";
+
+/** The one place to customise the page being viewed. */
 export default function LayoutMenu({
   area,
   phone,
+  shelves,
 }: {
   area: LayoutArea;
   phone?: boolean;
+  /** The page has shelves to show, hide and reorder. */
+  shelves?: boolean;
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -34,12 +40,25 @@ export default function LayoutMenu({
   }, []);
   return (
     <details className="layout-menu" data-phone={phone} ref={menu}>
-      <summary aria-label="Page layout" title="Page layout">
+      <summary aria-label="Customise view" title="Customise view">
         <LayoutGrid size={18} aria-hidden="true" />
       </summary>
       <div className="layout-menu-panel">
-        <strong>Layout</strong>
+        <strong>Customise view</strong>
         <LayoutChoice area={area} />
+        {shelves && (
+          <button
+            type="button"
+            className="layout-menu-shelves"
+            onClick={() => {
+              menu.current?.removeAttribute("open");
+              window.dispatchEvent(new Event(chooseShelvesEvent));
+            }}
+          >
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            Choose shelves
+          </button>
+        )}
       </div>
     </details>
   );

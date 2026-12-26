@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Pause, Play } from "lucide-react";
+import { Check, CloudCheck, CloudDownload, Pause, Play } from "lucide-react";
 import { episodeAsset } from "../api/reader";
 import {
   isFinished,
@@ -8,6 +9,16 @@ import {
   podcastsKey,
   type Episode,
 } from "../api/podcasts";
+import {
+  formatBytes,
+  offlineSupported,
+  removeOffline,
+  saveOffline,
+  useOfflineBooks,
+  useOfflineProgress,
+} from "../offline/offlineStore";
+import { useLocalPositions } from "../offline/positions";
+import { useOnline } from "../offline/useOnline";
 import { useAudioPlayer } from "./AudioPlayerContext";
 
 function length(seconds: number) {
@@ -48,6 +59,83 @@ export function PodcastArt({
   );
 }
 
+/** Episodes kept on this device, with the place reached here. */
+export function useSavedEpisodes(podcastId?: string): Episode[] {
+  const positions = useLocalPositions();
+  return useOfflineBooks().flatMap(({ assetId, episode }) => {
+    if (!episode || (podcastId && episode.podcast_id !== podcastId)) return [];
+    const place = positions[assetId];
+    return [
+      place
+        ? { ...episode, seconds: place.seconds, fraction: place.fraction }
+        : episode,
+    ];
+  });
+}
+
+/** Keeps one episode on this device, or removes it. */
+function SaveEpisode({ episode }: { episode: Episode }) {
+  const asset = episodeAsset(episode.id);
+  const saved = useOfflineBooks().find((item) => item.assetId === asset);
+  const active = useOfflineProgress()[asset];
+  const online = useOnline();
+  const [error, setError] = useState("");
+  if (!offlineSupported() || (!online && !saved)) return null;
+  const percent = active?.total
+    ? Math.min(99, Math.round((active.done / active.total) * 100))
+    : null;
+  const label = active
+    ? `Saving ${episode.title}`
+    : `${saved ? "Remove from this device" : "Save offline"}: ${episode.title}`;
+  return (
+    <>
+      <button
+        type="button"
+        className="podcast-save"
+        aria-pressed={!!saved}
+        aria-label={label}
+        title={
+          saved
+            ? `On this device (${formatBytes(saved.bytes)}). Select to remove.`
+            : "Save offline"
+        }
+        disabled={!!active}
+        onClick={() => {
+          setError("");
+          void (
+            saved
+              ? removeOffline(asset)
+              : saveOffline("podcast", asset, null, undefined, episode)
+          ).catch((reason: unknown) =>
+            setError(
+              reason instanceof Error && reason.name === "QuotaExceededError"
+                ? "This device is out of space."
+                : "Could not save this episode. Try again.",
+            ),
+          );
+        }}
+      >
+        {active ? (
+          percent === null ? (
+            "…"
+          ) : (
+            `${percent}%`
+          )
+        ) : saved ? (
+          <CloudCheck size={17} aria-hidden="true" />
+        ) : (
+          <CloudDownload size={17} aria-hidden="true" />
+        )}
+      </button>
+      {error && (
+        <small role="alert" className="muted">
+          {error}
+        </small>
+      )}
+    </>
+  );
+}
+
 /** Episodes with one play button each. Positions are saved to the account. */
 export default function PodcastEpisodes({
   episodes,
@@ -59,6 +147,7 @@ export default function PodcastEpisodes({
   const player = useAudioPlayer();
   const client = useQueryClient();
   const mark = useMutation({
+    networkMode: "always",
     mutationFn: ({ episode, done }: { episode: Episode; done: boolean }) =>
       markEpisode(episode, done),
     onSettled: () => client.invalidateQueries({ queryKey: podcastsKey }),
@@ -149,6 +238,7 @@ export default function PodcastEpisodes({
               >
                 <Check size={16} aria-hidden="true" />
               </button>
+              <SaveEpisode episode={episode} />
             </div>
           </li>
         );

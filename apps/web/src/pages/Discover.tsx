@@ -2,24 +2,15 @@ import { browseCache, refreshPending } from "../queryPolicies";
 import { usePagedQuery } from "../hooks/usePagedQuery";
 import InfiniteScroll from "../components/InfiniteScroll";
 import { HardcoverCollections } from "./CommunityLists";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Check,
-  Search,
-  Settings,
-  SlidersHorizontal,
-  Trophy,
-} from "lucide-react";
-import {
-  Link,
-  useParams,
-  useSearchParams,
-} from "react-router-dom";
+import { Check, Search, Settings, Trophy } from "lucide-react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ReturnLink } from "../components/NavigationContinuity";
 import { languageName } from "../components/LanguageSelect";
 import { api, result } from "../api/client";
 import { Loading, Notice } from "../components";
+import { chooseShelvesEvent } from "../components/LayoutMenu";
 import CustomizeDiscover, {
   type DiscoverLayout,
 } from "../components/CustomizeDiscover";
@@ -30,6 +21,7 @@ import FollowedLists, {
 } from "../components/FollowedLists";
 import DiscoverHero from "../components/DiscoverHero";
 import DiscoverHighlights from "../components/DiscoverHighlights";
+import PageTabs from "../components/PageTabs";
 import DiscoverSearch from "../components/DiscoverSearch";
 import DeferredShelf from "../components/DeferredShelf";
 import DiscoveryShelf from "../components/DiscoveryShelf";
@@ -51,13 +43,17 @@ import ReleaseCalendar, { UpcomingShelf } from "./ReleaseCalendar";
 
 const views = [
   ["home", "For you"],
-  ["series", "Your series"],
   ["browse", "Browse"],
+  ["collections", "Lists & series"],
   ["calendar", "Calendar"],
+  ["podcasts", "Podcasts"],
+] as const;
+/** Pages reached from the "Lists & series" tab. */
+const lists = [
   ["collections", "Collections"],
   ["awards", "Awards"],
   ["yours", "Your lists"],
-  ["podcasts", "Podcasts"],
+  ["series", "Your series"],
 ] as const;
 export default function Discover({ canEdit = true }: { canEdit?: boolean }) {
   const [params] = useSearchParams();
@@ -105,27 +101,35 @@ export default function Discover({ canEdit = true }: { canEdit?: boolean }) {
 function DiscoverNavigation({
   view = "home",
   collectionId,
-  children,
 }: {
   view?: string;
   collectionId?: string;
-  children?: React.ReactNode;
 }) {
+  const inLists = !!collectionId || lists.some(([key]) => key === view);
   return (
-    <div className="page-tabs-bar">
-      <nav className="page-tabs" aria-label="Discover navigation">
-        {views.map(([key, label]) => (
-          <Link
-            key={key}
-            to={key === "home" ? "/discover" : `/discover?view=${key}`}
-            aria-current={!collectionId && view === key ? "page" : undefined}
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
-      {children && <div className="page-tabs-tools">{children}</div>}
-    </div>
+    <>
+      <PageTabs
+        label="Discover navigation"
+        tabs={views.map(([key, label]) => ({
+          to: key === "home" ? "/discover" : `/discover?view=${key}`,
+          label,
+          current: key === "collections" ? inLists : view === key && !inLists,
+        }))}
+      />
+      {inLists && (
+        <nav className="sub-tabs" aria-label="Lists and series">
+          {lists.map(([key, label]) => (
+            <Link
+              key={key}
+              to={`/discover?view=${key}`}
+              aria-current={!collectionId && view === key ? "page" : undefined}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+      )}
+    </>
   );
 }
 
@@ -184,6 +188,15 @@ function Home({ canEdit }: { canEdit: boolean }) {
       setCustomizing(false);
     },
   });
+  const resetSave = save.reset;
+  useEffect(() => {
+    const open = () => {
+      resetSave();
+      setCustomizing(true);
+    };
+    window.addEventListener(chooseShelvesEvent, open);
+    return () => window.removeEventListener(chooseShelvesEvent, open);
+  }, [resetSave]);
   const award = index.data?.items.find((c) => c.category === "Fiction");
   const fantasy = index.data?.items.find((c) => c.category === "Fantasy");
   const rows: { id: string; title: string; content: React.ReactNode }[] = [];
@@ -335,28 +348,10 @@ function Home({ canEdit }: { canEdit: boolean }) {
         }
       />
       <DiscoverSearch />
-        <div className="explore-home-tools">
-          <button
-            disabled={
-              !!sources.lists.error ||
-              !!sources.collections.error ||
-              layout.isPending ||
-              index.isPending ||
-              saved.isPending ||
-              publicLists.isPending ||
-              !!layout.error ||
-              !!index.error ||
-              !!saved.error ||
-              !!publicLists.error
-            }
-            onClick={() => {
-              save.reset();
-              setCustomizing(true);
-            }}
-          >
-            <SlidersHorizontal size={15} /> Customize
-          </button>
-        </div>
+      {customizing &&
+        (sources.collections.isFetching || sources.lists.isFetching) && (
+          <p role="status">Loading available shelves…</p>
+        )}
       {account.data?.enabled && <DiscoverHero />}
       {(index.isPending || (!index.error && layout.isPending)) && <Loading />}
       {!layout.isPending &&
@@ -378,17 +373,16 @@ function Home({ canEdit }: { canEdit: boolean }) {
         )}
       {rows.length > 0 && rows.every((r) => hidden.includes(r.id)) && (
         <p className="explore-empty">
-          Your home is clear. Choose shelves in Customize or add a collection.
+          Your home is clear. Use the view button at the top to choose shelves,
+          or add a collection.
         </p>
       )}
       <Link className="back-link" to="/discover?view=yours">
         Browse all your lists →
       </Link>
       {customizing &&
-        (sources.collections.isFetching || sources.lists.isFetching) && (
-          <p role="status">Loading available shelves…</p>
-        )}
-      {customizing &&
+        home.isSuccess &&
+        !layout.isPending &&
         sources.collections.isSuccess &&
         sources.lists.isSuccess &&
         !sources.collections.isPlaceholderData &&

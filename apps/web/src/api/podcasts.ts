@@ -1,3 +1,5 @@
+import { positionSent, rememberPosition } from "../offline/positions";
+import { episodeAsset } from "./reader";
 import { plainRequest } from "./readingApps";
 
 export type Podcast = {
@@ -56,9 +58,15 @@ export const podcastRequest = <T = void>(
 
 export const isFinished = (episode: Episode) => episode.fraction >= 0.98;
 
-export function markEpisode(episode: Episode, finished: boolean) {
-  return podcastRequest(`/episodes/${episode.id}/progress`, "PUT", {
-    seconds: 0,
-    fraction: finished ? 1 : 0,
-  });
+export async function markEpisode(episode: Episode, finished: boolean) {
+  const place = { seconds: 0, fraction: finished ? 1 : 0 };
+  const asset = episodeAsset(episode.id);
+  const at = rememberPosition(asset, { track: 0, chapter: null, ...place });
+  try {
+    await podcastRequest(`/episodes/${episode.id}/progress`, "PUT", place);
+    if (at) positionSent(asset, at);
+  } catch (error) {
+    // A saved episode keeps the change and sends it later.
+    if (!at || navigator.onLine) throw error;
+  }
 }

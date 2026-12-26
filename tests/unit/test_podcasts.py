@@ -1,7 +1,10 @@
 """Podcast feeds: reading them, and refusing addresses inside the home network."""
 
+from io import BytesIO
+
 import httpx
 import pytest
+from PIL import Image
 
 from app.domain import podcast_charts, podcasts
 
@@ -161,3 +164,24 @@ async def test_chart_keeps_its_order_drops_shows_without_a_feed_and_survives_an_
     assert await podcast_charts.chart("History", transport=transport) == rows
     with pytest.raises(podcast_charts.ChartError):
         await podcast_charts.chart("", transport=transport)
+
+
+async def test_artwork_is_shrunk_and_anything_else_is_refused():
+    async def resolver(host, port):
+        return ["203.0.113.7"]
+
+    picture = BytesIO()
+    Image.new("RGBA", (1400, 1400), "red").save(picture, "PNG")
+    bodies = {"/art.png": picture.getvalue(), "/art.svg": b"<svg onload='x'/>"}
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, content=bodies[request.url.path])
+    )
+    small = await podcasts.fetch_artwork(
+        "https://cdn.example/art.png", transport=transport, resolver=resolver
+    )
+    with Image.open(BytesIO(small)) as image:
+        assert (image.format, image.size) == ("JPEG", (640, 640))
+    with pytest.raises(podcasts.FeedError):
+        await podcasts.fetch_artwork(
+            "https://cdn.example/art.svg", transport=transport, resolver=resolver
+        )

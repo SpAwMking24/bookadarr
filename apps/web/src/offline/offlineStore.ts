@@ -3,20 +3,26 @@ import { useSyncExternalStore } from "react";
 import { ApiError } from "../api/client";
 import { fetchListenBook, fetchReaderBook } from "../api/reader";
 import type { ListenBook, ReaderBook } from "../api/reader";
+import type { Episode } from "../api/podcasts";
+import { clearPositions, forgetPosition } from "./positions";
 
-/** Books the user chose to keep on this device. Files live in Cache Storage. */
+type Medium = "ebook" | "audio" | "podcast";
+
+/** Books and episodes the user chose to keep on this device. Files live in Cache Storage. */
 const OFFLINE_CACHE = "bookadarr-offline-v1";
 const INDEX_KEY = "bookadarr:offline";
 
 interface OfflineBook {
   assetId: string;
   workId: string | null;
-  medium: "ebook" | "audio";
+  medium: Medium;
   title: string;
   authors: string[];
   coverUrl: string | null;
   bytes: number;
   savedAt: string;
+  /** What the podcast pages need to list a saved episode without a connection. */
+  episode?: Episode;
 }
 
 interface OfflineProgress {
@@ -90,6 +96,7 @@ async function putStream(
   path: string,
   onBytes: (count: number) => void,
   signal?: AbortSignal,
+  onSize?: (size: number) => void,
 ): Promise<number> {
   const response = await fetch(path, { credentials: "same-origin", signal });
   if (!response.ok || !response.body)
@@ -99,6 +106,7 @@ async function putStream(
   headers.set("Content-Type", response.headers.get("Content-Type") || "application/octet-stream");
   const length = response.headers.get("Content-Length");
   if (length) headers.set("Content-Length", length);
+  if (length) onSize?.(Number(length));
   const counting = (async () => {
     const reader = forCount.getReader();
     let total = 0;
@@ -142,20 +150,24 @@ export async function refreshOfflineCovers(): Promise<void> {
 }
 
 /** Preload the reader and player code so they still open without a connection. */
-async function warmCode(medium: "ebook" | "audio") {
+async function warmCode(medium: Medium) {
   try {
     if (medium === "ebook") await import("../pages/EbookReader");
-    await import("../pages/MyLibrary");
+    if (medium === "podcast") {
+      await import("../pages/Podcasts");
+      await import("../pages/PodcastDetail");
+    } else await import("../pages/MyLibrary");
   } catch {
     // Code is also pre-cached by the service worker.
   }
 }
 
 export async function saveOffline(
-  medium: "ebook" | "audio",
+  medium: Medium,
   assetId: string,
   workId?: string | null,
   signal?: AbortSignal,
+  episode?: Episode,
 ): Promise<void> {
   if (!offlineSupported()) throw new Error("This browser cannot save books offline.");
   const cache = await caches.open(OFFLINE_CACHE);
@@ -186,6 +198,25 @@ export async function saveOffline(
         },
         signal,
       );
+    } else if (medium === "podcast") {
+      const path = episodePath(assetId);
+      const book: ListenBook = await fetchListenBook(assetId, signal);
+      ({ title, authors } = book);
+      cover = book.cover_url && `${path}/artwork`;
+      await putCover(cache, cover);
+      if (cover && !(await cache.match(cover))) cover = null;
+      bytes = await putStream(
+        cache,
+        `${path}/audio`,
+        (n) => {
+          const current = progress[assetId];
+          setProgress({ assetId, done: (current?.done || 0) + n, total }, assetId);
+        },
+        signal,
+        (size) => (total = size),
+      );
+      if (!bytes) throw new Error("The podcast's server sent an empty file.");
+      await putJson(cache, path, { ...book, cover_url: cover });
     } else {
       const book: ListenBook = await fetchListenBook(assetId, signal);
       ({ title, authors } = book);
@@ -216,6 +247,7 @@ export async function saveOffline(
       coverUrl: cover,
       bytes,
       savedAt: new Date().toISOString(),
+      ...(episode && { episode: { ...episode, artwork_url: cover } }),
     };
     writeIndex([entry, ...readIndex().filter((item) => item.assetId !== assetId)]);
   } catch (error) {
@@ -226,9 +258,17 @@ export async function saveOffline(
   }
 }
 
-async function removeFiles(medium: "ebook" | "audio", assetId: string, cache?: Cache) {
+const episodePath = (assetId: string) =>
+  `/api/podcasts/episodes/${assetId.slice("podcast:".length)}`;
+
+async function removeFiles(medium: Medium, assetId: string, cache?: Cache) {
   const store = cache || (await caches.open(OFFLINE_CACHE));
-  const prefix = medium === "ebook" ? `/api/reader/assets/${assetId}` : `/api/listen/assets/${assetId}`;
+  const prefix =
+    medium === "podcast"
+      ? episodePath(assetId)
+      : medium === "ebook"
+        ? `/api/reader/assets/${assetId}`
+        : `/api/listen/assets/${assetId}`;
   for (const request of await store.keys()) {
     const path = new URL(request.url).pathname;
     if (path === prefix || path.startsWith(`${prefix}/`)) await store.delete(request);
@@ -250,12 +290,14 @@ export async function removeOffline(assetId: string): Promise<void> {
       for (const address of coverAddresses(item.coverUrl)) await store.delete(address);
   }
   writeIndex(readIndex().filter((entry) => entry.assetId !== assetId));
+  forgetPosition(assetId);
 }
 
 /** Forget everything on this device, used when signing out. */
 export async function clearOffline(): Promise<void> {
   try {
     localStorage.removeItem(INDEX_KEY);
+    clearPositions();
     if (typeof caches !== "undefined") await caches.delete(OFFLINE_CACHE);
   } catch {
     // Nothing to clear.

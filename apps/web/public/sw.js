@@ -1,5 +1,5 @@
-/* Bookadarr service worker: app shell for offline start-up plus explicit offline books.
-   Books are only stored when the user taps "Save offline"; nothing is cached automatically. */
+/* Bookadarr service worker: app shell for offline start-up plus explicit offline books and podcast episodes.
+   They are only stored when the user taps "Save offline"; nothing is cached automatically. */
 const SHELL = "bookadarr-shell-v1";
 const OFFLINE = "bookadarr-offline-v1";
 
@@ -69,7 +69,7 @@ async function fromOffline(request) {
 }
 
 async function handleApi(request, url) {
-  const heavy = /\/api\/(reader\/assets\/[^/]+\/file|listen\/assets\/[^/]+\/tracks\/\d+)$/.test(
+  const heavy = /\/api\/(reader\/assets\/[^/]+\/file|listen\/assets\/[^/]+\/tracks\/\d+|podcasts\/episodes\/[^/]+\/(audio|artwork))$/.test(
     url.pathname,
   );
   if (heavy) {

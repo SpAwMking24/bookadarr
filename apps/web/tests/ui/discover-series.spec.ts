@@ -1,5 +1,8 @@
 import { expect, test, emptyDiscoveryHome } from "../fixtures";
 
+// The offline worker would answer API calls before these mocks do.
+test.use({ serviceWorkers: "block" });
+
 const series = (n: number) => ({
   external_id: String(n),
   name: `The Coast Chronicles ${n}`,
@@ -75,6 +78,8 @@ test("Discover series tab scrolls through saved pages without starting catalog r
         categories: [],
         archive_gaps: [],
       };
+    else if (url.pathname.startsWith("/api/podcasts"))
+      data = { categories: [], suggested: [], popular: [] };
     else if (url.pathname === "/api/lists/page") data = { items: [], total: 0 };
     else if (url.pathname === "/api/discovery/library")
       data = { items: [], has_more: false };
@@ -98,14 +103,16 @@ test("Discover series tab scrolls through saved pages without starting catalog r
   });
   await page.goto("/discover");
   const nav = page.getByRole("navigation", { name: "Discover navigation" });
+  const lists = page.getByRole("navigation", { name: "Lists and series" });
   await expect(nav).toBeVisible();
   await page.mouse.wheel(0, 3000);
   await expect(
     page.getByRole("heading", { name: "Missing from your series" }),
   ).toHaveCount(0);
   expect(pages).toEqual([]);
-  await nav.getByRole("link", { name: "Your series" }).click();
-  await expect(nav.getByRole("link", { name: "Your series" })).toHaveAttribute(
+  await nav.getByRole("link", { name: "Lists & series" }).click();
+  await lists.getByRole("link", { name: "Your series" }).click();
+  await expect(lists.getByRole("link", { name: "Your series" })).toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -127,7 +134,8 @@ test("Discover series tab scrolls through saved pages without starting catalog r
   await expect(page.getByRole("article")).toHaveCount(7);
   expect(pages).toEqual(["any:1", "any:2"]);
   await nav.getByRole("link", { name: "For you" }).click();
-  await nav.getByRole("link", { name: "Your series" }).click();
+  await nav.getByRole("link", { name: "Lists & series" }).click();
+  await lists.getByRole("link", { name: "Your series" }).click();
   await expect(page.getByRole("article")).toHaveCount(7);
   expect(pages).toEqual(["any:1", "any:2"]);
   await page.getByLabel("Find missing").selectOption("audio");
@@ -149,7 +157,7 @@ test("Discover series tab scrolls through saved pages without starting catalog r
   ).toBe(true);
   await page.goto("/discover/series");
   await expect(page).toHaveURL(/\/discover\?view=series$/);
-  await expect(nav.getByRole("link", { name: "Your series" })).toHaveAttribute(
+  await expect(lists.getByRole("link", { name: "Your series" })).toHaveAttribute(
     "aria-current",
     "page",
   );

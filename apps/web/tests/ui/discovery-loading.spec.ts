@@ -1,5 +1,8 @@
 import { expect, test, emptyDiscoveryHome } from "../fixtures";
 
+// The offline worker would answer API calls before these mocks do.
+test.use({ serviceWorkers: "block" });
+
 test("Discover starts six shelves independently and keeps pending requests when lists arrive", async ({
   page,
 }) => {
@@ -206,8 +209,11 @@ test("Discover defers full shelf enumeration until Customize and retains a selec
   ).toBeVisible();
   expect(selectedQueries).toEqual([]);
   expect(fullPages).toEqual([]);
-  await page.getByRole("button", { name: "Customize", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Customize Discover" });
+  await page.locator(".topbar .layout-menu > summary").click();
+  await page
+    .getByRole("button", { name: "Choose shelves", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Choose shelves" });
   await expect(dialog).toBeVisible();
   expect(fullPages).toEqual([1, 2, 3]);
   await dialog

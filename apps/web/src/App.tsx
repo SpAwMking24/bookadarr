@@ -40,6 +40,7 @@ import { useRequestCounts } from "./hooks/useRequestCounts";
 import { canManageOwnRequests } from "./permissions";
 import Favourites from "./pages/Favourites";
 import { clearOffline, refreshOfflineCovers } from "./offline/offlineStore";
+import { sendOfflinePositions } from "./api/reader";
 import { useOnline } from "./offline/useOnline";
 
 const AddDiscoveryList = lazy(() => import("./pages/AddDiscoveryList"));
@@ -334,6 +335,11 @@ function Shell({ auth }: { auth: Auth }) {
   const podcastDiscovery =
     location.pathname === "/discover" &&
     new URLSearchParams(location.search).get("view") === "podcasts";
+  const discoverHome =
+    location.pathname === "/discover" &&
+    !["view", "list", "shelf"].some((name) =>
+      new URLSearchParams(location.search).has(name),
+    );
   // Page layouts are for books, so podcasts leave that button out.
   const area = podcastDiscovery ? undefined : showArea(location.pathname);
   const [addingList, setAddingList] = useState(false);
@@ -352,7 +358,9 @@ function Shell({ auth }: { auth: Auth }) {
   const waiting = requestCounts?.active ?? 0;
   const online = useOnline();
   useEffect(() => {
-    if (online) void refreshOfflineCovers();
+    if (!online) return;
+    void refreshOfflineCovers();
+    void sendOfflinePositions();
   }, [online]);
   const canEdit = auth.user.role !== "viewer";
   const logout = useMutation({
@@ -388,8 +396,8 @@ function Shell({ auth }: { auth: Auth }) {
         {!online && (
           <div role="status" className="offline-banner">
             <WifiOff size={15} aria-hidden="true" />
-            <span>You are offline. Showing books saved on this device.</span>
-            {!location.pathname.startsWith("/library") && (
+            <span>You are offline. Saved books and podcasts still work.</span>
+            {!/^\/(library|podcasts)/.test(location.pathname) && (
               <Link to="/library">Open library</Link>
             )}
           </div>
@@ -461,7 +469,7 @@ function Shell({ auth }: { auth: Auth }) {
               Settings
             </NavLink>
           </nav>
-          {area && <LayoutMenu area={area} phone />}
+          {area && <LayoutMenu area={area} phone shelves={discoverHome} />}
           <ThemeToggle />
           <ApplicationRelease />
         </aside>
@@ -469,8 +477,7 @@ function Shell({ auth }: { auth: Auth }) {
           <header
             className="topbar"
             data-hide-phone={
-              location.pathname === "/discover" &&
-              !new URLSearchParams(location.search).get("view")
+              location.pathname.startsWith("/discover")
                 ? "true"
                 : undefined
             }
@@ -515,9 +522,10 @@ function Shell({ auth }: { auth: Auth }) {
                   <button type="submit">Search</button>
                 </form>
               )}
+            <div className="topbar-tabs" id="topbar-tabs" />
             <div className="topbar-actions">
-              {area && <LayoutMenu area={area} />}
-              {auth.user.role === "admin" && <ConnectionHealth />}
+              {area && <LayoutMenu area={area} shelves={discoverHome} />}
+              {online && auth.user.role === "admin" && <ConnectionHealth />}
               <div className="topbar-profile">
                 <div
                   className="avatar"

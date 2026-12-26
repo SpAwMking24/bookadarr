@@ -108,6 +108,7 @@ test("collection sources share filters and awards append on scroll", async ({
   await expect(
     page.getByRole("heading", { name: "Hardcover favorites" }),
   ).toHaveCount(0);
+  await page.getByRole("link", { name: "Lists & series" }).click();
   await page.getByRole("link", { name: "Awards", exact: true }).click();
   await expect(
     page.getByRole("heading", {

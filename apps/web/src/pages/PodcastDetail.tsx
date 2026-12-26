@@ -6,7 +6,11 @@ import {
 } from "@tanstack/react-query";
 import { Check, Plus } from "lucide-react";
 import { Loading, Notice } from "../components";
-import PodcastEpisodes, { PodcastArt } from "../components/PodcastEpisodes";
+import PodcastEpisodes, {
+  PodcastArt,
+  useSavedEpisodes,
+} from "../components/PodcastEpisodes";
+import { useOnline } from "../offline/useOnline";
 import { podcastRequest, podcastsKey, type PodcastPage } from "../api/podcasts";
 import "../podcasts.css";
 
@@ -27,6 +31,15 @@ export default function PodcastDetail() {
     onSettled: () => client.invalidateQueries({ queryKey: podcastsKey }),
   });
   const show = pages.data?.pages[0];
+  const online = useOnline();
+  const saved = useSavedEpisodes(id);
+  if (!online && saved.length)
+    return (
+      <article className="podcast-detail">
+        <h1>{saved[0].podcast_title}</h1>
+        <PodcastEpisodes episodes={saved} />
+      </article>
+    );
   if (!show) return pages.error ? <Notice error={pages.error} /> : <Loading />;
   const following = follow.isPending ? !!follow.variables : show.following;
   return (

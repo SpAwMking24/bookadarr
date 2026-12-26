@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 
 import httpx
 from defusedxml import ElementTree
+from PIL import Image
 from sqlalchemy import delete, exists, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
@@ -26,6 +27,7 @@ logger = logging.getLogger(__name__)
 AGENT = "Bookadarr podcast reader"
 MAX_FEED = 40 * 1024 * 1024
 MAX_EPISODES = 1500
+MAX_ARTWORK = 15 * 1024 * 1024
 FORMATS = {
     "audio/mpeg": "mp3",
     "audio/mp3": "mp3",
@@ -176,6 +178,42 @@ async def open_audio(key: tuple, url: str, byte_range=None, *, transport=None, r
             await streams.aclose()
 
     return response, chunks()
+
+
+async def fetch_artwork(url: str, *, transport=None, resolver=None) -> bytes:
+    """Return a small JPEG, so an episode saved on a device keeps its picture."""
+    try:
+        async with asyncio.timeout(30), AsyncExitStack() as streams:
+            client = await streams.enter_async_context(
+                httpx.AsyncClient(transport=transport, trust_env=False, timeout=15)
+            )
+            headers = {"User-Agent": AGENT, "Accept": "image/*"}
+            _, response = await _open(streams, client, url, headers, resolver)
+            if response.status_code != 200:
+                raise FeedError("The podcast's server refused the picture")
+            body = bytearray()
+            async for part in response.aiter_bytes():
+                body += part
+                if len(body) > MAX_ARTWORK:
+                    raise FeedError("That picture is too large")
+    except (httpx.HTTPError, httpx.InvalidURL, TimeoutError, UnicodeError):
+        raise FeedError("The podcast's server did not answer") from None
+    return await asyncio.to_thread(_small_jpeg, bytes(body))
+
+
+def _small_jpeg(body: bytes) -> bytes:
+    try:
+        with Image.open(BytesIO(body), formats=("JPEG", "PNG", "WEBP", "GIF")) as image:
+            if image.width * image.height > 40_000_000:
+                raise FeedError("That picture is too large")
+            image.draft("RGB", (640, 640))
+            small = image.convert("RGB")
+            small.thumbnail((640, 640))
+            output = BytesIO()
+            small.save(output, "JPEG", quality=85)
+            return output.getvalue()
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError):
+        raise FeedError("That picture could not be read") from None
 
 
 def plain_text(value: str | None, limit: int) -> str | None:

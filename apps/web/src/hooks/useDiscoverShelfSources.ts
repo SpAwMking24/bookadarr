@@ -11,9 +11,14 @@ export function useDiscoverShelfSources(
   const collectionIds = selected.filter(
     (id) =>
       !id.startsWith("personal:") &&
-      !["personal", "library", "trending", "new-releases", "upcoming"].includes(
-        id,
-      ) &&
+      ![
+        "personal",
+        "library",
+        "podcasts",
+        "trending",
+        "new-releases",
+        "upcoming",
+      ].includes(id) &&
       !known.some((collection) => collection.id === id),
   );
   const collections = useQuery<Collection[]>({

@@ -42,7 +42,7 @@ export default function CustomizeDiscover({
   }
   return (
     <BookDialog
-      title="Customize Discover"
+      title="Choose shelves"
       className="discover-customizer"
       close={() => {
         if (!busy) close();

@@ -1,4 +1,10 @@
 import { ApiError, getCsrf } from "./client";
+import {
+  localPosition,
+  positionSent,
+  rememberPosition,
+  unsentPositions,
+} from "../offline/positions";
 
 export interface ReadingProgress {
   cfi: string | null;
@@ -174,6 +180,13 @@ export interface ListenBook {
   podcast_id?: string;
 }
 
+type ListenProgress = {
+  track: number;
+  seconds: number;
+  fraction: number;
+  chapter: string | null;
+};
+
 const PODCAST = "podcast:";
 /** Player identity for an episode, beside the audiobook asset ids. */
 export const episodeAsset = (episodeId: string) => PODCAST + episodeId;
@@ -201,25 +214,71 @@ export async function fetchListenBook(
     credentials: "same-origin",
     signal,
   });
-  return readJson<ListenBook>(response);
+  return withLocalPosition(assetId, await readJson<ListenBook>(response));
+}
+
+/** Saved audio resumes from this device when it was the last place listened to. */
+function withLocalPosition(assetId: string, book: ListenBook): ListenBook {
+  const local = localPosition(assetId);
+  if (!local || Date.parse(book.progress?.updated_at || "") >= Date.parse(local.at))
+    return book;
+  return {
+    ...book,
+    progress: {
+      cfi: `track:${local.track}@${local.seconds}`,
+      fraction: local.fraction,
+      chapter: local.chapter,
+      updated_at: local.at,
+    },
+  };
 }
 
 export async function saveListenProgress(
   assetId: string,
-  progress: {
-    track: number;
-    seconds: number;
-    fraction: number;
-    chapter: string | null;
-  },
+  progress: ListenProgress,
   keepalive = false,
 ): Promise<void> {
+  const at = rememberPosition(assetId, progress);
+  const response = await putProgress(assetId, progress, keepalive);
+  if (at && response.ok) positionSent(assetId, at);
+}
+
+/** Send positions from offline listening, unless another device moved on since. */
+export async function sendOfflinePositions(): Promise<void> {
+  for (const [assetId, local] of unsentPositions()) {
+    const { at, track, seconds, fraction, chapter } = local;
+    try {
+      const response = await fetch(listenPath(assetId), {
+        credentials: "same-origin",
+      });
+      if (response.status === 404) {
+        positionSent(assetId, at);
+        continue;
+      }
+      const book = await readJson<ListenBook>(response);
+      if (Date.parse(book.progress?.updated_at || "") >= Date.parse(at)) {
+        positionSent(assetId, at);
+        continue;
+      }
+      const saved = await putProgress(assetId, { track, seconds, fraction, chapter });
+      if (saved.ok) positionSent(assetId, at);
+    } catch {
+      return; // Still offline: try again on the next connection.
+    }
+  }
+}
+
+async function putProgress(
+  assetId: string,
+  progress: ListenProgress,
+  keepalive = false,
+): Promise<Response> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
   const csrf = getCsrf();
   if (csrf) headers["X-CSRF-Token"] = csrf;
-  await fetch(`${listenPath(assetId)}/progress`, {
+  return fetch(`${listenPath(assetId)}/progress`, {
     method: "PUT",
     credentials: "same-origin",
     headers,

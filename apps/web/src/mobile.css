@@ -230,11 +230,6 @@
   .app-shell .topbar[data-hide-phone="true"] {
     display: none;
   }
-  .app-shell .explore-home-tools {
-    display: flex;
-    justify-content: flex-end;
-    margin: 6px 0 4px;
-  }
 }
 
 /* Now Playing sheet on phones: percent and chapter on top, square cover,

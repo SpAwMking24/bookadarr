@@ -68,6 +68,23 @@
   background: var(--panel);
   box-shadow: 0 18px 40px rgb(0 0 0 / 0.35);
 }
+.app-shell .layout-menu-shelves {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+}
+.app-shell .layout-menu-shelves:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
 .page-layouts {
   margin: 28px 0 0;
   padding: 0;
@@ -336,4 +353,9 @@ html[data-layout="list"] .app-shell .discovery-shelf .explore-winner {
 }
 .app-shell .empty p a {
   color: var(--accent);
+}
+
+/* Panels over the page stay readable in both themes. */
+dialog {
+  background: var(--panel);
 }

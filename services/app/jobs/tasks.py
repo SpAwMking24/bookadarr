@@ -607,6 +607,14 @@ async def retry_requests(timestamp: int) -> None:
     await schedule_retries()
 
 
+@tasks.periodic(cron="23 * * * *")
+@tasks.task(name="acquisition.library-upgrades", queue="metadata", retry=3)
+async def library_upgrades(timestamp: int) -> None:
+    from app.domain.library_upgrades import run
+
+    await run()
+
+
 @tasks.task(name="acquisition.quick-add", queue="sources", retry=3)
 async def quick_add_book(operation_id: str) -> None:
     from app.domain.quick_add import run

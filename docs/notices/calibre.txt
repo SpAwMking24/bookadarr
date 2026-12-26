@@ -1,0 +1,4 @@
+The Docker image installs the unmodified Debian package of calibre, which
+Bookadarr runs as a separate program (ebook-convert) to convert ebooks.
+calibre is licensed under the GNU General Public License, version 3.
+Source: https://github.com/kovidgoyal/calibre and https://packages.debian.org/source/bookworm/calibre

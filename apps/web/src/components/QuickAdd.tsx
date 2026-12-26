@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Download, Headphones } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -7,6 +7,7 @@ import { canStartDownload } from "../permissions";
 import { Notice } from "../components";
 import { randomUUID } from "../randomUUID";
 import { setPendingDownload } from "../hooks/useDownloadProgress";
+import BookPreview, { AudioSample, SampleBook } from "./BookPreview";
 import QuickAddStatus from "./QuickAddStatus";
 
 type Mode = "both" | "ebook" | "audio" | undefined;
@@ -235,7 +236,16 @@ export default function QuickAdd({
     setNeedsPreference(false);
     add.mutate(mode);
   }
-  if (!ebookDownload && !audioDownload) return null;
+  const pageSample = useContext(SampleBook);
+  const sample = coverFormats ? null : pageSample;
+  const claimSamples = sample?.claim;
+  const canRequest = ebookDownload || audioDownload;
+  useEffect(() => {
+    if (!claimSamples || !canRequest) return;
+    claimSamples(true);
+    return () => claimSamples(false);
+  }, [claimSamples, canRequest]);
+  if (!canRequest) return null;
   if (coverFormats)
     return (
       <div
@@ -339,27 +349,38 @@ export default function QuickAdd({
           actionLabel === "Quick add" ? "Add to library" : actionLabel
         }
       >
-        {formats.map(([mode, name, allowed]) =>
-          allowed ? (
-            <button
-              key={mode}
-              type="button"
-              className={mode === "both" ? undefined : "primary"}
-              disabled={busy}
-              onClick={() => choose(mode)}
-              title={`${name}. Finds the best match, downloads it and adds it to your library.`}
-            >
-              {mode === "ebook" ? (
-                <BookOpen size={16} aria-hidden="true" />
-              ) : mode === "audio" ? (
-                <Headphones size={16} aria-hidden="true" />
-              ) : (
-                <Download size={16} aria-hidden="true" />
-              )}
-              {busy && add.variables === mode ? "Adding…" : name}
-            </button>
-          ) : null,
-        )}
+        {formats.map(([mode, name, allowed]) => (
+          <span className="nn-split" key={mode}>
+            {allowed && (
+              <button
+                type="button"
+                className={mode === "both" ? undefined : "primary"}
+                disabled={busy}
+                onClick={() => choose(mode)}
+                title={`${name}. Finds the best match, downloads it and adds it to your library.`}
+              >
+                {mode === "ebook" ? (
+                  <BookOpen size={16} aria-hidden="true" />
+                ) : mode === "audio" ? (
+                  <Headphones size={16} aria-hidden="true" />
+                ) : (
+                  <Download size={16} aria-hidden="true" />
+                )}
+                {busy && add.variables === mode ? "Adding…" : name}
+              </button>
+            )}
+            {sample && mode === "ebook" && !owned?.ebook && (
+              <BookPreview
+                title={sample.title}
+                author={sample.author}
+                isbns={sample.isbns}
+              />
+            )}
+            {sample && mode === "audio" && !owned?.audio && (
+              <AudioSample title={sample.title} author={sample.author} />
+            )}
+          </span>
+        ))}
       </div>
       {missingPreference ? (
         <PreferencePrompt />

@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { Link } from "react-router-dom";
 import { Heart, Pencil } from "lucide-react";
 import type { Work } from "../api/client";
 import type { components } from "../api/schema";
 import BookCover from "./BookCover";
-import BookPreview, { AudioSample } from "./BookPreview";
+import BookPreview, { AudioSample, SampleBook } from "./BookPreview";
 
 type ReaderDetails = components["schemas"]["ReaderDetails"];
 
@@ -134,6 +134,17 @@ export function BookHero({
   const fitSeries = useFitLine<HTMLDivElement>([series], 8);
   const fitAuthor = useFitLine<HTMLDivElement>([authors.join("|")], 8);
   const [backdrop, setBackdrop] = useState<string>();
+  const [samplesShown, setSamplesShown] = useState(false);
+  const isbnKey = (isbns || []).join(",");
+  const sample = useMemo(
+    () => ({
+      title,
+      author: authors[0],
+      isbns: isbnKey ? isbnKey.split(",") : [],
+      claim: setSamplesShown,
+    }),
+    [title, authors[0], isbnKey],
+  );
   useEffect(() => {
     const node = coverWrap.current;
     if (!node) return;
@@ -258,9 +269,17 @@ export function BookHero({
             <ClampedSynopsis text={blurb} />
           </>
         )}
-        {children}
-        <BookPreview title={title} author={authors[0]} isbns={isbns} />
-        <AudioSample title={title} author={authors[0]} />
+        <SampleBook.Provider value={sample}>{children}</SampleBook.Provider>
+        {!samplesShown && (
+          <div className="nn-samples">
+            <span className="nn-split">
+              <BookPreview title={title} author={authors[0]} isbns={isbns} />
+            </span>
+            <span className="nn-split">
+              <AudioSample title={title} author={authors[0]} />
+            </span>
+          </div>
+        )}
       </div>
       </header>
     </>

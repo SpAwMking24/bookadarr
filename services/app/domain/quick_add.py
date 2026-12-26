@@ -166,13 +166,15 @@ async def _begin(db, user, work_id, options, key, *, dispatch):
             )
             payload["waiting_for_release"] = day.isoformat() if day else None
             operation.payload = deepcopy(payload)
-            await sync_monitor(db, user, work, operation, command["specification"])
+            if not options.upgrade_from:
+                await sync_monitor(db, user, work, operation, command["specification"])
             return operation
         await start_search(db, user, operation, intent, pending, held, payload)
-        await sync_monitor(db, user, work, operation, command["specification"])
+        if not options.upgrade_from:
+            await sync_monitor(db, user, work, operation, command["specification"])
         return operation
     work = await canonical_work(db, intent.work_id)
-    if await db.scalar(
+    if not options.upgrade_from and await db.scalar(
         select(MonitoredRelease).where(
             MonitoredRelease.owner_id == user.id, MonitoredRelease.work_id == work.id
         )
@@ -546,6 +548,8 @@ def _latest_unfinished(*conditions):
             Operation.status.in_(["held", "failed"]),
             ~Operation.payload.has_key("waiting_for_release"),
             ~Operation.payload.has_key("recovery_retirement"),
+            # Upgrades are searched on their own, slower schedule.
+            ~Operation.payload["command"]["specification"].has_key("upgrade_from"),
             ~exists().where(
                 newer.owner_id == Operation.owner_id,
                 newer.kind == KIND,

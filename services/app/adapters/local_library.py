@@ -244,7 +244,11 @@ def _folder_guess(relative: str, single: bool) -> dict:
     parts = list(PurePosixPath(relative).parts)
     title = PurePosixPath(parts[-1]).stem if single else parts[-1]
     title = re.sub(
-        r"\s*[\[(](?:unabridged|abridged|epub|m4b|mp3|retail)[\])]\s*", " ", title, flags=re.I
+        r"\s*[\[(](?:unabridged|abridged|epub|m4b|mp3|retail"
+        r"|replacement [0-9a-f]{32}|[a-z0-9]{3,4} [0-9a-f]{8})[\])]\s*",
+        " ",
+        title,
+        flags=re.I,
     ).strip()
     result = {"title": title}
     if len(parts) >= 2:

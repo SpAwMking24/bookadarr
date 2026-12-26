@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Check, Plus } from "lucide-react";
+import { ArrowRight, Check, Plus, Upload } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { api, result } from "../api/client";
 import { Notice } from "../components";
 import BookDialog from "../components/BookDialog";
+import ImportCsvList from "../components/ImportCsvList";
 import {
   CollectionBooks,
   collectionPath,
@@ -24,6 +25,7 @@ function storygraphHost(hostname: string) {
 }
 export default function AddDiscoveryList({ close }: { close: () => void }) {
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [pinned, setPinned] = useState(true);
@@ -120,6 +122,7 @@ export default function AddDiscoveryList({ close }: { close: () => void }) {
       navigate("/discover?view=yours");
     },
   });
+  if (importing) return <ImportCsvList close={close} />;
   if (creating)
     return (
       <BookDialog title="Create a list" close={close}>
@@ -275,6 +278,9 @@ export default function AddDiscoveryList({ close }: { close: () => void }) {
           </button>
           <button type="button" onClick={() => setCreating(true)}>
             Create a local list <Plus size={14} />
+          </button>
+          <button type="button" onClick={() => setImporting(true)}>
+            Import a CSV file <Upload size={14} />
           </button>
         </div>
       )}

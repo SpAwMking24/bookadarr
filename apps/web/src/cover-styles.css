@@ -448,19 +448,19 @@ dialog,
   --request-header: color-mix(in srgb, var(--surface) 70%, transparent);
 }
 
-/* Book page (wide screens): a narrower glass box with a larger jacket that
-   overhangs its top-right corner. */
+/* Book page (wide screens): the glass box lines up with the release list below, and a
+   larger jacket rises above its top edge. */
 @media (min-width: 900px) {
   .reader-page .book-detail-hero.nn-book-card {
-    width: 76%;
-    max-width: 880px;
-    grid-template-columns: minmax(0, 1fr) 130px;
+    width: 100%;
+    max-width: none;
+    grid-template-columns: minmax(0, 1fr) 250px;
     overflow: visible;
     margin-top: 28px;
   }
   .book-detail-hero.nn-book-card .reader-cover-wrap {
     width: 250px;
-    margin: -56px -120px 0 0;
+    margin: -56px 0 0;
   }
   .book-detail-hero.nn-book-card .reader-cover-wrap .book-cover {
     box-shadow: 14px 22px 40px rgb(0 0 0 / 38%);
@@ -569,4 +569,140 @@ dialog,
 }
 .hero-desc p {
   -webkit-line-clamp: 4;
+}
+
+/* Request on the left, sample on the right, in one pill. */
+.nn-split {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+}
+.nn-split:not(:has(button)) {
+  display: none;
+}
+.nn-samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 14px;
+}
+.reader-page .nn-split button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: auto;
+  min-height: 42px;
+  margin: 0;
+  padding: 10px 20px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.reader-page .nn-split button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: var(--accent);
+}
+.reader-page .nn-split button + .nn-book-preview {
+  margin-left: -1px;
+  padding-left: 14px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  font-weight: 500;
+}
+.reader-page .nn-split button:has(+ .nn-book-preview) {
+  padding-right: 14px;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.nn-sample-credit {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 12px;
+  color: var(--muted);
+  font-size: 11px;
+}
+@media (max-width: 720px) {
+  .app-shell .nn-book-actions .nn-split {
+    display: flex;
+    width: 100%;
+  }
+  .app-shell .nn-book-actions .nn-split:not(:has(button)) {
+    display: none;
+  }
+  .app-shell .nn-book-actions .nn-split button {
+    flex: 1 1 0;
+  }
+  .app-shell .nn-book-actions .nn-split .nn-sample-credit {
+    width: auto;
+    min-height: 0;
+  }
+}
+
+/* Release list: Download, then File info, on one line. */
+.source-table .source-row-actions {
+  flex-wrap: nowrap;
+  column-gap: 8px;
+}
+.source-table .source-row-actions:has(.wedge-choice, .source-download-status) {
+  flex-wrap: wrap;
+}
+.source-row-actions .release-file-info {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.app-shell .source-table button.release-title-button,
+.app-shell .source-table button.release-title-button:hover {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.source-row-actions > .release-file-info {
+  order: 1;
+}
+.source-row-actions > .wedge-choice {
+  order: 2;
+  padding-left: 0;
+}
+.source-best-download > button + button {
+  margin-left: 0;
+}
+.upgrade-settings {
+  margin-top: 32px;
+}
+.upgrade-settings .check-label {
+  margin-top: 12px;
+}
+.settings-block > .muted + button {
+  margin-top: 12px;
+}
+.source-best-download {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 720px) {
+  .app-shell .nn-book-actions .nn-split button {
+    flex: 1 1 auto;
+    gap: 6px;
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+  .app-shell .nn-book-actions .nn-split button + .nn-book-preview {
+    flex: 0 0 84px;
+    width: 84px;
+  }
 }

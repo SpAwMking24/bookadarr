@@ -449,9 +449,24 @@ async def work_audio(work_id: UUID, user: CurrentUser, db: Database):
             .distinct()
         )
     )
+    # Stay with the copy being listened to; otherwise a single M4B is the better one to open.
+    started = set(
+        await db.scalars(
+            select(ReadingProgress.asset_id).where(
+                ReadingProgress.user_id == user.id,
+                ReadingProgress.asset_id.in_([asset.id for asset in assets]),
+                ReadingProgress.fraction.between(0.005, 0.98),
+            )
+        )
+    )
     ranked = sorted(
         (a for a in assets if _audio_files(a)),
-        key=lambda a: (0 if a.state == "present" else 1, 0 if a.full_content else 1),
+        key=lambda a: (
+            a.state != "present",
+            not a.full_content,
+            a.id not in started,
+            not any(str(f.get("path", "")).lower().endswith(".m4b") for f in _audio_files(a)),
+        ),
     )
     if not ranked:
         return None

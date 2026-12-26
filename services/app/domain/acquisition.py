@@ -17,6 +17,7 @@ from pydantic import (
     model_serializer,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Bundle
 
@@ -82,6 +83,10 @@ class RequestSpec(BaseModel):
     download_constraints: DownloadConstraints | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    # Owned copies a format upgrade is meant to improve on, so they do not satisfy it.
+    upgrade_from: SkipJsonSchema[list[UUID]] = Field(
+        default_factory=list, max_length=50, exclude_if=lambda value: not value
+    )
 
     @field_validator("download_constraints")
     @classmethod
@@ -142,6 +147,11 @@ class RequestSpec(BaseModel):
                 if self.download_constraints
                 else {}
             ),
+            **(
+                {"upgrade_from": sorted(str(item) for item in self.upgrade_from)}
+                if self.upgrade_from
+                else {}
+            ),
         }
 
 
@@ -169,6 +179,8 @@ class RequestReason(BaseModel):
 def intersect_rules(left, right):
     """Intersection is safe only before source selection; it never relaxes either request."""
     if left["medium"] != right["medium"]:
+        return None
+    if left.get("upgrade_from") != right.get("upgrade_from"):
         return None
     result = dict(left)
     for field in ("version_id", "abridged"):
@@ -406,6 +418,8 @@ async def inventory_candidates(db, user, work_id):
 
 def asset_satisfies(asset, version, count, rule):
     if asset.medium != rule["medium"]:
+        return False
+    if rule.get("upgrade_from") and str(asset.id) in rule["upgrade_from"]:
         return False
     if rule["version_id"] and (not version or str(version.id) != rule["version_id"]):
         return False
@@ -702,7 +716,9 @@ async def evaluate(db, user, intent):
                 if outcome["state"] == "satisfied" and outcome["asset_id"]:
                     target.state, target.message = "satisfied", outcome["message"]
                     target.satisfied_asset_id = outcome["asset_id"]
-                    await grant_user_library_item(db, intent.owner_id, intent.work_id, outcome["medium"])
+                    await grant_user_library_item(
+                        db, intent.owner_id, intent.work_id, outcome["medium"]
+                    )
                     await record_satisfaction(db, intent, target, previous_reservation_id)
                     continue
                 target.state, target.message = "paused", "Waiting for approval"
@@ -724,7 +740,9 @@ async def evaluate(db, user, intent):
         target.satisfied_asset_id = outcome["asset_id"]
         if target.state != "wanted":
             if target.state == "satisfied" and target.satisfied_asset_id:
-                await grant_user_library_item(db, intent.owner_id, intent.work_id, outcome["medium"])
+                await grant_user_library_item(
+                    db, intent.owner_id, intent.work_id, outcome["medium"]
+                )
             await record_satisfaction(db, intent, target, previous_reservation_id)
             continue
         recovery = await db.scalar(

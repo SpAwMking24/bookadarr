@@ -56,12 +56,14 @@ from app.api import (
     metadata,
     notifications,
     oidc,
+    opds,
     operations,
     organization,
     plex,
     prowlarr,
     reader,
     reading_accounts,
+    reading_apps,
     recovery,
     release_profiles,
     releases,
@@ -238,6 +240,9 @@ def create_app() -> FastAPI:
     app.include_router(source_artifacts.router, prefix="/api")
     app.include_router(acquisition_preferences.router, prefix="/api")
     app.include_router(acquisition_selections.router, prefix="/api")
+    app.include_router(reading_apps.router, prefix="/api")
+    # Reading apps expect the catalogue at a short address, outside the browser session API.
+    app.include_router(opds.router)
     dist: Path = get_settings().web_dist
     if (dist / "assets").is_dir():
         app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")

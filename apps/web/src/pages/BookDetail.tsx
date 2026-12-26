@@ -1,4 +1,5 @@
 import { useFavourite } from "../hooks/useFavourites";
+import BookFileActions from "../components/BookFileActions";
 import SaveOffline from "../components/SaveOffline";
 import ContentSkeleton from "../components/ContentSkeleton";
 import { AuthorFollows } from "../components/FollowCatalog";
@@ -311,6 +312,13 @@ function BookDetailContent({
               medium="ebook"
               assetId={readableEbook.data.asset_id}
               workId={work.id}
+            />
+          )}
+          {readableEbook.data && (
+            <BookFileActions
+              key={readableEbook.data.asset_id}
+              assetId={readableEbook.data.asset_id}
+              format={readableEbook.data.format}
             />
           )}
           {canEdit &&

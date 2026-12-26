@@ -7,7 +7,13 @@ from fastapi import HTTPException
 from PIL import Image
 
 from app.adapters.audiobookshelf import Audiobookshelf
-from app.adapters.local_library import LOCAL_URL, encode_token, is_local, read_cover
+from app.adapters.local_library import (
+    LOCAL_URL,
+    _folder_guess,
+    encode_token,
+    is_local,
+    read_cover,
+)
 from app.domain.library_covers import fetch_cover
 from app.importing.backend import verify_backend
 
@@ -106,3 +112,19 @@ async def test_audiobook_artwork_inside_the_file_is_the_cover(tmp_path):
 def test_blank_images_are_not_covers(tmp_path):
     Image.new("RGB", (200, 300), "black").save(tmp_path / "cover.jpg")
     assert read_cover(str(tmp_path / "cover.jpg")) is None
+
+
+@pytest.mark.parametrize(
+    "folder",
+    [
+        "Shock Wave [EPUB 1a2b3c4d]",
+        f"Shock Wave [replacement {'a' * 32}]",
+        "Shock Wave (Unabridged)",
+    ],
+)
+def test_folder_labels_are_left_out_of_titles(folder):
+    assert _folder_guess(f"Clive Cussler/{folder}", False)["title"] == "Shock Wave"
+
+
+def test_folder_titles_keep_their_year():
+    assert _folder_guess("Clive Cussler/Black Wind (2004)", False)["title"] == "Black Wind (2004)"

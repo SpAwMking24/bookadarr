@@ -24,4 +24,4 @@ The player has chapters, speed, a sleep timer and lock-screen controls. It keeps
 
 ## Samples
 
-Books you do not own yet show **Read a sample** when Google Books has pages to show, and **Listen to a sample** when Apple Books has an audio clip.
+Books you do not own yet show **Sample** on the right of **Add ebook** when Google Books has pages to show, and on the right of **Add audiobook** when Apple Books has an audio clip.

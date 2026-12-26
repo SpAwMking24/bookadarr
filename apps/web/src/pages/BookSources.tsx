@@ -585,11 +585,11 @@ function Results({
               }
               disabled={false}
             />
+            <button type="button" onClick={() => setDetailId(best.id)}>
+              <Info size={16} aria-hidden /> File info
+            </button>
           </div>
           <div className="actions source-best-more">
-            <button type="button" onClick={() => setDetailId(best.id)}>
-              <Info size={16} aria-hidden /> Details
-            </button>
             {!showAll && filtered.length > 1 && (
               <button
                 type="button"
@@ -683,15 +683,12 @@ function Results({
                       <td data-label="Format">
                         <span className="release-format">
                           {item.release.formats?.join(", ").toUpperCase() ||
-                            "Unknown"}
+                            (item.release.medium === "audio"
+                              ? "Audiobook"
+                              : item.release.medium === "ebook"
+                                ? "Ebook"
+                                : "Unknown")}
                         </span>
-                        <small>
-                          {item.release.medium === "audio"
-                            ? "Audiobook"
-                            : item.release.medium === "ebook"
-                              ? "Ebook"
-                              : "Unknown medium"}
-                        </small>
                       </td>
                       <td data-label="Tags">
                         <ReleaseTags release={item.release} />
@@ -701,14 +698,6 @@ function Results({
                       </td>
                       <td className="source-actions-cell">
                         <div className="source-row-actions">
-                          <button
-                            className="release-info-button"
-                            aria-label={`Details for ${item.release.title}`}
-                            title="Release details"
-                            onClick={() => setDetailId(item.id)}
-                          >
-                            <Info size={18} />
-                          </button>
                           {canAcquire && canDownload(item.release.medium) && (
                             <SourceReleaseDownload
                               showLabel
@@ -737,6 +726,14 @@ function Results({
                               }
                             />
                           )}
+                          <button
+                            className="release-file-info"
+                            aria-label={`File info for ${item.release.title}`}
+                            title="File info"
+                            onClick={() => setDetailId(item.id)}
+                          >
+                            <Info size={16} aria-hidden="true" /> File info
+                          </button>
                         </div>
                       </td>
                     </tr>

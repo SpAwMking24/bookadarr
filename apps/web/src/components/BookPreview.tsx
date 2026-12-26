@@ -1,7 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpenText, Headphones, Pause, X } from "lucide-react";
+import { BookOpenText, Pause, Play, X } from "lucide-react";
+
+/** The book on this page, so its request buttons can carry the matching sample. */
+export const SampleBook = createContext<{
+  title: string;
+  author?: string;
+  isbns?: string[];
+  /** Tells the page the samples are already shown beside the buttons. */
+  claim: (claimed: boolean) => void;
+} | null>(null);
 
 async function findPreview(title: string, author: string, isbns: string[]) {
   const params = new URLSearchParams({ title, author });
@@ -36,9 +45,11 @@ export default function BookPreview({
       <button
         type="button"
         className="nn-book-preview"
+        aria-label="Read a sample"
+        title="Read a sample"
         onClick={() => setOpen(true)}
       >
-        <BookOpenText size={15} aria-hidden="true" /> Read a sample
+        <BookOpenText size={15} aria-hidden="true" /> Sample
       </button>
       {open && (
         <SampleReader
@@ -129,6 +140,8 @@ export function AudioSample({
       <button
         type="button"
         className="nn-book-preview"
+        aria-label={playing ? "Pause sample" : "Listen to a sample"}
+        title={playing ? "Pause sample" : "Listen to a sample"}
         aria-pressed={playing}
         onClick={() => {
           const audio = player.current;
@@ -140,9 +153,9 @@ export function AudioSample({
         {playing ? (
           <Pause size={15} aria-hidden="true" />
         ) : (
-          <Headphones size={15} aria-hidden="true" />
+          <Play size={15} aria-hidden="true" />
         )}{" "}
-        {playing ? "Pause sample" : "Listen to a sample"}
+        {playing ? "Pause" : "Sample"}
       </button>
       <audio
         ref={player}
@@ -155,7 +168,7 @@ export function AudioSample({
       />
       {playing && lookup.data.link && (
         <a
-          className="nn-book-preview muted"
+          className="nn-sample-credit"
           href={lookup.data.link}
           target="_blank"
           rel="noreferrer"

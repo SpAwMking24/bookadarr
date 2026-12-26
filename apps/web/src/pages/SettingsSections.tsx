@@ -13,6 +13,7 @@ const Preferences = lazy(() => import("./DownloadPreferences"));
 const Naming = lazy(() => import("./Organization"));
 const Recovery = lazy(() => import("./DownloadRecoverySettings"));
 const Capacity = lazy(() => import("./CapacitySettings"));
+const ReadingApps = lazy(() => import("./ReadingApps"));
 const Accounts = lazy(() => import("./Accounts"));
 
 export function settingsSections(role: string, permissions: string[] = []) {
@@ -34,6 +35,11 @@ export function settingsSections(role: string, permissions: string[] = []) {
           },
         ]
       : []),
+    {
+      id: "reading-apps",
+      title: "Reading apps & Kindle",
+      content: <ReadingApps admin={admin} />,
+    },
     ...(!admin && role !== "viewer"
       ? [
           {

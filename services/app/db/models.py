@@ -15,6 +15,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
     text,
 )
@@ -1545,3 +1546,43 @@ class ReadingProgress(Identity, Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class ReaderSettings(Base):
+    """One reader's feed password, Kindle address and upgrade choices."""
+
+    __tablename__ = "reader_settings"
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    feed_token_hash: Mapped[str | None] = mapped_column(String(64))
+    kindle_email: Mapped[str | None] = mapped_column(String(254))
+    upgrade_ebooks: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    upgrade_audio: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+
+
+class MailSettings(Base):
+    """The one outgoing mail server, stored encrypted."""
+
+    __tablename__ = "mail_settings"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    encrypted: Mapped[str] = mapped_column(Text)
+
+
+class LibraryUpgrade(Identity, Base):
+    """A search for a preferred format of a book the reader already owns."""
+
+    __tablename__ = "library_upgrades"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "work_id", "medium"),
+        CheckConstraint("medium IN ('ebook', 'audio')", name="library_upgrade_medium"),
+        CheckConstraint("state IN ('active', 'waiting', 'done')", name="library_upgrade_state"),
+    )
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    work_id: Mapped[UUID] = mapped_column(ForeignKey("works.id", ondelete="CASCADE"), index=True)
+    medium: Mapped[str] = mapped_column(String(10))
+    state: Mapped[str] = mapped_column(String(20), default="active")
+    round: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    operation_id: Mapped[UUID | None] = mapped_column(ForeignKey("operations.id"))

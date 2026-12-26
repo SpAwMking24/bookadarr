@@ -619,7 +619,11 @@ async def reject_inspected(attempt_id):
         ):
             return
         inspection = await db.get(DownloadInspection, automatic.inspection_id)
-        if not inspection or inspection.state not in {"ready", "failed"} or await has_imports(db, inspection.id):
+        if (
+            not inspection
+            or inspection.state not in {"ready", "failed"}
+            or await has_imports(db, inspection.id)
+        ):
             return
         await failed(
             db, attempt, "Inspected release rejected: wrong book, language, or incomplete content"
@@ -635,7 +639,10 @@ def replacement_folders(plan, selections):
             (
                 s
                 for s in selections
-                if s.frozen.get("download_recovery")
+                if (
+                    s.frozen.get("download_recovery")
+                    or s.frozen["requirements"].get("upgrade_from")
+                )
                 and UUID(s.frozen["origin_work_id"]) == item.work_id
                 and s.frozen["requirements"]["medium"] == item.medium
             ),
@@ -645,7 +652,12 @@ def replacement_folders(plan, selections):
             continue
         original = item.folder
         parent, _, leaf = original.rpartition("/")
-        leaf = component(leaf, 110) + " [replacement " + selection.id.hex + "]"
+        label = "replacement " + selection.id.hex
+        if not selection.frozen.get("download_recovery") and item.files:
+            # An upgrade sits beside the older format of the same book.
+            extension = item.files[0].destination.rpartition(".")[2].upper()
+            label = f"{extension} {selection.id.hex[:8]}"
+        leaf = component(leaf, 110) + f" [{label}]"
         item.folder = (parent + "/" if parent else "") + leaf
         if len(item.folder.encode()) > 1000:
             raise HTTPException(409, "Replacement library path exceeds the supported length")
@@ -671,7 +683,11 @@ async def replacement_exclusions(db, inspection_id):
         )
     )
     excluded = set()
-    for selection in selections:
+    for selection in list(selections):
+        intent = await db.get(AcquisitionIntent, selection.intent_id)
+        excluded.update(
+            UUID(item) for item in (intent.specification if intent else {}).get("upgrade_from", [])
+        )
         root_id = (selection.frozen.get("download_recovery") or {}).get("root_selection_id")
         if root_id:
             excluded.update(

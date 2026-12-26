@@ -7,6 +7,7 @@ import RouteFields from "./RouteFields";
 import { Link } from "react-router-dom";
 import ScopeFields from "./ScopeFields";
 import PreferenceFields from "./PreferenceFields";
+import UpgradeSettings from "../components/UpgradeSettings";
 import SettingHelp from "../components/SettingHelp";
 type Defaults = components["schemas"]["DefaultsView"];
 type Scope = "personal" | "installation";
@@ -70,6 +71,7 @@ export default function DownloadPreferences({
           onEdit={() => setSaved(false)}
         />
       )}
+      {!librariesOnly && scope === "personal" && <UpgradeSettings />}
     </section>
   );
 }

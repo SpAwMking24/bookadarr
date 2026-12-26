@@ -615,6 +615,14 @@ async def library_upgrades(timestamp: int) -> None:
     await run()
 
 
+@tasks.periodic(cron="37 * * * *")
+@tasks.task(name="podcasts.refresh", queue="metadata", retry=2)
+async def refresh_podcasts(timestamp: int) -> None:
+    from app.domain.podcasts import refresh
+
+    await refresh()
+
+
 @tasks.task(name="acquisition.quick-add", queue="sources", retry=3)
 async def quick_add_book(operation_id: str) -> None:
     from app.domain.quick_add import run

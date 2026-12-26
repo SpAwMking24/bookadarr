@@ -12,6 +12,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Podcast,
   Download,
   BookOpen,
   Compass,
@@ -51,6 +52,8 @@ const BookDetail = lazy(() => import("./pages/BookDetail"));
 const EbookReader = lazy(() => import("./pages/EbookReader"));
 const AudiobookPlayer = lazy(() => import("./pages/AudiobookPlayer"));
 const AuthorDetail = lazy(() => import("./pages/AuthorDetail"));
+const Podcasts = lazy(() => import("./pages/Podcasts"));
+const PodcastDetail = lazy(() => import("./pages/PodcastDetail"));
 const Series = lazy(() => import("./pages/Series"));
 const Lists = lazy(() => import("./pages/Lists"));
 const RequestsPage = lazy(() => import("./pages/Requests"));
@@ -426,6 +429,10 @@ function Shell({ auth }: { auth: Auth }) {
               <BookOpen size={19} />
               Library
             </NavLink>
+            <NavLink to="/podcasts" data-label="Podcasts">
+              <Podcast size={19} />
+              Podcasts
+            </NavLink>
             <NavLink to="/favourites" data-label="Favourites">
               <Heart size={19} />
               Favourites
@@ -720,6 +727,8 @@ function Shell({ auth }: { auth: Auth }) {
                     path="/accounts"
                     element={<SettingsRedirect to="/settings#accounts" />}
                   />
+                  <Route path="/podcasts" element={<Podcasts />} />
+                  <Route path="/podcasts/:id" element={<PodcastDetail />} />
                   <Route path="/favourites" element={<Favourites />} />
                   <Route
                     path="/library"

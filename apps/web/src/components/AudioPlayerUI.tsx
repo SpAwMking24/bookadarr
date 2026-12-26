@@ -203,7 +203,7 @@ export function AudioPlayerUI() {
         id="nn-player"
         className={`nn-player${playing ? " is-playing" : ""}${buffering ? " buffering" : ""}`}
         role="region"
-        aria-label="Audiobook player"
+        aria-label="Audio player"
       >
         <button
           type="button"

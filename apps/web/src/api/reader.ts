@@ -159,6 +159,8 @@ export interface ListenTrack {
   size: number | null;
   duration: number | null;
   chapters: ListenChapter[];
+  /** Set for podcast episodes, which are not files in the library. */
+  src?: string;
 }
 
 export interface ListenBook {
@@ -169,7 +171,16 @@ export interface ListenBook {
   cover_url: string | null;
   tracks: ListenTrack[];
   progress: ReadingProgress | null;
+  podcast_id?: string;
 }
+
+const PODCAST = "podcast:";
+/** Player identity for an episode, beside the audiobook asset ids. */
+export const episodeAsset = (episodeId: string) => PODCAST + episodeId;
+const listenPath = (assetId: string) =>
+  assetId.startsWith(PODCAST)
+    ? `/api/podcasts/episodes/${assetId.slice(PODCAST.length)}`
+    : `/api/listen/assets/${assetId}`;
 
 export async function fetchWorkAudio(
   workId: string,
@@ -186,7 +197,7 @@ export async function fetchListenBook(
   assetId: string,
   signal?: AbortSignal,
 ): Promise<ListenBook> {
-  const response = await fetch(`/api/listen/assets/${assetId}`, {
+  const response = await fetch(listenPath(assetId), {
     credentials: "same-origin",
     signal,
   });
@@ -208,11 +219,15 @@ export async function saveListenProgress(
   };
   const csrf = getCsrf();
   if (csrf) headers["X-CSRF-Token"] = csrf;
-  await fetch(`/api/listen/assets/${assetId}/progress`, {
+  await fetch(`${listenPath(assetId)}/progress`, {
     method: "PUT",
     credentials: "same-origin",
     headers,
-    body: JSON.stringify(progress),
+    body: JSON.stringify(
+      assetId.startsWith(PODCAST)
+        ? { seconds: progress.seconds, fraction: progress.fraction }
+        : progress,
+    ),
     keepalive,
   });
 }

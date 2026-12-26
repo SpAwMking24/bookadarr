@@ -13,6 +13,7 @@ Bookadarr is a self-hosted home for ebooks and audiobooks. It finds the books yo
 3. [Read and listen](guide/reading.md)
 4. [Phone apps](guide/phone.md)
 5. [Other reading apps, Kindle and upgrades](guide/reading-apps.md)
+6. [Podcasts](guide/podcasts.md)
 
 ## Set up each part
 

@@ -50,6 +50,7 @@ async def recover_stalled_jobs() -> None:
                 "acquisition.auto-select",
                 "acquisition.quick-add",
                 "acquisition.library-upgrades",
+                "podcasts.refresh",
                 "acquisition.pack-dispatch",
                 "lists.sync",
                 "discovery.schedule",

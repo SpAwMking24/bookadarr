@@ -1586,3 +1586,62 @@ class LibraryUpgrade(Identity, Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     next_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     operation_id: Mapped[UUID | None] = mapped_column(ForeignKey("operations.id"))
+
+
+class Podcast(Identity, Base):
+    """One feed, shared by everyone who follows it."""
+
+    __tablename__ = "podcasts"
+    feed_url: Mapped[str] = mapped_column(Text, unique=True)
+    title: Mapped[str] = mapped_column(String(500))
+    author: Mapped[str | None] = mapped_column(String(500))
+    description: Mapped[str | None] = mapped_column(Text)
+    artwork_url: Mapped[str | None] = mapped_column(Text)
+    etag: Mapped[str | None] = mapped_column(String(500))
+    last_modified: Mapped[str | None] = mapped_column(String(200))
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(String(300))
+
+
+class PodcastEpisode(Identity, Base):
+    __tablename__ = "podcast_episodes"
+    __table_args__ = (
+        UniqueConstraint("podcast_id", "guid"),
+        Index("ix_podcast_episodes_newest", "podcast_id", "published_at"),
+    )
+    podcast_id: Mapped[UUID] = mapped_column(ForeignKey("podcasts.id", ondelete="CASCADE"))
+    # A hash, because publishers use anything from numbers to very long addresses.
+    guid: Mapped[str] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(String(500))
+    description: Mapped[str | None] = mapped_column(Text)
+    artwork_url: Mapped[str | None] = mapped_column(Text)
+    audio_url: Mapped[str] = mapped_column(Text)
+    audio_format: Mapped[str] = mapped_column(String(20))
+    duration: Mapped[int | None] = mapped_column(Integer)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PodcastFollow(Base):
+    __tablename__ = "podcast_follows"
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    podcast_id: Mapped[UUID] = mapped_column(
+        ForeignKey("podcasts.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    followed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class PodcastProgress(Base):
+    __tablename__ = "podcast_progress"
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    episode_id: Mapped[UUID] = mapped_column(
+        ForeignKey("podcast_episodes.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    seconds: Mapped[float] = mapped_column(Float)
+    fraction: Mapped[float] = mapped_column(Float)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

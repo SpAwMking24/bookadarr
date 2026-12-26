@@ -99,7 +99,7 @@ On TrueNAS? Follow the [TrueNAS guide](docs/guide/truenas.md).
 
 - [Install](docs/guide/install.md) · [TrueNAS](docs/guide/truenas.md) · [First setup](docs/guide/first-setup.md) · [Phone apps](docs/guide/phone.md)
 - [Library folders](docs/guide/folders.md) · [Download clients](docs/DOWNLOAD-CLIENTS.md) · [Sources](docs/guide/sources.md) · [Reading accounts](docs/guide/reading-accounts.md)
-- [Read and listen](docs/guide/reading.md) · [Layouts](docs/guide/appearance.md) · [Family accounts](docs/guide/accounts.md)
+- [Read and listen](docs/guide/reading.md) · [Podcasts](docs/guide/podcasts.md) · [Layouts](docs/guide/appearance.md) · [Family accounts](docs/guide/accounts.md)
 - [Update and back up](docs/guide/updating.md) · [Fix problems](docs/guide/troubleshooting.md) · [Server settings](docs/DOCKER.md) · [Development](docs/DEVELOPMENT.md)
 
 ## Origins and thanks

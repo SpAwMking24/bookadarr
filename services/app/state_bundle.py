@@ -24,7 +24,7 @@ from app.config import Settings, get_settings
 from app.db.models import Base
 from app.recovery import MAINTENANCE_LOCK
 
-SCHEMA = "0083_reading_apps_and_upgrades"
+SCHEMA = "0084_podcasts"
 CONFIG_FIELDS = {
     "public_url",
     "cookie_secure",

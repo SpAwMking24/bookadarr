@@ -311,7 +311,9 @@ export function AudioPlayerProvider({ children }: { children: ReactNode }) {
     if (!el || !currentBook || !tr) return;
 
     fileIdxRef.current = trackArrayIndex;
-    const src = `/api/listen/assets/${currentBook.asset_id}/tracks/${tr.index}`;
+    const src =
+      currentBook.tracks[trackArrayIndex]?.src ??
+      `/api/listen/assets/${currentBook.asset_id}/tracks/${tr.index}`;
     el.src = src;
 
     await new Promise<void>((resolve, reject) => {

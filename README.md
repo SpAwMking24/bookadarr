@@ -3,7 +3,7 @@
 <p align="center">A self-hosted home for ebooks, audiobooks and podcasts. Find them, download them, and read or listen in the same app.</p>
 <p align="center">
   <a href="https://github.com/SpAwMking24/bookadarr/releases/latest">Latest release</a> ·
-  <a href="https://spawmking24.github.io/bookadarr/">Setup guides</a> ·
+  <a href="https://github.com/SpAwMking24/bookadarr/wiki">Wiki and setup guides</a> ·
   <a href="https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-setup.mp4">Setup video</a> ·
   <a href="https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-android.apk">Android app</a>
 </p>
@@ -99,14 +99,14 @@ Open the address you set and create the first account. A setup guide takes you t
 
 [![Watch the setup video](docs/images/guide/setup-preview.gif)](https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-setup.mp4)
 
-On TrueNAS? Follow the [TrueNAS guide](docs/guide/truenas.md).
+On TrueNAS? Follow the [TrueNAS guide](https://github.com/SpAwMking24/bookadarr/wiki/TrueNAS).
 
 ## Guides
 
-- [Install](docs/guide/install.md) · [TrueNAS](docs/guide/truenas.md) · [First setup](docs/guide/first-setup.md) · [Phone apps](docs/guide/phone.md)
-- [Library folders](docs/guide/folders.md) · [Download clients](docs/DOWNLOAD-CLIENTS.md) · [Sources](docs/guide/sources.md) · [Reading accounts](docs/guide/reading-accounts.md)
-- [Read and listen](docs/guide/reading.md) · [Podcasts](docs/guide/podcasts.md) · [Reading apps and Kindle](docs/guide/reading-apps.md) · [Layouts](docs/guide/appearance.md) · [Family accounts](docs/guide/accounts.md)
-- [Update and back up](docs/guide/updating.md) · [Fix problems](docs/guide/troubleshooting.md) · [Server settings](docs/DOCKER.md) · [Development](docs/DEVELOPMENT.md)
+- [Install](https://github.com/SpAwMking24/bookadarr/wiki/Install) · [TrueNAS](https://github.com/SpAwMking24/bookadarr/wiki/TrueNAS) · [First setup](https://github.com/SpAwMking24/bookadarr/wiki/First-setup) · [Phone apps](https://github.com/SpAwMking24/bookadarr/wiki/Phone-apps)
+- [Library folders](https://github.com/SpAwMking24/bookadarr/wiki/Library-folders) · [Download clients](https://github.com/SpAwMking24/bookadarr/wiki/Download-clients) · [Sources](https://github.com/SpAwMking24/bookadarr/wiki/Download-sources) · [Reading accounts](https://github.com/SpAwMking24/bookadarr/wiki/Reading-accounts)
+- [Read and listen](https://github.com/SpAwMking24/bookadarr/wiki/Read-and-listen) · [Podcasts](https://github.com/SpAwMking24/bookadarr/wiki/Podcasts) · [Reading apps and Kindle](https://github.com/SpAwMking24/bookadarr/wiki/Reading-apps-and-Kindle) · [Layouts](https://github.com/SpAwMking24/bookadarr/wiki/Layouts) · [Family accounts](https://github.com/SpAwMking24/bookadarr/wiki/Family-accounts)
+- [Update and back up](https://github.com/SpAwMking24/bookadarr/wiki/Update-and-back-up) · [Fix problems](https://github.com/SpAwMking24/bookadarr/wiki/Fix-problems) · [Server settings](https://github.com/SpAwMking24/bookadarr/wiki/Server-settings) · [Development](docs/DEVELOPMENT.md)
 
 ## Origins and thanks
 

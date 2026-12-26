@@ -45,6 +45,7 @@ import {
   genreLabel,
   useCollections,
 } from "../components/DiscoveryCollections";
+import PodcastDiscover, { PodcastShelf } from "../components/PodcastDiscover";
 import AuthorsBrowse from "../components/AuthorsBrowse";
 import ReleaseCalendar, { UpcomingShelf } from "./ReleaseCalendar";
 
@@ -56,6 +57,7 @@ const views = [
   ["collections", "Collections"],
   ["awards", "Awards"],
   ["yours", "Your lists"],
+  ["podcasts", "Podcasts"],
 ] as const;
 export default function Discover({ canEdit = true }: { canEdit?: boolean }) {
   const [params] = useSearchParams();
@@ -89,6 +91,8 @@ export default function Discover({ canEdit = true }: { canEdit?: boolean }) {
         <ReleaseCalendar canEdit={canEdit} />
       ) : view === "yours" ? (
         <YourLists canEdit={canEdit} />
+      ) : view === "podcasts" ? (
+        <PodcastDiscover />
       ) : view === "series" ? (
         <SeriesContinuation canEdit={canEdit} />
       ) : (
@@ -259,6 +263,11 @@ function Home({ canEdit }: { canEdit: boolean }) {
       title: "Upcoming releases",
       content: <UpcomingShelf canEdit={canEdit} />,
     });
+  rows.push({
+    id: "podcasts",
+    title: "Podcasts",
+    content: <PodcastShelf />,
+  });
   for (const c of sources.collections.data || []) {
     if (layout.data?.order?.includes(c.id) && !rows.some((r) => r.id === c.id))
       rows.push({

@@ -260,11 +260,13 @@ def parse_feed(body: bytes) -> tuple[dict, list[dict]]:
         return re.sub(r"(?i)^http://", "https://", found) if found else None
 
     top = _fields(channel)
+    category = top.get("itunes:category")
     show = {
         "title": plain_text(text(top, "title", "itunes:title"), 500) or "Untitled podcast",
         "author": plain_text(text(top, "itunes:author", "managingeditor"), 500),
         "description": plain_text(text(top, "description", "itunes:summary"), 6000),
         "artwork_url": image(top),
+        "category": plain_text(category.get("text"), 100) if category is not None else None,
     }
     episodes = {}
     for item in channel.iter("item"):

@@ -1597,6 +1597,7 @@ class Podcast(Identity, Base):
     author: Mapped[str | None] = mapped_column(String(500))
     description: Mapped[str | None] = mapped_column(Text)
     artwork_url: Mapped[str | None] = mapped_column(Text)
+    category: Mapped[str | None] = mapped_column(String(100))
     etag: Mapped[str | None] = mapped_column(String(500))
     last_modified: Mapped[str | None] = mapped_column(String(200))
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -1,0 +1,118 @@
+/* Settings: a side menu on wide screens, a list that opens each page on phones. */
+.app-shell .settings-page {
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  gap: 40px;
+  align-items: start;
+  max-width: 1240px;
+}
+.settings-menu {
+  position: sticky;
+  top: 24px;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.settings-menu nav {
+  display: block;
+  padding: 0;
+  overflow: visible;
+}
+.settings-menu-group {
+  margin-bottom: 20px;
+}
+.settings-menu h2 {
+  margin: 0 0 6px;
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.app-shell .settings-menu :is(a, .settings-menu-signout) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+  text-decoration: none;
+}
+.settings-menu svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+.app-shell .settings-menu :is(a, .settings-menu-signout):hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.settings-menu .settings-menu-arrow,
+.app-shell .settings-back {
+  display: none;
+}
+@media (min-width: 721px) {
+  /* The top bar already has Sign out here. */
+  .app-shell .settings-menu .settings-menu-signout {
+    display: none;
+  }
+  .app-shell .settings-menu a[aria-current="page"] {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .settings-menu a[aria-current="page"] svg {
+    color: var(--accent);
+  }
+}
+
+.settings-main {
+  min-width: 0;
+}
+@media (max-width: 960px) and (min-width: 721px) {
+  .app-shell .settings-page {
+    grid-template-columns: 188px minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+@media (max-width: 720px) {
+  .app-shell .settings-page {
+    display: block;
+  }
+  .settings-menu {
+    position: static;
+    max-height: none;
+  }
+  .settings-page[data-open] > .settings-menu,
+  .settings-page:not([data-open]) > .settings-main {
+    display: none;
+  }
+  .app-shell .settings-menu :is(a, .settings-menu-signout) {
+    min-height: 48px;
+    font-size: 16px;
+  }
+  .settings-menu .settings-menu-arrow {
+    display: block;
+    margin-left: auto;
+  }
+  .settings-menu h2 {
+    font-size: 13px;
+  }
+  .app-shell .settings-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    margin: 0 0 6px -4px;
+    color: var(--accent);
+    font-size: 15px;
+    text-decoration: none;
+  }
+}

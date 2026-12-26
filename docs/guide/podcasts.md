@@ -1,12 +1,25 @@
 # Podcasts
 
-Open **Podcasts** in the menu and search by name. Search uses Apple's public podcast directory and needs no account or key.
+![Podcasts](../images/guide/16-podcasts.png)
 
-If a podcast is not listed, paste its feed address (the RSS link from the publisher) into the same box.
+## Find something to listen to
+
+Open **Discover** and choose **Podcasts**.
+
+![Podcast discovery](../images/guide/17-podcast-discover.png)
+
+- **Popular** shows what is popular in the UK. Choose a category, such as Books, History or Science, to narrow it down.
+- Once you follow a podcast, **Because you follow** suggests more from the same category.
+- The search box finds a podcast by name.
+- Discover also has a podcast row on its first page. Use **Customize** there to move or hide it.
+
+Suggestions and search come from Apple's public podcast directory and need no account or key.
+
+If a podcast is not listed, paste its feed address (the RSS link from the publisher) into the search box.
 
 ## Follow a podcast
 
-Open it and choose **Follow**. New episodes are checked every hour and appear under **New episodes**. Following is separate for each account.
+Open it and choose **Follow**. New episodes are checked every hour and appear under **New episodes** on the **Podcasts** page. Following is separate for each account.
 
 ## Listen
 

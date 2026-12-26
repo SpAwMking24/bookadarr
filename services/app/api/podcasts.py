@@ -1,5 +1,6 @@
 """Find, follow and play podcasts."""
 
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -12,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.api.dependencies import CurrentUser, Database
 from app.db.models import Podcast, PodcastEpisode, PodcastFollow, PodcastProgress
+from app.domain import podcast_charts as charts
 from app.domain import podcasts as feeds
 
 router = APIRouter(prefix="/podcasts", tags=["podcasts"], include_in_schema=False)
@@ -130,16 +132,48 @@ async def search(user: CurrentUser, q: str = Query(min_length=1, max_length=200)
         rows = response.json().get("results", [])
     except (httpx.HTTPError, ValueError, AttributeError):
         raise HTTPException(503, "Podcast search is not answering. Try again") from None
-    return [
-        {
-            "feed_url": row["feedUrl"],
-            "title": row.get("collectionName") or "Untitled podcast",
-            "author": row.get("artistName"),
-            "artwork_url": row.get("artworkUrl600") or row.get("artworkUrl100"),
-        }
-        for row in rows
-        if isinstance(row, dict) and row.get("feedUrl")
-    ]
+    return [charts.shown(row) for row in rows if isinstance(row, dict) and row.get("feedUrl")]
+
+
+@router.get("/discover")
+async def discover(user: CurrentUser, db: Database, category: str = Query("", max_length=100)):
+    """Popular podcasts, with picks from the categories this listener follows most."""
+    if category and category not in charts.CATEGORIES:
+        raise HTTPException(422, "Choose one of the listed categories")
+    followed = (
+        await db.execute(
+            select(Podcast.feed_url, Podcast.title, Podcast.category)
+            .join(PodcastFollow, PodcastFollow.podcast_id == Podcast.id)
+            .where(PodcastFollow.user_id == user.id)
+        )
+    ).all()
+    await db.close()
+    known = {row.feed_url for row in followed} | {row.title.casefold() for row in followed}
+
+    def new(rows):
+        return [
+            row
+            for row in rows
+            if row["feed_url"] not in known and row["title"].casefold() not in known
+        ]
+
+    async def suggested(name):
+        try:
+            return {"category": name, "items": new(await charts.chart(name))[:20]}
+        except charts.ChartError:
+            return {"category": name, "items": []}
+
+    try:
+        popular = await charts.chart(category)
+    except charts.ChartError:
+        raise HTTPException(503, "Podcast charts are not answering. Try again") from None
+    liked = Counter(row.category for row in followed if row.category in charts.CATEGORIES)
+    picks = [] if category else [await suggested(name) for name, _ in liked.most_common(2)]
+    return {
+        "categories": list(charts.CATEGORIES),
+        "suggested": [pick for pick in picks if pick["items"]],
+        "popular": new(popular),
+    }
 
 
 @router.post("")

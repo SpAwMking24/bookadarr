@@ -1,4 +1,18 @@
 import { lazy } from "react";
+import {
+  BookOpen,
+  Bell,
+  Database,
+  Download,
+  FileText,
+  Library,
+  ListChecks,
+  PenLine,
+  Search,
+  SlidersHorizontal,
+  Smartphone,
+  Users,
+} from "lucide-react";
 import SettingsGroup from "../components/SettingsGroup";
 
 const Notifications = lazy(() => import("./Notifications"));
@@ -15,6 +29,42 @@ const Recovery = lazy(() => import("./DownloadRecoverySettings"));
 const Capacity = lazy(() => import("./CapacitySettings"));
 const ReadingApps = lazy(() => import("./ReadingApps"));
 const Accounts = lazy(() => import("./Accounts"));
+
+/** Side menu order, with the icon and heading for each page. */
+export const settingsMenu = [
+  {
+    title: "Your account",
+    items: [
+      { id: "display", icon: SlidersHorizontal },
+      { id: "reading", icon: BookOpen },
+      { id: "reading-apps", icon: Smartphone },
+      { id: "notifications", icon: Bell },
+    ],
+  },
+  {
+    title: "Library",
+    items: [
+      { id: "libraries", icon: Library },
+      { id: "catalog", icon: Database },
+      { id: "naming", icon: PenLine },
+    ],
+  },
+  {
+    title: "Downloads",
+    items: [
+      { id: "sources", icon: Search },
+      { id: "downloaders", icon: Download },
+      { id: "preferences", icon: ListChecks },
+    ],
+  },
+  {
+    title: "Server",
+    items: [
+      { id: "accounts", icon: Users },
+      { id: "logs", icon: FileText },
+    ],
+  },
+];
 
 export function settingsSections(role: string, permissions: string[] = []) {
   const admin = role === "admin";

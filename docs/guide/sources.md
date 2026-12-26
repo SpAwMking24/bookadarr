@@ -13,4 +13,18 @@ Open **Settings, Download sources**. You need at least one.
 
 Under **Settings, Download preferences**, drag the sources into the order you want and choose your preferred formats and language.
 
-Requests to each site are spaced out so that you are not blocked for searching too often.
+## Search limits
+
+Some sites block you for searching too often, so Bookadarr takes its time:
+
+- Requests to Prowlarr are at least 5 seconds apart.
+- Background searching stops at 60 site searches an hour. Searches you start yourself are never held back by this.
+- If a site reports a limit, it is left alone for 5 minutes, then longer each time, up to an hour.
+- A book with no match is tried again after 1 hour, 6 hours, then once a day.
+
+A long wish list can take a few days to work through. If your sites allow more or less, set these in your Docker settings and recreate the container:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `DEWARR_PROWLARR_INTERVAL` | `5` | Seconds between Prowlarr requests |
+| `DEWARR_PROWLARR_HOURLY_SEARCHES` | `60` | Background site searches an hour |

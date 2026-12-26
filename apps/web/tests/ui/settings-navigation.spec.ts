@@ -1,5 +1,8 @@
 import { expect, test } from "../fixtures";
 
+// The offline worker would answer instead of the sample data below.
+test.use({ serviceWorkers: "block" });
+
 for (const role of ["admin", "member", "viewer"]) {
   test(`${role}: focused settings, requests, queue, and log deep links`, async ({
     page,
@@ -70,12 +73,12 @@ for (const role of ["admin", "member", "viewer"]) {
     const categories = page.getByRole("navigation", {
       name: "Settings categories",
     });
-    const tabTops = await categories
+    const linkEdges = await categories
       .getByRole("link")
       .evaluateAll((links) =>
-        links.map((link) => Math.round(link.getBoundingClientRect().top)),
+        links.map((link) => Math.round(link.getBoundingClientRect().left)),
       );
-    expect(new Set(tabTops).size).toBe(1);
+    expect(new Set(linkEdges).size).toBe(1);
     await expect(
       categories.getByRole("link", { name: "Library folders" }),
     ).toHaveCount(0);
@@ -138,16 +141,16 @@ for (const role of ["admin", "member", "viewer"]) {
     ).toHaveCount(role === "admin" ? 1 : 0);
     await page
       .getByRole("navigation", { name: "Main navigation" })
-      .getByRole("link", { name: "Requests", exact: true })
+      .getByRole("link", { name: "Downloads", exact: true })
       .click();
     await expect(
-      page.getByRole("heading", { name: "Requests", exact: true }),
+      page.getByRole("heading", { name: "Downloads", exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Background activity" }),
     ).toHaveCount(0);
     await expect(
-      page.getByText("Nothing in progress. Find a book to request it.", {
+      page.getByText("Nothing in progress. Search for a book to request it.", {
         exact: true,
       }),
     ).toBeVisible();
@@ -163,37 +166,16 @@ for (const role of ["admin", "member", "viewer"]) {
     ).toHaveValue("completed");
     await page.screenshot({ path: testInfo.outputPath("logs-desktop.png") });
     await page.setViewportSize({ width: 390, height: 844 });
-    const earlierCategories = page.getByRole("button", {
-      name: "Earlier settings categories",
-    });
-    if (role === "viewer") {
-      await expect(earlierCategories).toHaveCount(0);
-    } else {
-      await expect(earlierCategories).toBeEnabled();
-      await expect
-        .poll(() =>
-          categories.evaluate((nav) => {
-            const selected = nav.querySelector("[aria-current='page']")!;
-            return (
-              selected.getBoundingClientRect().right <=
-              nav.getBoundingClientRect().right + 1
-            );
-          }),
-        )
-        .toBe(true);
-      const initialScroll = await categories.evaluate((nav) => nav.scrollLeft);
-      await earlierCategories.click();
-      await expect
-        .poll(() => categories.evaluate((nav) => nav.scrollLeft))
-        .toBeLessThan(initialScroll);
-      const scrolledBack = await categories.evaluate((nav) => nav.scrollLeft);
-      await page
-        .getByRole("button", { name: "More settings categories" })
-        .click();
-      await expect
-        .poll(() => categories.evaluate((nav) => nav.scrollLeft))
-        .toBeGreaterThan(scrolledBack);
-    }
+    // Phones show one page at a time, with a link back to the menu.
+    await expect(categories).toBeHidden();
+    await page.locator(".settings-back").click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(categories).toBeVisible();
+    await categories.getByRole("link", { name: "Logs", exact: true }).click();
+    await expect(categories).toBeHidden();
+    await expect(
+      page.getByRole("region", { name: "Logs", exact: true }),
+    ).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("logs-mobile.png") });
     expect(
       await page.evaluate(
@@ -248,7 +230,7 @@ for (const role of ["admin", "member", "viewer"]) {
           name: "The Long Way Home audiobook download progress",
         }),
       ).toHaveAttribute("value", "0.25");
-      await expect(page.getByText("25%", { exact: true })).toBeVisible();
+      await expect(page.getByText("Downloading 25%")).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath("queue-mobile.png") });
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.screenshot({ path: testInfo.outputPath("queue-desktop.png") });

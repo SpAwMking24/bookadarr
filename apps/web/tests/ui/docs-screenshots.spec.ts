@@ -301,8 +301,42 @@ function coverSvg(index: number) {
   </svg>`;
 }
 
+const shows = [
+  "The Night Ferry", "Kettle and Quill", "Field Notes", "Small Histories",
+  "Second Draft", "Orbit Weekly", "The Long Walk Home", "Overheard",
+  "Bread and Weather", "Low Tide", "Paper Trails", "The Back Row",
+  "Common Ground", "After the Bell",
+];
+const hosts = ["Mara Ellison", "Harbour Audio", "Tomas Reyes", "Northlight", "Ada Whitcombe"];
+
+function showSvg(index: number) {
+  const b = books[(index * 5 + 2) % books.length];
+  const lines = shows[index].split(" ").reduce<string[]>((all, word) => {
+    const last = all[all.length - 1];
+    if (last && `${last} ${word}`.length < 11) all[all.length - 1] = `${last} ${word}`;
+    else all.push(word);
+    return all;
+  }, []);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 200 200">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="${b.c2}"/><stop offset="100%" stop-color="${b.c1}"/>
+    </linearGradient></defs>
+    <rect width="200" height="200" fill="url(#g)"/>
+    ${[...Array(9)].map((_, i) => {
+      const height = 14 + ((index * 7 + i * 13) % 42);
+      return `<rect x="${20 + i * 18}" y="${184 - height}" width="8" height="${height}" rx="4" fill="${b.accent}" fill-opacity="${0.35 + (i % 3) * 0.25}"/>`;
+    }).join("")}
+    ${lines.map((line, i) => `<text x="18" y="${42 + i * 27}" font-family="Lato, sans-serif" font-size="25" font-weight="900" fill="${b.ink}">${line}</text>`).join("")}
+  </svg>`;
+}
+
 test("documentation screenshots", async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
+  // Skip the opening animation.
+  await page.addInitScript(() => {
+    if (location.protocol.startsWith("http"))
+      sessionStorage.setItem("bookadarr:opened", "1");
+  });
   const epubBuf = fs.readFileSync("/tmp/demo.epub");
   const wavBuf = fs.readFileSync("/tmp/demo.wav");
   const libraryId = "11111111-1111-4111-8111-111111111111";
@@ -329,6 +363,57 @@ test("documentation screenshots", async ({ page }) => {
   await page.route("**/demo-cover/*.svg", (route) => {
     const index = Number(route.request().url().match(/(\d+)\.svg/)![1]);
     return route.fulfill({ contentType: "image/svg+xml", body: coverSvg(index) });
+  });
+
+  await page.route("**/demo-show/*.svg", (route) => {
+    const index = Number(route.request().url().match(/(\d+)\.svg/)![1]);
+    return route.fulfill({ contentType: "image/svg+xml", body: showSvg(index) });
+  });
+  const podcast = (i: number) => ({
+    id: `show-${i}`,
+    feed_url: `https://example.com/${i}.xml`,
+    title: shows[i],
+    author: hosts[i % hosts.length],
+    artwork_url: `/demo-show/${i}.svg`,
+  });
+  const episode = (i: number, title: string, fraction: number) => ({
+    id: `episode-${i}-${title.length}`,
+    title,
+    description: "A quiet half hour on the places, people and small decisions behind this week's story.",
+    artwork_url: `/demo-show/${i}.svg`,
+    duration: 1900 + i * 240,
+    published_at: `2026-12-${20 - i}T07:00:00Z`,
+    podcast_id: `show-${i}`,
+    podcast_title: shows[i],
+    seconds: fraction * (1900 + i * 240),
+    fraction,
+  });
+  const download = (i: number, progress: number | null) => ({
+    id: `request-${i}`,
+    work_id: `book-${i}`,
+    work_title: books[i].title,
+    authors: [books[i].author],
+    cover_url: `/demo-cover/${i}.svg`,
+    description: "Ebook edition",
+    approval_status: "approved",
+    reasons: [{ label: "Your request" }],
+    can_open_book: true,
+    created_at: "2026-12-20T09:00:00Z",
+    specification: { mode: "ebook" },
+    targets: [
+      {
+        slot: "ebook",
+        state: "wanted",
+        message: progress === null ? "Searching" : "Downloading selected release",
+        progress,
+        attempt_state: progress === null ? null : "downloading",
+        attempt_id: progress === null ? null : `attempt-${i}`,
+        next_action: progress === null ? null : "downloads",
+        selection_status: progress === null ? "searching" : null,
+        download_speed: progress === null ? null : 2_400_000,
+        eta_seconds: progress === null ? null : Math.round(700 * (1 - progress)),
+      },
+    ],
   });
 
   await page.route("**/api/**", (route) => {
@@ -365,6 +450,42 @@ test("documentation screenshots", async ({ page }) => {
         },
         permissions: {},
         csrf_token: "test",
+      };
+    else if (path.startsWith("/api/discovery/related/"))
+      data = {
+        items: works.slice(1, 11).map((work) => ({
+          book: {
+            provider: "hardcover",
+            external_id: work.id,
+            title: work.title,
+            authors: work.authors,
+            cover_url: work.cover_url,
+          },
+          work,
+        })),
+      };
+    else if (path === "/api/podcasts")
+      data = {
+        following: [0, 1, 4, 6, 9].map(podcast),
+        started: [episode(1, "The letter in the biscuit tin", 0.4)],
+        fresh: [
+          episode(0, "Crossing in the dark", 0),
+          episode(4, "Killing your favourite chapter", 0),
+          episode(6, "Eleven miles before breakfast", 0),
+        ],
+      };
+    else if (path === "/api/podcasts/discover")
+      data = {
+        categories: ["Books", "Arts", "Business", "Comedy", "Education", "Fiction", "Health & Fitness", "History", "Kids & Family", "Leisure", "Music", "News", "Religion & Spirituality", "Science", "Society & Culture", "Sports", "Technology", "True Crime", "TV & Film"],
+        suggested: [{ category: "Books", items: [2, 3, 5, 7, 8, 10, 11, 12].map(podcast) }],
+        popular: shows.map((_, i) => podcast(i)),
+      };
+    else if (path === "/api/requests")
+      data = {
+        items: [download(3, 0.62), download(6, 0.18), download(9, null)],
+        total: 3,
+        offset: 0,
+        limit: 10,
       };
     else if (path === "/api/setup/onboarding") data = { status: "completed" };
     else if (path === "/api/library/libraries")
@@ -511,6 +632,30 @@ test("documentation screenshots", async ({ page }) => {
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${out}audiobook-player.png` });
 
+  // Podcasts, Downloads and Settings, then the smaller pictures in the guides
+  await page.goto("/discover?view=podcasts");
+  await page.waitForSelector(".podcast-grid img");
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `${out}podcast-discover.png` });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  for (const [name, path] of [
+    ["11-library", "/library"],
+    ["12-book", "/books/book-0"],
+    ["13-reader", "/read/demo-ebook"],
+    ["14-player", "/listen/demo-audio"],
+    ["15-general", "/settings#display"],
+    ["16-podcasts", "/podcasts"],
+    ["17-podcast-discover", "/discover?view=podcasts"],
+    ["18-downloads", "/requests"],
+  ]) {
+    await page.goto("about:blank");
+    await page.goto(path);
+    await page.waitForTimeout(3000);
+    await page.locator('[role="alert"] button').click({ timeout: 300 }).catch(() => {});
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.screenshot({ path: `${out}guide/${name}.png` });
+  }
+
   // 5. Mobile Library
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/library");
@@ -529,4 +674,14 @@ test("documentation screenshots", async ({ page }) => {
   await page.goto("/read/demo-ebook");
   await page.waitForTimeout(1800);
   await page.screenshot({ path: `${out}ebook-reader-mobile.png` });
+
+  // 8. Mobile Podcasts and Settings
+  for (const [name, path] of [
+    ["podcast-discover-mobile", "/discover?view=podcasts"],
+    ["settings-mobile", "/settings"],
+  ]) {
+    await page.goto(path);
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `${out}${name}.png` });
+  }
 });

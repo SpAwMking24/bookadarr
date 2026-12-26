@@ -331,7 +331,11 @@ function Shell({ auth }: { auth: Auth }) {
   const [search, setSearch] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
   useEffect(() => setMobileMenu(false), [location.pathname]);
-  const area = showArea(location.pathname);
+  const podcastDiscovery =
+    location.pathname === "/discover" &&
+    new URLSearchParams(location.search).get("view") === "podcasts";
+  // Page layouts are for books, so podcasts leave that button out.
+  const area = podcastDiscovery ? undefined : showArea(location.pathname);
   const [addingList, setAddingList] = useState(false);
   const listsRefresh = useRefreshReadingLists();
   const bookPath = /^\/(discover\/)?books\//.test(location.pathname);
@@ -492,6 +496,8 @@ function Shell({ auth }: { auth: Auth }) {
               !(
                 (location.pathname === "/discover" &&
                   !new URLSearchParams(location.search).get("view")) ||
+                podcastDiscovery ||
+                location.pathname === "/podcasts" ||
                 location.pathname === "/library" ||
                 location.pathname === "/favourites" ||
                 location.pathname === "/requests" ||

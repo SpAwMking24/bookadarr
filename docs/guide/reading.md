@@ -18,6 +18,12 @@ The player has chapters, speed, a sleep timer and lock-screen controls. It keeps
 
 ![Audiobook player](../images/guide/14-player.png)
 
+## Follow your downloads
+
+**Downloads** shows a progress bar and the time left once a book is downloading. Most books need nothing from you. **Manual selection** means no release was a safe match, so you choose one.
+
+![Downloads](../images/guide/18-downloads.png)
+
 ## Offline
 
 **Save ebook offline** and **Save audio offline** keep a copy on that device. Browsers only allow this when Bookadarr is opened over HTTPS.

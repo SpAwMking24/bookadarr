@@ -3,13 +3,14 @@
 import httpx
 import pytest
 
-from app.domain import podcasts
+from app.domain import podcast_charts, podcasts
 
 FEED = b"""<?xml version="1.0"?>
 <rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" version="2.0"><channel>
 <title>Harbour Notes</title><itunes:author>A. Writer</itunes:author>
 <description>&lt;p&gt;Boats &amp;amp; books&lt;/p&gt;</description>
 <itunes:image href="http://img.example/show.jpg"/>
+<itunes:category text="Society &amp; Culture"><itunes:category text="Places"/></itunes:category>
 <item><title>Older</title><guid>one</guid><pubDate>Mon, 02 Nov 2026 08:00:00 GMT</pubDate>
 <itunes:duration>1:02:03</itunes:duration>
 <enclosure url="http://cdn.example/one.mp3" type="audio/mpeg"/></item>
@@ -29,6 +30,7 @@ def test_feed_keeps_playable_episodes_newest_first():
         "author": "A. Writer",
         "description": "Boats & books",
         "artwork_url": "https://img.example/show.jpg",
+        "category": "Society & Culture",
     }
     assert [(row["title"], row["duration"], row["audio_format"]) for row in episodes] == [
         ("Newer", 95, "m4a"),
@@ -126,3 +128,36 @@ async def test_an_expired_file_is_looked_up_again():
         resolver=resolver,
     )
     assert b"".join([part async for part in chunks]) == b"new"
+
+
+async def test_chart_keeps_its_order_drops_shows_without_a_feed_and_survives_an_outage(monkeypatch):
+    calls = []
+    down = False
+
+    def answer(request):
+        calls.append(request.url.path)
+        if down:
+            return httpx.Response(503)
+        if "toppodcasts" in request.url.path:
+            assert "/genre=1487/" in request.url.path
+            entries = [{"id": {"attributes": {"im:id": key}}} for key in ("2", "3", "1")]
+            return httpx.Response(200, json={"feed": {"entry": entries}})
+        shows = [
+            {"collectionId": 1, "collectionName": "One", "feedUrl": "https://one.example"},
+            {"collectionId": 2, "collectionName": "Two", "feedUrl": "https://two.example"},
+            {"collectionId": 3, "collectionName": "Members only"},
+        ]
+        return httpx.Response(200, json={"results": shows})
+
+    monkeypatch.setattr(podcast_charts, "_saved", {})
+    monkeypatch.setattr(podcast_charts, "_locks", {})
+    transport = httpx.MockTransport(answer)
+    rows = await podcast_charts.chart("History", transport=transport)
+    assert [row["title"] for row in rows] == ["Two", "One"]
+    assert await podcast_charts.chart("History", transport=transport) == rows
+    assert len(calls) == 2
+    down = True
+    podcast_charts._saved["History"] = (0, rows)
+    assert await podcast_charts.chart("History", transport=transport) == rows
+    with pytest.raises(podcast_charts.ChartError):
+        await podcast_charts.chart("", transport=transport)

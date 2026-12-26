@@ -2,7 +2,7 @@
 
 ![General settings](../images/guide/15-general.png)
 
-Open **Settings, General**:
+Open **Settings** and choose **General** in the side menu. On a phone, Settings opens as a list; tap a page to open it and **Settings** at the top to go back.
 
 - **Theme:** dark or light.
 - **Book cover appearance:** flat, 3D or 3D angled.

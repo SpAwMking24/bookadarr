@@ -2,12 +2,13 @@
 
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
+from uuid import UUID
 
 import pytest
 from sqlalchemy import update
 
-from app.db.models import Podcast
-from app.domain import podcasts
+from app.db.models import Podcast, PodcastFollow
+from app.domain import podcast_charts, podcasts
 
 pytestmark = pytest.mark.integration
 
@@ -81,3 +82,33 @@ async def test_follow_resume_and_refresh(client, admin, database, monkeypatch):
 
 async def test_podcasts_need_a_login(client):
     assert (await client.get("/api/podcasts")).status_code == 401
+
+
+async def test_discover_suggests_from_followed_categories(client, admin, database, monkeypatch):
+    def show(name):
+        return {"feed_url": f"https://{name}.example", "title": name}
+
+    async def chart(category=""):
+        if category == "Comedy":
+            raise podcast_charts.ChartError
+        return [show("Followed"), show(category or "Popular")]
+
+    monkeypatch.setattr(podcast_charts, "chart", chart)
+    async with database() as db, db.begin():
+        for name, category in (("Followed", "History"), ("Other", "Comedy"), ("Odd", "Unlisted")):
+            podcast = Podcast(
+                feed_url=f"https://feeds.example/{name}",
+                title=name,
+                category=category,
+                checked_at=datetime.now(UTC),
+            )
+            db.add(podcast)
+            await db.flush()
+            db.add(PodcastFollow(user_id=UUID(admin["id"]), podcast_id=podcast.id))
+    page = (await client.get("/api/podcasts/discover")).json()
+    assert [row["title"] for row in page["popular"]] == ["Popular"]
+    assert page["suggested"] == [{"category": "History", "items": [show("History")]}]
+    page = (await client.get("/api/podcasts/discover", params={"category": "News"})).json()
+    assert [row["title"] for row in page["popular"]] == ["News"] and page["suggested"] == []
+    assert (await client.get("/api/podcasts/discover?category=Nope")).status_code == 422
+    assert (await client.get("/api/podcasts/discover?category=Comedy")).status_code == 503

@@ -13,6 +13,9 @@ Start with **Settings, Logs**, or run `docker compose logs --tail=100 bookadarr`
 | Downloads finish but are not added | The download client and Bookadarr must see the same folder. Map the client's path under **Settings, Download clients** |
 | A book is missing from the library | Check the file is inside the right library folder, then press **Check folders again** in **Settings, Libraries** |
 | No search results | Check **Settings, Download sources** and use **Retry** on the book page |
+| Prowlarr reports a search limit | Nothing to do. Bookadarr rests that site and tries again later. See [search limits](sources.md#search-limits) |
+| A book shows **Manual selection** | No release was a safe match. Open it and choose one |
+| Podcast suggestions do not load | The server cannot reach `itunes.apple.com`. Search and suggestions both use it; podcasts you follow still work |
 | Save offline does nothing | Open Bookadarr over HTTPS |
 
 Still stuck? [Open an issue](https://github.com/SpAwMking24/bookadarr/issues) with the message you see and the version from Settings. Remove passwords and keys from logs first.

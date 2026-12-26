@@ -327,3 +327,7 @@ Commit the OpenAPI document and generated TypeScript types together. For databas
 ## Repository hygiene
 
 Commit source, reproducible tests, build tools, and public documentation. Keep installation `.env` files, secrets, database dumps, logs, personal research, generated test output, and internal plans out of Git. Third-party license notices must remain in distributions.
+
+## Guides and wiki
+
+The guides live in `docs/`. Edit them there, not in the wiki. When a change reaches `main`, `.github/workflows/wiki.yml` runs `scripts/build_wiki.py` and replaces the [wiki](https://github.com/SpAwMking24/bookadarr/wiki) pages, so edits made in the wiki itself are lost. The script stops if a guide has no wiki page or a link is broken.

@@ -34,8 +34,8 @@
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 22px 18px;
 }
-.podcasts-page .podcast-card,
-.podcasts-page .podcast-card:hover {
+.app-shell .podcast-card,
+.app-shell .podcast-card:hover {
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -216,4 +216,54 @@
   .podcast-header h1 {
     font-size: 20px;
   }
+}
+
+.podcast-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.podcast-heading a {
+  font-size: 14px;
+}
+.podcast-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 24px;
+}
+.app-shell .podcast-categories button {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.app-shell .podcast-categories button:hover {
+  color: var(--text);
+}
+.app-shell .podcast-categories button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+.podcast-shelf .podcast-card {
+  width: 100%;
+}
+@media (max-width: 720px) {
+  .podcast-categories {
+    flex-wrap: nowrap;
+    margin-inline: -14px;
+    padding-inline: 14px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+.explore .podcasts-page .discovery-section {
+  margin-top: 0;
 }

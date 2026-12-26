@@ -28,6 +28,12 @@ export type PodcastOverview = {
 
 export type PodcastResult = Omit<Podcast, "id"> & { feed_url: string };
 
+export type PodcastDiscovery = {
+  categories: string[];
+  suggested: { category: string; items: PodcastResult[] }[];
+  popular: PodcastResult[];
+};
+
 export type PodcastPage = Podcast & {
   description: string | null;
   error: string | null;

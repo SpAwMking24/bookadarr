@@ -2,7 +2,7 @@
 
 ![Bookadarr library](images/library.png)
 
-Bookadarr is a self-hosted home for ebooks and audiobooks. It finds the books you ask for, downloads them, adds them to your library, and lets you read or listen in the same app.
+Bookadarr is a self-hosted home for ebooks, audiobooks and podcasts. It finds the books you ask for, downloads them, adds them to your library, and lets you read or listen in the same app.
 
 **[Watch the setup video](https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-setup.mp4)** · [Download the Android app](https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-android.apk) · [Source code](https://github.com/SpAwMking24/bookadarr)
 

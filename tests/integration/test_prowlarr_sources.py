@@ -284,3 +284,15 @@ async def test_endpoint_change_requires_new_key_and_stale_settings_do_not_overwr
     assert result.status_code == 422
     settings = (await client.get("/api/sources/prowlarr/connection")).json()
     assert settings["generation"] == 1 and settings["base_url"] == "https://prowlarr.test/base"
+
+
+async def test_background_searching_pauses_at_the_hourly_budget(
+    client, admin, prowlarr_http, monkeypatch
+):
+    monkeypatch.setattr(prowlarr_network, "HOURLY_SEARCHES", 1)
+    await configure(client)
+    assert await prowlarr_network.background_pause() is None
+    assert (await search(client)).status_code == 200
+    assert await prowlarr_network.background_pause() is not None
+    # A reader's own search still goes through.
+    assert (await search(client)).status_code == 200

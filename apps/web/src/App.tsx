@@ -441,7 +441,7 @@ function Shell({ auth }: { auth: Auth }) {
               to="/requests"
               aria-label="Downloads"
               data-label="Downloads"
-              title={`${waiting} active requests`}
+              title={`${waiting} active ${waiting === 1 ? "request" : "requests"}`}
             >
               <Download size={19} />
               Downloads

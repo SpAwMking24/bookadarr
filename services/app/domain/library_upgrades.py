@@ -232,7 +232,9 @@ async def run_user(db, user, choices, now):
 
 
 async def run():
-    if get_settings().recovery_mode:
+    from app.domain.prowlarr_network import background_pause
+
+    if get_settings().recovery_mode or await background_pause():
         return
     async with session_factory()() as db:
         owners = list(

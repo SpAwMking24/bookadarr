@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import exists, select, text
+from sqlalchemy import exists, or_, select, text
 from sqlalchemy.orm import aliased
 
 from app.adapters.source_releases import SOURCE_NAMES
@@ -38,16 +38,18 @@ from app.domain.work_graph import canonical_work
 from app.jobs.queue import enqueue
 
 KIND = "acquisition.quick-add"
+# Raise when release matching improves, so stalled requests are tried again once.
+MATCH_RULES = 2
 WINDOW = timedelta(hours=1)
 # Other sources get this long to offer something better once a clear match is found.
 EARLY_PICK_GRACE = timedelta(seconds=45)
 RETRY_DELAYS = (
-    timedelta(minutes=30),
-    timedelta(hours=2),
+    timedelta(hours=1),
     timedelta(hours=6),
     timedelta(hours=24),
 )
 RETRY_LIMIT = 30
+RETRIES_PER_RUN = 1
 
 
 def _idle_outcome(targets, pending, held):
@@ -141,6 +143,7 @@ async def _begin(db, user, work_id, options, key, *, dispatch):
         "intent_id": str(intent.id),
         "slots": {},
         "expires_at": (datetime.now(UTC) + WINDOW).isoformat(),
+        "match_rules": MATCH_RULES,
         **({"approval_dispatch": True} if dispatch else {}),
     }
     status, message = _idle_outcome(targets, pending, held)
@@ -612,6 +615,7 @@ async def _retry(db, previous, key, *, search=None):
             "intent_id": str(intent.id),
             "slots": {},
             "expires_at": (datetime.now(UTC) + WINDOW).isoformat(),
+            "match_rules": MATCH_RULES,
             "retries": int(previous.payload.get("retries") or 0) + (0 if search else 1),
             **({"approval_dispatch": True} if previous.payload.get("approval_dispatch") else {}),
         }
@@ -668,28 +672,40 @@ async def adopt_results(search_id):
 
 async def schedule_retries():
     """Search again for requests that found nothing, backing off to once a day."""
-    if get_settings().recovery_mode:
+    from app.domain.prowlarr_network import background_pause
+
+    if get_settings().recovery_mode or await background_pause():
         return
     async with session_factory()() as db, db.begin():
         now = datetime.now(UTC)
         started = 0
         for previous in list(
             await db.scalars(
-                _latest_unfinished(Operation.updated_at <= now - RETRY_DELAYS[0]).limit(200)
+                _latest_unfinished(
+                    or_(
+                        Operation.updated_at <= now - RETRY_DELAYS[0],
+                        Operation.payload["match_rules"].astext.is_distinct_from(str(MATCH_RULES)),
+                    )
+                ).limit(200)
             )
         ):
             retries = int(previous.payload.get("retries") or 0)
-            if retries >= RETRY_LIMIT:
+            improved = previous.payload.get("match_rules") != MATCH_RULES
+            if retries >= RETRY_LIMIT and not improved:
                 continue
-            if previous.updated_at > now - RETRY_DELAYS[min(retries, len(RETRY_DELAYS) - 1)]:
+            if (
+                not improved
+                and previous.updated_at > now - RETRY_DELAYS[min(retries, len(RETRY_DELAYS) - 1)]
+            ):
                 continue
             try:
                 async with db.begin_nested():
                     started += bool(await _retry(db, previous, f"quick-retry:{previous.id}"))
             except HTTPException:
                 # Settings need attention first. Look again after the usual delay.
+                previous.payload = {**previous.payload, "match_rules": MATCH_RULES}
                 previous.updated_at = now
-            if started >= 3:
+            if started >= RETRIES_PER_RUN:
                 return
 
 

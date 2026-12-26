@@ -840,6 +840,42 @@ async def test_unfinished_request_is_searched_again_once_it_is_due(
     assert (await newest(database)).id == retried.id
 
 
+async def test_request_stalled_under_older_matching_is_searched_again_once(
+    client, database, authorized, catalog
+):
+    await defaults(client, authorized)
+    identifier = UUID((await add(client, catalog["work"])).json()["id"])
+    await fail(database, identifier, age=timedelta(minutes=5))
+    async with database() as db, db.begin():
+        row = await db.get(Operation, identifier)
+        row.payload = {k: v for k, v in row.payload.items() if k != "match_rules"} | {"retries": 9}
+    await quick_add.schedule_retries()
+    retried = await newest(database)
+    assert retried.id != identifier
+    await fail(database, retried.id, age=timedelta(minutes=5))
+    await quick_add.schedule_retries()
+    assert (await newest(database)).id == retried.id
+
+
+async def test_retries_wait_while_searching_is_paused(
+    client, database, authorized, catalog, monkeypatch
+):
+    from app.domain import prowlarr_network
+
+    async def paused():
+        return datetime.now(UTC) + timedelta(minutes=5)
+
+    await defaults(client, authorized)
+    identifier = UUID((await add(client, catalog["work"])).json()["id"])
+    await fail(database, identifier)
+    with monkeypatch.context() as patch:
+        patch.setattr(prowlarr_network, "background_pause", paused)
+        await quick_add.schedule_retries()
+    assert (await newest(database)).id == identifier
+    await quick_add.schedule_retries()
+    assert (await newest(database)).id != identifier
+
+
 async def test_withdrawn_request_is_not_searched_again(client, database, authorized, catalog):
     await defaults(client, authorized)
     identifier = UUID((await add(client, catalog["work"])).json()["id"])

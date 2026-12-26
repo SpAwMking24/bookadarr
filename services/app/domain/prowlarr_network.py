@@ -19,16 +19,19 @@ from app.security import decrypt_secrets
 
 # Minimum gap between any two Prowlarr requests (all workers share it). Override with
 # DEWARR_PROWLARR_INTERVAL if your indexers are stricter or more generous.
-REQUEST_INTERVAL = float(os.environ.get("DEWARR_PROWLARR_INTERVAL", "2.5"))
+REQUEST_INTERVAL = float(os.environ.get("DEWARR_PROWLARR_INTERVAL", "5"))
 # After a rate-limit response the whole source rests, doubling on each repeat.
-COOLDOWN_BASE = 60
-COOLDOWN_MAX = 900
+COOLDOWN_BASE = 300
+COOLDOWN_MAX = 3600
+# Background work stops opening searches once this many indexer queries went out within the
+# hour. Searches a reader opens are never refused.
+HOURLY_SEARCHES = int(os.environ.get("DEWARR_PROWLARR_HOURLY_SEARCHES", "60"))
 INDEXER_CACHE_SECONDS = 300
 _indexer_cache: dict[int, tuple[float, list]] = {}
 
 
 def cooldown_seconds(strikes):
-    """Escalating rest period: 60s, 120s, 240s ... capped at 15 minutes."""
+    """Escalating rest period: 5, 10, 20 ... minutes, capped at one hour."""
     return min(COOLDOWN_BASE * 2 ** max(strikes - 1, 0), COOLDOWN_MAX)
 
 
@@ -38,6 +41,29 @@ async def cooling_until():
         row = await db.get(SourceConnection, "prowlarr")
         until = row.blocked_until if row and row.enabled else None
         return until if until and until > datetime.now(UTC) else None
+
+
+def recent_searches(state, now):
+    """Times of the indexer queries sent within the last hour, oldest first."""
+    cutoff = now.timestamp() - 3600
+    return [sent for sent in (state or {}).get("searches", []) if sent > cutoff]
+
+
+async def background_pause():
+    """When background searching may continue, else None. Covers rests and the hourly budget."""
+    until = await cooling_until()
+    if until:
+        return until
+    async with session_factory()() as db:
+        row = await db.get(SourceConnection, "prowlarr")
+    if not row or not row.enabled:
+        return None
+    sent = recent_searches(row.automation_state, datetime.now(UTC))
+    if len(sent) < HOURLY_SEARCHES:
+        return None
+    return datetime.fromtimestamp(sent[-HOURLY_SEARCHES] + 3600, UTC)
+
+
 # Queue behind earlier requests for up to this long before reporting a cooldown.
 # A short wait here turned ordinary bursts (one search per book) into errors.
 QUEUE_WAIT = 20
@@ -94,7 +120,11 @@ async def _prowlarr_call_once(
         async with ProwlarrClient(endpoint, secrets["api_key"]) as client:
             if operation in {"indexers", "search", "resolve"}:
                 cached = _indexer_cache.get(generation)
-                if operation != "indexers" and cached and time.monotonic() - cached[0] < INDEXER_CACHE_SECONDS:
+                if (
+                    operation != "indexers"
+                    and cached
+                    and time.monotonic() - cached[0] < INDEXER_CACHE_SECONDS
+                ):
                     indexers = cached[1]
                 else:
                     indexers = await client.indexers()
@@ -144,6 +174,10 @@ async def _prowlarr_call_once(
         row.lease_token, row.lease_until = None, None
         row.next_request_at = datetime.now(UTC) + timedelta(seconds=REQUEST_INTERVAL)
         state = dict(row.automation_state or {})
+        if operation == "search":
+            now = datetime.now(UTC)
+            state["searches"] = [*recent_searches(state, now), now.timestamp()][-500:]
+            row.automation_state = state
         limited = bool(failure and failure.kind == FailureKind.RATE_LIMIT) or bool(
             client and client.cooldown
         )
@@ -154,7 +188,8 @@ async def _prowlarr_call_once(
             due = datetime.now(UTC) + timedelta(seconds=rest)
             row.blocked_until = max(row.blocked_until or due, due)
             row.automation_state = state
-        elif not failure and state.get("rate_strikes"):
+        elif not failure and operation == "search" and state.get("rate_strikes"):
+            # A health check never reaches the indexers, so only a clean search clears strikes.
             state["rate_strikes"] = 0
             row.automation_state = state
         changed = row.generation != generation or not row.enabled

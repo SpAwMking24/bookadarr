@@ -533,6 +533,9 @@ def test_reviewed_preparation_can_retain_formats_that_cannot_yet_import_unattend
     ("paths", "blocked", "allowed"),
     [
         (["Harbor.epub", "Harbor.mobi"], [], True),
+        (["Harbor.epub", "Harbor.azw3", "Harbor.mobi", "Tracker.url"], [], True),
+        (["Harbor.epub", "Harbor.exe"], [], False),
+        (["Harbor.epub", "Harbor.azw3"], ["azw3"], False),
         (["Harbor.epub", "Harbor.MOBI", "cover.jpg"], [], True),
         (["Harbor.epub", "Harbor.mobi"], ["mobi"], False),
         (["Harbor.epub", "Other.mobi"], [], False),

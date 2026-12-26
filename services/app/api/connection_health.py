@@ -36,7 +36,7 @@ def message_for(status):
         "untested": "Waiting for the first connection check.",
         "authentication": "Credentials were rejected. Update the saved credentials and test again.",
         "timeout": "The connection timed out.",
-        "rate_limit": "The service is rate limiting requests. Checks resume after its cooldown.",
+        "rate_limit": "Asked Bookadarr to slow down. Searching pauses and resumes by itself.",
     }.get(status, "Connection failed. Open settings for details and test again.")
 
 

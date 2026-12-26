@@ -14,7 +14,20 @@ EXTRA_EXTENSIONS = {
     ".m3u",
     ".m3u8",
     ".opf",
+    ".url",
+    ".html",
+    ".htm",
+    ".md",
+    ".md5",
+    ".log",
+    ".gif",
+    ".ini",
+    ".db",
+    ".json",
+    ".xml",
 }
+# Same book in a format the importer leaves out; never needs its own review.
+COPY_EXTENSIONS = {".mobi", ".azw3", ".azw", ".fb2", ".lit"}
 
 
 def is_extra(path):

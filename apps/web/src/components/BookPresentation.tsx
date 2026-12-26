@@ -167,120 +167,135 @@ export function BookHero({
         />
       )}
       <header className="reader-hero book-detail-hero nn-book-card">
-      <div className="reader-cover-wrap" ref={coverWrap}>
-        <BookCover
-          detail
-          actions={false}
-          title={title}
-          providerBook={providerBook}
-          cover={cover}
-          work={work}
-          rating={details?.rating}
-        />
-      </div>
-      <div className="reader-hero-copy">
-        {series && (
-          <div className="nn-fit-line nn-fit-series" ref={fitSeries}>
-            {series}
-          </div>
-        )}
-        <div className="nn-book-title-row">
-          <h1
-            ref={(node) => {
-              (fitTitle as { current: HTMLHeadingElement | null }).current =
-                node;
-              if (typeof headingRef === "function") headingRef(node);
-              else if (headingRef)
-                (headingRef as { current: HTMLHeadingElement | null }).current =
-                  node;
-            }}
-            tabIndex={-1}
-            className={
-              longTitle && !splitTitle ? "reader-title-long" : undefined
-            }
+        <span className="nn-hero-glow" aria-hidden="true">
+          {backdrop && (
+            <i
+              style={{
+                backgroundImage: `url("${backdrop.replace(/"/g, "%22")}")`,
+              }}
+            />
+          )}
+        </span>
+        <div className="reader-cover-wrap" ref={coverWrap}>
+          <BookCover
+            detail
+            actions={false}
             title={title}
-            aria-label={title}
-          >
-            {headline}
-          </h1>
-          {onAddToList && (
-            <button
-              type="button"
-              className={`nn-book-heart${favourite ? " is-active" : ""}`}
-              onClick={onAddToList}
-              aria-pressed={favourite}
-              aria-label={
-                favourite ? "Remove from favourites" : "Add to favourites"
-              }
-              title={favourite ? "Remove from favourites" : "Add to favourites"}
-            >
-              <Heart size={18} aria-hidden="true" />
-            </button>
-          )}
-          {onEditMetadata && (
-            <button
-              type="button"
-              className={`nn-book-icon-btn${editingMetadata ? " is-active" : ""}`}
-              onClick={onEditMetadata}
-              aria-pressed={editingMetadata}
-              aria-label={
-                editingMetadata ? "Close metadata editor" : "Edit metadata"
-              }
-              title={
-                editingMetadata ? "Close metadata editor" : "Edit metadata"
-              }
-            >
-              <Pencil size={16} aria-hidden="true" />
-            </button>
-          )}
+            providerBook={providerBook}
+            cover={cover}
+            work={work}
+            rating={details?.rating}
+          />
         </div>
-        {subtitle && <p className="reader-subtitle">{subtitle}</p>}
-        <div className="author-line nn-book-author nn-fit-line" ref={fitAuthor}>
-          {authors.length
-            ? authors.map((name, index) => (
-                <span key={`${name}:${index}`}>
-                  {index > 0 ? ", " : ""}
-                  <Link
-                    to={
-                      details?.authors?.find(
-                        (author) =>
-                          author.name.toLocaleLowerCase() ===
-                          name.toLocaleLowerCase(),
-                      )
-                        ? `/authors/hardcover/${details.authors.find((author) => author.name.toLocaleLowerCase() === name.toLocaleLowerCase())!.external_id}`
-                        : `/search?q=${encodeURIComponent(name)}`
-                    }
-                  >
-                    {name}
-                  </Link>
-                </span>
-              ))
-            : "Author unknown"}
-          {authorFollow}
-        </div>
-        {work?.availability.audio &&
-        work.availability.primary_audio_narrators?.length ? (
-          <p className="narrator-line">
-            Narrated by {work.availability.primary_audio_narrators.join(", ")}
-          </p>
-        ) : null}
-        {blurb && (
-          <>
-            <ClampedSynopsis text={blurb} />
-          </>
-        )}
-        <SampleBook.Provider value={sample}>{children}</SampleBook.Provider>
-        {!samplesShown && (
-          <div className="nn-samples">
-            <span className="nn-split">
-              <BookPreview title={title} author={authors[0]} isbns={isbns} />
-            </span>
-            <span className="nn-split">
-              <AudioSample title={title} author={authors[0]} />
-            </span>
+        <div className="reader-hero-copy">
+          {series && (
+            <div className="nn-fit-line nn-fit-series" ref={fitSeries}>
+              {series}
+            </div>
+          )}
+          <div className="nn-book-title-row">
+            <h1
+              ref={(node) => {
+                (fitTitle as { current: HTMLHeadingElement | null }).current =
+                  node;
+                if (typeof headingRef === "function") headingRef(node);
+                else if (headingRef)
+                  (
+                    headingRef as { current: HTMLHeadingElement | null }
+                  ).current = node;
+              }}
+              tabIndex={-1}
+              className={
+                longTitle && !splitTitle ? "reader-title-long" : undefined
+              }
+              title={title}
+              aria-label={title}
+            >
+              {headline}
+            </h1>
+            {onAddToList && (
+              <button
+                type="button"
+                className={`nn-book-heart${favourite ? " is-active" : ""}`}
+                onClick={onAddToList}
+                aria-pressed={favourite}
+                aria-label={
+                  favourite ? "Remove from favourites" : "Add to favourites"
+                }
+                title={
+                  favourite ? "Remove from favourites" : "Add to favourites"
+                }
+              >
+                <Heart size={18} aria-hidden="true" />
+              </button>
+            )}
+            {onEditMetadata && (
+              <button
+                type="button"
+                className={`nn-book-icon-btn${editingMetadata ? " is-active" : ""}`}
+                onClick={onEditMetadata}
+                aria-pressed={editingMetadata}
+                aria-label={
+                  editingMetadata ? "Close metadata editor" : "Edit metadata"
+                }
+                title={
+                  editingMetadata ? "Close metadata editor" : "Edit metadata"
+                }
+              >
+                <Pencil size={16} aria-hidden="true" />
+              </button>
+            )}
           </div>
-        )}
-      </div>
+          {subtitle && <p className="reader-subtitle">{subtitle}</p>}
+          <div
+            className="author-line nn-book-author nn-fit-line"
+            ref={fitAuthor}
+          >
+            {authors.length
+              ? authors.map((name, index) => (
+                  <span key={`${name}:${index}`}>
+                    {index > 0 ? ", " : ""}
+                    <Link
+                      to={
+                        details?.authors?.find(
+                          (author) =>
+                            author.name.toLocaleLowerCase() ===
+                            name.toLocaleLowerCase(),
+                        )
+                          ? `/authors/hardcover/${details.authors.find((author) => author.name.toLocaleLowerCase() === name.toLocaleLowerCase())!.external_id}`
+                          : `/search?q=${encodeURIComponent(name)}`
+                      }
+                    >
+                      {name}
+                    </Link>
+                  </span>
+                ))
+              : "Author unknown"}
+            {authorFollow}
+          </div>
+          {work?.availability.audio &&
+          work.availability.primary_audio_narrators?.length ? (
+            <p className="narrator-line">
+              Narrated by {work.availability.primary_audio_narrators.join(", ")}
+            </p>
+          ) : null}
+          {blurb && (
+            <>
+              <ClampedSynopsis text={blurb} />
+            </>
+          )}
+          <SampleBook.Provider value={sample}>{children}</SampleBook.Provider>
+          {!samplesShown && (
+            <div className="nn-samples">
+              <span className="nn-split">
+                <BookPreview title={title} author={authors[0]} isbns={isbns} />
+              </span>
+              <span className="nn-split">
+                <AudioSample title={title} author={authors[0]} />
+              </span>
+            </div>
+          )}
+        </div>
       </header>
     </>
   );

@@ -706,3 +706,127 @@ dialog,
     width: 84px;
   }
 }
+
+/* Related books: same type scale as the book panel, arrows where more books wait. */
+.nn-carousel-heading {
+  margin: 0 0 10px;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+}
+.nn-carousel-title,
+.nn-carousel-item.is-current .nn-carousel-title {
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: normal;
+  color: var(--text);
+}
+.nn-carousel-frame {
+  position: relative;
+}
+.nn-carousel-frame .nn-carousel {
+  --fade-left: 0px;
+  --fade-right: 0px;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 var(--fade-left),
+    #000 calc(100% - var(--fade-right)),
+    transparent
+  );
+}
+.nn-carousel-frame[data-left] .nn-carousel {
+  --fade-left: 56px;
+}
+.nn-carousel-frame[data-right] .nn-carousel {
+  --fade-right: 56px;
+}
+.nn-carousel-arrow {
+  position: absolute;
+  top: calc(50% - 22px);
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  color: var(--accent);
+  box-shadow: 0 8px 20px rgb(0 0 0 / 45%);
+  cursor: pointer;
+}
+.nn-carousel-arrow:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.nn-carousel-arrow.is-left {
+  left: -8px;
+}
+.nn-carousel-arrow.is-right {
+  right: -8px;
+}
+
+/* Book panel: a wash of the jacket's own colours behind the text. */
+.reader-hero.nn-book-card {
+  position: relative;
+}
+.nn-book-card > :not(.nn-hero-glow) {
+  position: relative;
+  z-index: 1;
+}
+.nn-book-card > .nn-hero-glow {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.nn-hero-glow i {
+  position: absolute;
+  inset: -20%;
+  background-position: center;
+  background-size: cover;
+  filter: blur(60px) saturate(1.9);
+  opacity: 0.6;
+  mask-image: linear-gradient(to left, #000 10%, rgb(0 0 0 / 35%) 75%);
+}
+.nn-hero-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-top: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--bg) 72%, transparent),
+    color-mix(in srgb, var(--bg) 45%, transparent) 60%,
+    transparent
+  );
+}
+.nn-book-card .reader-series {
+  margin: 0 0 10px;
+}
+.nn-book-card .reader-series > * {
+  padding: 4px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.nn-book-card .nn-book-author a {
+  color: var(--text);
+}
+/* Phone text runs across the whole panel, so the wash sits further back. */
+@media (max-width: 720px) {
+  .nn-hero-glow::after {
+    background: color-mix(in srgb, var(--bg) 58%, transparent);
+  }
+}

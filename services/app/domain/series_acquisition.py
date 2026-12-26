@@ -19,7 +19,7 @@ from app.importing.naming import fingerprint
 from app.jobs.queue import enqueue
 
 KIND = "series.acquire"
-DISCOVERY_REVISION = 1
+DISCOVERY_REVISION = 2
 
 
 async def configuration(db, user, specification, profile, routes):

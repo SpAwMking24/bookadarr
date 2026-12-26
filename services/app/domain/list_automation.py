@@ -33,13 +33,13 @@ from app.domain.work_graph import acquisition_lock, canonical_work
 from app.jobs.queue import enqueue
 
 KIND = "lists.acquire"
-BLOCK_SIZE = 5  # books worked together
-MAX_TRIES = 5  # search rounds per book before the block moves on
+BLOCK_SIZE = 2  # books worked together
+MAX_TRIES = 3  # search rounds per book before the block moves on
 # Rest before each retry (minutes), then before a finished pass starts again. Both are
 # multiplied while Prowlarr or slskd are pushing back (see search_pressure).
-RETRY_WAITS = (5, 10, 20, 30, 45)
-LOOP_PAUSE = timedelta(minutes=60)
-MAX_WAIT = timedelta(hours=6)
+RETRY_WAITS = (60, 360)
+LOOP_PAUSE = timedelta(hours=24)
+MAX_WAIT = timedelta(hours=48)
 
 
 def next_tick(now):
@@ -181,15 +181,13 @@ async def backoff_or_alternate(
         from app.domain import search_pressure
 
         pressure = await search_pressure.factor()
-        # With Soulseek connected, check twice as often: peers share new files all day.
-        quicker = 0.5 if await soulseek_active(db) else 1
         tries = progress.get("tries", 0) + 1
         if tries >= MAX_TRIES:
-            next_at = now + min(LOOP_PAUSE * quicker * pressure, MAX_WAIT)
+            next_at = now + min(LOOP_PAUSE * pressure, MAX_WAIT)
             progress.update(tries=tries, exhausted=True)
         else:
             wait = timedelta(minutes=RETRY_WAITS[min(tries, len(RETRY_WAITS)) - 1])
-            next_at = now + min(wait * quicker * pressure, MAX_WAIT)
+            next_at = now + min(wait * pressure, MAX_WAIT)
             progress["tries"] = tries
         progress.update(search_id=None, selection_id=None, tried=[], next_at=next_at.isoformat())
     else:
@@ -377,6 +375,12 @@ async def advance_target(db, user, policy, book, target, progress, now, *, serie
             "Selecting a release using saved acquisition preferences",
             next_tick(now),
         )
+    from app.domain.prowlarr_network import background_pause
+
+    resume = await background_pause()
+    if resume:
+        # Keep under the indexers' limits: this book waits for the next free slot.
+        return "wanted", "Waiting to search", max(resume, next_tick(now))
     if not progress.get("refined"):
         progress["round"] = progress.get("round", 0) + 1
     work = await canonical_work(db, book.work_id)

@@ -10,10 +10,12 @@ from app.domain.release_profiles import assess_release, catalog_language_release
 from app.domain.release_versions import abridgment, version_reasons
 from app.domain.request_constraints import constrained_preferences
 from app.domain.title_matching import compatible_title
+from app.importing.extra_files import COPY_EXTENSIONS, EXTRA_EXTENSIONS
 
 EBOOKS = {"epub", "pdf", "cbz"}
 AUDIO = {"m4b", "mp3", "flac", "aac", "ogg", "opus"}
-SIDECARS = {"jpg", "jpeg", "png", "webp", "opf", "nfo", "txt", "cue", "m3u"}
+# Artwork, notes and tracker leftovers that the importer never reads.
+SIDECARS = {extension.lstrip(".") for extension in EXTRA_EXTENSIONS}
 PARTIAL = re.compile(r"\b(?:sample|excerpt|preview|incomplete|truncated)\d*\b", re.I)
 DISC_FOLDER = re.compile(r"(?:^|[\s_(\[])(?:cd|disc|disk|part)\s*\d+\b", re.I)
 PACK = re.compile(
@@ -163,8 +165,8 @@ def eligibility(
             if PurePosixPath(f.path).suffix.lower().lstrip(".") in supported
         ]
         allowed = supported | SIDECARS | ({"pdf"} if rule["medium"] == "audio" else set())
-        # A same-name MOBI is an alternate copy of the one selected EPUB, not
-        # another importable book. Its bytes never establish identity and are
+        # A same-name Kindle or older format file is an alternate copy of the one
+        # selected EPUB, not another importable book. Its bytes never establish identity and are
         # left out by the importer. Keep unrelated files and multiple supported
         # editions behind review, and retain the blocked-format check above.
         companions = set()
@@ -174,7 +176,7 @@ def eligibility(
                 companions = {
                     f.path
                     for f in descriptor.files
-                    if PurePosixPath(f.path).suffix.lower() == ".mobi"
+                    if PurePosixPath(f.path).suffix.lower() in COPY_EXTENSIONS
                     and PurePosixPath(f.path).with_suffix("") == epub.with_suffix("")
                 }
         if any(

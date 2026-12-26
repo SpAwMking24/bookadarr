@@ -579,50 +579,180 @@ def _without_series(flat, work) -> str:
     return flat
 
 
-def _names_title_and_author(raw, expected, work_authors, work) -> bool:
-    """True when a release name is only the title, catalogue authors and release labels."""
-    if not expected or not work_authors or not (len(expected.split()) >= 2 or len(expected) >= 8):
-        return False
+def _name_key(value) -> str:
+    """Words only, so accents, apostrophes and "&" cannot hide a matching name."""
+    value = "".join(
+        c
+        for c in unicodedata.normalize("NFKD", str(value or "").casefold())
+        if not unicodedata.combining(c)
+    )
+    value = re.sub(r"['’‘`´]", "", value).replace("&", " and ")
+    return " ".join(re.sub(r"[\W_]+", " ", value).split())
+
+
+def _title_pattern(title) -> str:
+    """The whole title, however it is spaced or punctuated and without its first article."""
+    words = _name_key(title).split()
+    if not words:
+        return r"(?!)"
+    article = ""
+    if len(words) > 2 and words[0] in {"the", "a", "an"}:
+        article, words = f"(?:{words[0]} )?", words[1:]
+    # "Shockwave" is "Shock Wave", but short titles need their real word breaks.
+    gap = "(?: [|,])? ?" if len("".join(words)) >= 8 else "(?: [|,])? "
+    return rf"(?<!\S){article}{gap.join(map(re.escape, words))}(?!\S)"
+
+
+def _author_pattern(author) -> str:
+    """A full credit in either order. Initials may be spaced, joined or left out."""
+    words = []
+    for word in re.sub(r"[.]", " ", str(author or "")).split():
+        letters = word.isalpha() and word.isupper() and len(word) <= 3
+        words.extend(word if letters else [word])
+    words = [key for word in words if (key := _name_key(word).replace(" ", ""))]
+    if words and words[-1] in {"jr", "sr", "phd", "md"}:
+        words.pop()
+    if len(words) < 2:
+        return rf"(?<!\S){re.escape(words[0])}(?!\S)" if words and len(words[0]) > 3 else r"(?!)"
+    *given, surname = words
+    first = next((n for n, word in enumerate(given) if len(word) > 1), None)
+    if first is None:
+        name = " ?".join(map(re.escape, given))
+    else:
+        name = " ".join(re.escape(word) for word in given if len(word) > 1)
+        name = rf"(?:[a-z] ){{0,2}}{name}(?: [a-z]{{1,2}}){{0,2}}"
+    surname = re.escape(surname)
+    return rf"(?<!\S)(?:{name} {surname}|{surname} , {name})(?: jr| sr)?(?!\S)"
+
+
+_NARRATION = re.compile(r"\b(?:read|narrated|performed|narration)(?: by)?\b[^|]*")
+_FILE_WORDS = re.compile(
+    r"\b(?:\d{1,3} ?(?:kbps|kb|k|khz|hrs?|hours?|mins?|mb|gb)|(?:19|20)\d{2}|v\d(?: \d)?|"
+    r"vbr|cbr|mp4|" + "|".join(sorted(map(re.escape, _RELEASE_WORDS))) + r")\b"
+)
+_STORY_LABEL = re.compile(r"^an?(?: (?:\w+ ){0,4}(?:adventure|novel|thriller|mystery|story))?$")
+
+
+def _other_position(text, work) -> bool:
+    """True when a label gives this book's own series a different number."""
+    numbers = re.findall(r"\b\d{1,3}(?: \d)?\b", text)
+    for entry in work.get("series") or []:
+        if not isinstance(entry, dict):
+            continue
+        position = position_key(entry.get("position"))
+        shared = {
+            word.removesuffix("s")
+            for word in _name_key(entry.get("name")).split()
+            if len(word) >= 4 and word not in {"series", "adventures", "adventure", "novels"}
+        }
+        if position is None or not shared & {word.removesuffix("s") for word in text.split()}:
+            continue
+        if any(position_key(number.replace(" ", ".")) != position for number in numbers):
+            return True
+    return False
+
+
+def _names_title_and_author(raw, titles, authors, work) -> bool:
+    """True when a release name has the full title on its own and a catalogue author.
+
+    Series labels, narrators and file details may surround them. Longer titles,
+    several books, parts, summaries and other languages are still not this book.
+    """
+    if not re.search(r"\s", raw.strip()):
+        raw = re.sub(r"[-–—]+", " - ", re.sub(r"[._]+", " ", raw))
+        spaced = False
+    else:
+        raw, spaced = raw.replace("_", " "), True
     brackets = r"\[([^\[\]]*)\]|\(([^()]*)\)"
     labels = [square or round_ for square, round_ in re.findall(brackets, raw)]
     if any(_OTHER_WORK_LABEL.search(label) for label in labels):
         return False
-    # "[Fargo Adventures 5]" on book 6 is another book in the same series.
-    for label in labels:
-        flat = normalized(label)
-        for entry in work.get("series") or []:
-            name = normalized(entry.get("name") or "") if isinstance(entry, dict) else ""
-            if len(name) >= 4 and name.removesuffix("s") in flat:
-                if re.search(r"\d", _without_series(flat, work)):
-                    return False
-    text = re.sub(brackets, " ", raw)
+    labels = [_name_key(label) for label in labels]
+    if any(_other_position(_FILE_WORDS.sub(" ", label), work) for label in labels):
+        return False
+    text = re.sub(brackets, " | ", raw)
     if any(mark in text for mark in "[]()"):
         return False
-    flat = normalized(text)
-    if expected not in flat or not any(a and a in flat for a in work_authors):
+    credit = "|".join(_author_pattern(author) for author in authors) or r"(?!)"
+    # Keep where the name was divided: " - ", ":" and "|" separate parts, commas join a list.
+    text = re.sub(r"\s+[-–—]+\s*|[-–—]+\s+|\s*[|:;•]\s*|\s/\s", " | ", text)
+    parts = [
+        " , ".join(filter(None, (_name_key(item) for item in re.split(r",\s*", part))))
+        for part in text.split("|")
+    ]
+    flat = " | ".join(filter(None, parts))
+    credited = any(re.search(credit, label) for label in labels)
+    series = {_name_key(e.get("name")) for e in work.get("series") or [] if isinstance(e, dict)}
+    for title in titles:
+        for match in re.finditer(_title_pattern(title), flat):
+            before, after = flat[: match.start()], flat[match.end() :]
+            if _is_whole_book(before, after, credit, credited, title, series, work, spaced):
+                return True
+    return False
+
+
+def _is_whole_book(before, after, credit, credited, title, series, work, spaced) -> bool:
+    marked = re.sub(credit, " <A> ", f"{before} <T> {after}")
+    marked = _FILE_WORDS.sub(" ", _NARRATION.sub(" | ", marked))
+    marked = re.sub(r"\bby\b", "|", _without_series(marked, work))
+    pieces, joined = [], None
+    for token in re.split(r"([|,])", marked):
+        if token in {"|", ","}:
+            joined = token if joined != "|" else joined
+        elif words := token.split():
+            pieces.append((joined, words))
+            joined = None
+    if not credited and not any("<A>" in words for _, words in pieces):
         return False
-    rest = flat.replace(expected, " ")
-    for author in work_authors:
-        rest = rest.replace(author, " ")
-    rest = re.sub(r"\b\d{2,3} ?kbps\b|\b(?:19|20)\d{2}\b", " ", _without_series(rest, work))
-    leftovers = [w for w in rest.split() if w not in {"and", "the", "by"} | _RELEASE_WORDS]
-    if not leftovers:
-        return True
-    # Extra words are only tolerated as a named co-author ("A & B - Title").
-    return (
-        "&" in text
-        and len(leftovers) <= 3
-        and all(w.isalpha() and w not in _NOISE_WORDS and len(w) >= 3 for w in leftovers)
-    )
+    at = next(n for n, (_, words) in enumerate(pieces) if "<T>" in words)
+    if set(pieces[at][1]) - {"<T>", "<A>", "and", "the"}:
+        return False
+    if "<A>" not in pieces[at][1] and "and" in pieces[at][1]:
+        return False
+    key = _name_key(title)
+    for n, (_, words) in enumerate(pieces):
+        rest = [word for word in words if word not in {"<T>", "<A>", "and", "the"}]
+        if n == at or not rest:
+            continue
+        label = " ".join(rest)
+        if _OTHER_WORK_LABEL.search(label) or _other_position(label, work):
+            return False
+        if "<A>" in words:
+            # "Clive Cussler & Graham Brown" may credit more people than the catalogue.
+            if "and" not in words or len(rest) > 4 or not all(w.isalpha() for w in rest):
+                return False
+        elif n < at:
+            # A series label can come first, unless the title is itself a series name.
+            nearest = pieces[n + 1][0]
+            numbered = any(word.isdigit() for word in rest)
+            if nearest == "," and "<A>" not in pieces[n + 1][1]:
+                if not any("<A>" in w for _, w in pieces[:n]):
+                    return False
+                if n + 1 == at:
+                    return False
+            if key in series or not (numbered or len(key.split()) > 1):
+                return False
+        elif not any("<A>" in w for _, w in pieces[at:n]):
+            # After the title but before any author: a subtitle, or a different book.
+            last_tag = not spaced and n == len(pieces) - 1 and len(rest) == 1
+            if not last_tag and not _STORY_LABEL.match(" ".join(words)) and not label.isdigit():
+                return False
+    return True
+
+
+def _book_titles(work) -> list[str]:
+    title = parse_title_labels(work["title"]).title
+    return list(dict.fromkeys(filter(None, (title, optional_subtitle_base(work["title"])))))
 
 
 def release_names_book(title, work) -> bool:
     """The rule used for automatic downloads, shared with the import check."""
+    # A short single word is too common to identify untagged files.
+    key = _name_key(parse_title_labels(work["title"]).title)
+    if len(key.split()) < 2 and len(key) < 8:
+        return False
     return _names_title_and_author(
-        release_labels(title or "")[0],
-        normalized(parse_title_labels(work["title"]).title),
-        {normalized(author) for author in work["authors"] if normalized(author)},
-        work,
+        release_labels(title or "")[0], _book_titles(work), work["authors"], work
     )
 
 
@@ -659,7 +789,7 @@ def assess_release(release, work, preferences, medium="all"):
     # (such as "Clive Cussler & Graham Brown [Series 16] - The Rising Sea") is as good
     # as a parsed match; downloaded files are still inspected before import.
     named_in_title = _names_title_and_author(
-        getattr(release, "title", release.raw_title), expected, work_authors, work
+        getattr(release, "title", release.raw_title), _book_titles(work), work["authors"], work
     )
     identity = (
         "corroborated"

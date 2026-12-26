@@ -71,12 +71,7 @@ export default function ConnectionHealth() {
             </li>
           ))}
         </ul>
-        <small>
-          Connection issues are automatically rechecked before this alert
-          appears and retried about every two minutes while you’re using Bookadarr.
-          Routine checks run every 10 minutes. Service cooldowns may delay a
-          retry.
-        </small>
+        <small>Bookadarr keeps checking and clears this by itself.</small>
       </div>
     </details>
   );

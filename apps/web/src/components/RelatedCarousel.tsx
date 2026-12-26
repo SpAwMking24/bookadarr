@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Play } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Play } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api, result, type Work } from "../api/client";
 import { browseCache } from "../queryPolicies";
@@ -50,6 +51,9 @@ export default function RelatedCarousel({
             }),
           ),
   });
+
+  const track = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ left: false, right: false });
 
   const primaryAuthor = bookAuthors[0] || "";
   const needsFallback =
@@ -142,38 +146,91 @@ export default function RelatedCarousel({
 
   const entries = others;
 
+  // Arrows appear only on the side that still has books out of view.
+  useEffect(() => {
+    const element = track.current;
+    if (!element) return;
+    const update = () =>
+      setMore({
+        left: element.scrollLeft > 4,
+        right:
+          element.scrollLeft + element.clientWidth < element.scrollWidth - 4,
+      });
+    update();
+    element.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => {
+      element.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, [entries.length]);
+  const slide = (direction: -1 | 1) =>
+    track.current?.scrollBy({
+      left: direction * track.current.clientWidth * 0.8,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
+
   if (entries.length === 0) return null;
   return (
     <section className="nn-carousel-section" aria-label="Related books">
       <h2 className="nn-carousel-heading">Related books</h2>
-      <div className="nn-carousel" role="list">
-        {entries.map((entry) => (
-          <Link
-            key={entry.key}
-            role="listitem"
-            to={entry.to}
-            aria-current={entry.current ? "page" : undefined}
-            className={`nn-carousel-item${entry.current ? " is-current" : ""}`}
+      <div
+        className="nn-carousel-frame"
+        data-left={more.left || undefined}
+        data-right={more.right || undefined}
+      >
+        <div className="nn-carousel" role="list" ref={track}>
+          {entries.map((entry) => (
+            <Link
+              key={entry.key}
+              role="listitem"
+              to={entry.to}
+              aria-current={entry.current ? "page" : undefined}
+              className={`nn-carousel-item${entry.current ? " is-current" : ""}`}
+            >
+              <div className="nn-carousel-cover">
+                <BookCover
+                  title={entry.title}
+                  cover={entry.cover}
+                  work={entry.work}
+                  providerBook={entry.providerBook}
+                  actions={false}
+                />
+                {entry.current && work?.availability.audio && (
+                  <span className="nn-carousel-play" aria-hidden="true">
+                    <Play size={14} fill="currentColor" />
+                  </span>
+                )}
+              </div>
+              <span className="nn-carousel-title" title={entry.title}>
+                {entry.title}
+              </span>
+            </Link>
+          ))}
+        </div>
+        {more.left && (
+          <button
+            type="button"
+            className="nn-carousel-arrow is-left"
+            aria-label="Show previous related books"
+            onClick={() => slide(-1)}
           >
-            <div className="nn-carousel-cover">
-              <BookCover
-                title={entry.title}
-                cover={entry.cover}
-                work={entry.work}
-                providerBook={entry.providerBook}
-                actions={false}
-              />
-              {entry.current && work?.availability.audio && (
-                <span className="nn-carousel-play" aria-hidden="true">
-                  <Play size={14} fill="currentColor" />
-                </span>
-              )}
-            </div>
-            <span className="nn-carousel-title" title={entry.title}>
-              {entry.title}
-            </span>
-          </Link>
-        ))}
+            <ChevronLeft size={22} aria-hidden="true" />
+          </button>
+        )}
+        {more.right && (
+          <button
+            type="button"
+            className="nn-carousel-arrow is-right"
+            aria-label="Show more related books"
+            onClick={() => slide(1)}
+          >
+            <ChevronRight size={22} aria-hidden="true" />
+          </button>
+        )}
       </div>
     </section>
   );

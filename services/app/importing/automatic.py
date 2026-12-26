@@ -31,7 +31,7 @@ from app.domain.operations import transaction_lock
 from app.domain.title_matching import compatible_title
 from app.domain.work_graph import canonical_work
 from app.importing.destination_view import view as destination_view
-from app.importing.extra_files import is_extra
+from app.importing.extra_files import COPY_EXTENSIONS, is_extra
 from app.importing.grouping import current_grouping, latest_grouping
 from app.importing.matching import match_group
 from app.importing.naming import fingerprint
@@ -852,7 +852,10 @@ async def plan_ready(db, row, selection, inspection, approver, destination, curr
     row.import_run_id, row.state = imported.id, "importing"
     await enqueue(db, "acquisition.fulfillment", work_id=selection.frozen["origin_work_id"])
     row.message = importer_message(plan.document)
-    if held or any(not is_extra(item.path) for item in grouping.excluded):
+    if held or any(
+        not is_extra(item.path) and PurePosixPath(item.path).suffix.lower() not in COPY_EXTENSIONS
+        for item in grouping.excluded
+    ):
         row.message += "; other book files need review"
 
 

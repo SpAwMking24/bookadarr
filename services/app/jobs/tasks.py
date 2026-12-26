@@ -542,6 +542,14 @@ async def reuse_completed_transfer(continuation_id: str) -> None:
 
 
 @tasks.periodic(cron="*/10 * * * *")
+@tasks.task(name="library.merge-duplicates", queue="system", lock="library.merge-duplicates")
+async def merge_duplicate_books(timestamp: int = 0) -> None:
+    from app.domain.duplicate_books import run
+
+    await run()
+
+
+@tasks.periodic(cron="*/10 * * * *")
 @tasks.task(name="releases.schedule", queue="metadata", retry=3)
 async def schedule_releases(timestamp: int) -> None:
     from app.domain.libro_library import schedule as schedule_enrichment

@@ -500,13 +500,26 @@ dialog,
   color: var(--text);
 }
 .request-ledger th:nth-child(1) {
-  width: 44%;
+  width: 34%;
 }
 .request-ledger th:nth-child(2) {
-  width: 14%;
+  width: 12%;
 }
 .request-ledger th:nth-child(3) {
-  width: 42%;
+  width: 14%;
+}
+.request-ledger th:nth-child(4) {
+  width: 11%;
+}
+.request-ledger th:nth-child(5) {
+  width: 29%;
+}
+.request-ledger :is(.request-by, .request-added) {
+  color: var(--muted);
+  font-size: 12px;
+}
+.request-ledger .request-added {
+  white-space: nowrap;
 }
 .request-ledger .request-state-line {
   display: flex;

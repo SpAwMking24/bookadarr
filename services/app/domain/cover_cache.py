@@ -6,10 +6,10 @@ import hashlib
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import delete
+from sqlalchemy import delete, func, update
 from sqlalchemy.dialects.postgresql import insert
 
-from app.db.models import ProviderBudget, ProviderCache
+from app.db.models import ProviderBudget, ProviderCache, Work
 from app.domain.cache_entries import prune
 from app.domain.image_memory import image_memory
 from app.domain.image_memory import image_response as response_bytes
@@ -81,6 +81,20 @@ async def cached_cover(db, url, size=1200, if_none_match=None):
                     ProviderBudget.key == lease_key, ProviderBudget.next_request_at == until
                 )
             )
+            if isinstance(error, CoverError) and size == 1200:
+                # The cover job checks this address again and finds another if it is dead.
+                await db.execute(
+                    update(Work)
+                    .where(
+                        Work.cover_url == url,
+                        Work.metadata_fields["cover_broken"].astext.is_distinct_from(url),
+                    )
+                    .values(
+                        metadata_fields=Work.metadata_fields.op("||")(
+                            func.jsonb_build_object("cover_broken", url)
+                        )
+                    )
+                )
             await db.commit()
             if isinstance(error, CoverError):
                 # Never persist a transient failure as an empty cover.

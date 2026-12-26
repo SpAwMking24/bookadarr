@@ -16,10 +16,14 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import time
+import warnings
 import zipfile
+from functools import lru_cache
+from io import BytesIO
 from pathlib import Path, PurePosixPath
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import httpx
 from defusedxml import ElementTree
@@ -33,6 +37,7 @@ AUDIO = {".mp3", ".m4b", ".m4a", ".flac", ".aac", ".ogg", ".opus", ".wma", ".wav
 EBOOK = {".epub", ".pdf", ".mobi", ".azw3", ".azw", ".fb2", ".cbz", ".cbr", ".cb7", ".kepub"}
 IMAGES = {".jpg", ".jpeg", ".png", ".webp"}
 COVER_NAMES = ("cover", "folder", "poster")
+EMBEDDED = "#embedded"
 SIDECAR = ".bookadarr.json"
 IMAGE_TYPES = {
     ".jpg": "image/jpeg",
@@ -228,7 +233,7 @@ def _epub_opf(path: Path) -> tuple[dict, str | None]:
                 if "cover-image" in (node.get("properties") or "") or (
                     cover_id and node.get("id") == cover_id
                 ):
-                    cover = str(base / node.get("href", ""))
+                    cover = os.path.normpath(str(base / unquote(node.get("href", ""))))
                     break
             return fields, cover
     except Exception:
@@ -345,6 +350,11 @@ def build_item(library: dict, root: Path, relative: str, path: Path, single: boo
     if fields.get("cover_path"):
         cover_path = fields["cover_path"]
     newest = max((r["metadata"]["mtimeMs"] for r in records), default=0)
+    if not cover_path and audio:
+        # Most audiobooks carry their artwork inside the file. It is read on demand.
+        cover_path = audio[0]["metadata"]["path"] + EMBEDDED
+        # Items already synced without a cover must be read again once.
+        newest += 1
     metadata = {
         "title": fields.get("title") or path.stem,
         "authors": [{"name": name} for name in fields.get("authors") or []],
@@ -381,9 +391,63 @@ def build_item(library: dict, root: Path, relative: str, path: Path, single: boo
     }
 
 
-def read_cover(cover_path: str) -> tuple[bytes, str] | None:
+@lru_cache(maxsize=4096)
+def _lacks_artwork(path: str, modified: int) -> bool:
+    """Remember audio files without artwork, so a page of covers does not re-read them."""
+    return _extract_artwork(path) is None
+
+
+def _extract_artwork(path: str) -> bytes | None:
     try:
-        if "#" in cover_path and cover_path.split("#", 1)[0].lower().endswith(".epub"):
+        result = subprocess.run(
+            ["ffmpeg", "-v", "error", "-nostdin", "-protocol_whitelist", "file"]
+            + ["-i", f"file:{path}", "-map", "0:v:0", "-frames:v", "1"]
+            + ["-c:v", "mjpeg", "-q:v", "3", "-f", "image2pipe", "-"],
+            capture_output=True,
+            timeout=12,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout if result.returncode == 0 and result.stdout else None
+
+
+def _embedded_cover(path: str) -> bytes | None:
+    if Path(path).suffix.lower() not in AUDIO:
+        return None
+    if _lacks_artwork(path, os.stat(path).st_mtime_ns):
+        return None
+    return _extract_artwork(path)
+
+
+def _blank(content: bytes) -> bool:
+    """A single flat colour is a placeholder, not a cover. Undecodable files are not judged."""
+    from PIL import Image
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(BytesIO(content)) as image:
+                image.draft("RGB", (64, 64))
+                image.thumbnail((64, 64))
+                low, high = image.convert("L").getextrema()
+                return high - low < 12
+    except Exception:
+        return False
+
+
+def read_cover(cover_path: str) -> tuple[bytes, str] | None:
+    cover = _read_cover(cover_path)
+    return None if cover and _blank(cover[0]) else cover
+
+
+def _read_cover(cover_path: str) -> tuple[bytes, str] | None:
+    try:
+        if cover_path.endswith(EMBEDDED):
+            content, kind = _embedded_cover(cover_path.removesuffix(EMBEDDED)), "image/jpeg"
+            if not content:
+                return None
+        elif "#" in cover_path and cover_path.split("#", 1)[0].lower().endswith(".epub"):
             archive_path, inner = cover_path.split("#", 1)
             with zipfile.ZipFile(archive_path) as archive:
                 content = archive.read(inner)

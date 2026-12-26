@@ -557,7 +557,7 @@
   }
   .request-ledger-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px 12px;
     padding: 16px;
     border-top: 1px solid var(--line);
@@ -570,21 +570,6 @@
   .request-ledger-row > td:first-child,
   .request-ledger-row > td:last-child {
     grid-column: 1 / -1;
-  }
-  .request-ledger-row > td:nth-child(3) {
-    grid-column: 1 / -1;
-    grid-row: 3;
-  }
-  .request-ledger-row > td:nth-child(4) {
-    grid-column: 2;
-    grid-row: 2;
-    text-align: right;
-  }
-  .request-ledger-row > td:nth-child(5)::before {
-    content: "Speed · ";
-  }
-  .request-ledger-row > td:nth-child(6)::before {
-    content: "Time left · ";
   }
   .request-book-cell h2 {
     font-size: 15px;

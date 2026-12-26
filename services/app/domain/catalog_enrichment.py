@@ -72,7 +72,9 @@ async def proposal(db, work, settings):
         return None
     if any(source.provider == "googlebooks" for source in secondary):
         return None
-    provider = "googlebooks" if any(s.provider == "openlibrary" for s in secondary) else "openlibrary"
+    provider = (
+        "googlebooks" if any(s.provider == "openlibrary" for s in secondary) else "openlibrary"
+    )
     recording_id = None
     identifiers = set()
     if settings.recording_enrichment and not any(s.provider == "audible" for s in sources):
@@ -153,8 +155,18 @@ async def schedule_recording(db, user, work):
 
 async def lookup(title, authors, language, provider="openlibrary"):
     async def search_provider(name):
+        api_key = None
+        if name == "googlebooks":
+            from app.api.metadata import google_books_key
+
+            async with session_factory()() as db:
+                api_key = await google_books_key(db)
         async with CatalogGateway(name, "public") as gateway:
-            adapter = OpenLibrary(gateway.request) if name == "openlibrary" else GoogleBooks(gateway.request)
+            adapter = (
+                OpenLibrary(gateway.request)
+                if name == "openlibrary"
+                else GoogleBooks(gateway.request, api_key)
+            )
             try:
                 evidence = MatchEvidence(title=title, authors=authors, language=language)
                 search_title = parse_title_labels(title).title
@@ -162,7 +174,7 @@ async def lookup(title, authors, language, provider="openlibrary"):
                 if name == "openlibrary":
                     query = f'title:"{search_title.replace(chr(34), " ")}" author:"{search_author.replace(chr(34), " ")}"'
                 else:
-                    query = f'intitle:{search_title} inauthor:{search_author}'
+                    query = f"intitle:{search_title} inauthor:{search_author}"
                 page = await adapter.search(query, 1, language)
                 candidates = {
                     item.external_id: item for item in page.items if compatible(evidence, item)

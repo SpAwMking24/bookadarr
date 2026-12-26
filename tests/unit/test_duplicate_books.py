@@ -40,13 +40,17 @@ def book(title, authors, *, held=True, providers=(), manual=False, **values):
         (("Girl, Forgotten", ["Slaughter, Karin"]), ("Girl Forgotten", ["Karin Slaughter"]), True),
         (("Dungeon Crawler Carl", ["M D"]), ("Dungeon Crawler Carl: A LitRPG", ["M D"]), True),
         (("The Thursday Murder Club", ["R O"]), ("The Thursday Murdrer Club", ["R O"]), True),
+        # Years never keep two copies apart.
+        (("Dark Watch (2005)", CC), ("Dark Watch (2012)", CC), True),
+        (("Dark Watch [2005] (Unabridged)", CC), ("Dark Watch (Unabridged) (2006)", CC), True),
+        (("2005 - Dark Watch", CC), ("Clive Cussler - Dark Watch - 2006", CC), True),
         # Different books.
         (("Horowitz Horror - Stories", ["A H"]), ("Horowitz Horror v. 2 - Nasty", ["A H"]), False),
         (("Celtic Empire (2019)", CC), ("Clive Cussler and Dirk Pitt Revealed (1998)", CC), False),
         (("Magpie Murders", ["A H"]), ("Moonflower Murders", ["A H"]), False),
         (("Mirage", CC), ("Mirage", ["Somebody Else"]), False),
         (("Mirage", CC), ("Mirage", []), False),
-        (("Best Stories (2007)", ["Ed"]), ("Best Stories (2008)", ["Ed"]), False),
+        (("Blade 2049", ["Ed"]), ("Blade 2019", ["Ed"]), False),
         (("Carl", ["M D"]), ("Carl (Carl series, Book 2)", ["M D"]), False),
         (("The Housemaid", ["F M"]), ("The Housemaid's Secret", ["F M"]), False),
         (("The Final Stories 1", ["A H"]), ("The Final Stories 2", ["A H"]), False),

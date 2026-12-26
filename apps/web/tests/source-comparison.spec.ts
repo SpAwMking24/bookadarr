@@ -91,7 +91,7 @@ test("release view sorting and filters compare every loaded result without chang
   });
   const cards = sources.locator("tr.source-release");
   await expect(
-    sources.getByText("55 distinct releases · showing 1–50"),
+    sources.getByText("55 releases · showing 1–50"),
   ).toBeVisible({ timeout: 30_000 });
   const originalProfile = profile;
   expect(originalProfile).not.toBe("");

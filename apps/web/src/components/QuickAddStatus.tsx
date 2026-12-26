@@ -43,11 +43,11 @@ export default function QuickAddStatus({
       ? "Finding the best match using your saved preferences."
       : routeProblem
         ? "Check your download client and library folder settings, then try again."
-        : noMatch
-          ? "No matching download found for one or more requested formats. Your request is saved."
-          : held
-            ? "Open downloads to see what needs attention."
-            : receipt?.message;
+        : held
+          ? "Open downloads to see what needs attention."
+          : receipt?.message;
+  // The release search on the same page already says when nothing was found.
+  if (noMatch && !routeProblem) return null;
   const Icon = active ? LoaderCircle : held ? CircleAlert : CircleCheck;
   return (
     <section
@@ -71,9 +71,7 @@ export default function QuickAddStatus({
             : active
               ? "Finding your download"
               : held
-                ? noMatch
-                  ? "No matching download found yet"
-                  : "Download paused"
+                ? "Download paused"
                 : owned
                   ? "In library"
                   : queued

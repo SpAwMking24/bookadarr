@@ -876,10 +876,6 @@
   .request-ledger-row > td:first-child {
     grid-column: 1 / -1;
   }
-  .request-ledger-row > td:nth-child(3),
-  .request-ledger-row > td:nth-child(4) {
-    grid-column: 1 / -1;
-  }
   .request-ledger .request-book-cell {
     min-width: 0;
     align-items: flex-start;

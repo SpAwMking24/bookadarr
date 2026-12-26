@@ -405,7 +405,6 @@ function Results({
   const setText = (v: string) => updateView({ releaseFilter: v });
   const setSource = (v: string) => updateView({ releaseSource: v });
   const setFormat = (v: string) => updateView({ releaseFormat: v });
-  const resultsHeading = useRef<HTMLParagraphElement>(null);
   const origins = new Map(
     data.items.map(({ release }) => [sourceKey(release), sourceName(release)]),
   );
@@ -545,9 +544,8 @@ function Results({
           </div>
           <progress value={progress} max={100} aria-label="Search completion" />
           <p>
-            {completedSources} of {totalSources} searches finished
-            {" · "}
-            {data.items.length} results found
+            {data.items.length} {data.items.length === 1 ? "result" : "results"}{" "}
+            found
           </p>
         </section>
       )}
@@ -568,7 +566,14 @@ function Results({
         !!data.sources.length &&
         !data.items.length &&
         !expired && (
-          <p className="notice">No releases found. Try a different search.</p>
+          <div className="source-refresh-notice" role="status">
+            <div>
+              <strong>No releases found</strong>
+            </div>
+            <button disabled={refreshing} onClick={onRefresh}>
+              {refreshing ? "Searching…" : "Retry"}
+            </button>
+          </div>
         )}
       {data.stale_identity && (
         <p className="notice error">
@@ -776,13 +781,8 @@ function Results({
       )}
       {showAll && (
         <>
-          <p
-            className="source-count"
-            tabIndex={-1}
-            ref={resultsHeading}
-            aria-live="polite"
-          >
-            {data.items.length} distinct releases
+          <p className="sr-only" aria-live="polite">
+            {data.items.length} releases
             {filteredView ? ` · ${filtered.length} match your filters` : ""}
             {filtered.length > 0
               ? ` · showing ${1}–${Math.min(visibleCount, filtered.length)}`

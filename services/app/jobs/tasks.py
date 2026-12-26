@@ -550,6 +550,14 @@ async def merge_duplicate_books(timestamp: int = 0) -> None:
 
 
 @tasks.periodic(cron="*/10 * * * *")
+@tasks.task(name="library.fill-covers", queue="metadata", lock="library.fill-covers")
+async def fill_missing_covers(timestamp: int = 0) -> None:
+    from app.domain.missing_covers import run
+
+    await run()
+
+
+@tasks.periodic(cron="*/10 * * * *")
 @tasks.task(name="releases.schedule", queue="metadata", retry=3)
 async def schedule_releases(timestamp: int) -> None:
     from app.domain.libro_library import schedule as schedule_enrichment

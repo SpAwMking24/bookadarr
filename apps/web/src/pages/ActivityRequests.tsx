@@ -283,6 +283,8 @@ export default function ActivityRequests({
                 <tr>
                   <th>Book</th>
                   <th>Format</th>
+                  <th>Requested by</th>
+                  <th>Date added</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -609,13 +611,9 @@ function RequestCard({
   refresh: () => Promise<unknown>;
 }) {
   const when = shortDate(request.created_at);
-  const byline = [
-    request.authors?.length ? request.authors.join(", ") : request.description,
-    requester(request),
-    when,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const byline = request.authors?.length
+    ? request.authors.join(", ")
+    : request.description;
   const [withdrawReason, setWithdrawReason] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const withdrawals: RowAction[] =
@@ -716,7 +714,7 @@ function RequestCard({
                         request.work_title
                       )}
                     </h2>
-                    <p className="request-row-meta">{byline}</p>
+                    {byline && <p className="request-row-meta">{byline}</p>}
                   </div>
                 </div>
               </td>
@@ -730,6 +728,8 @@ function RequestCard({
                   {mediumLabel(target.slot)}
                 </span>
               </td>
+              <td className="request-by">{requester(request)}</td>
+              <td className="request-added">{when}</td>
               <td>
                 <div className="request-state-line">
                   {inFlight ? (
@@ -825,7 +825,7 @@ function RequestCard({
             </tr>
             {isExpanded && (
               <tr id={detailsId} className="request-detail-row">
-                <td colSpan={3}>
+                <td colSpan={5}>
                   <div className="request-detail-content">
                     {plan.reviewable && (
                       <RequestReview target={target} onSettled={refresh} />
@@ -867,7 +867,7 @@ function RequestCard({
       })}
       {withdrawReason && (
         <tr>
-          <td colSpan={3} className="request-dialog-cell">
+          <td colSpan={5} className="request-dialog-cell">
             <BookDialog
               title="Cancel request"
               close={() => setWithdrawReason(null)}

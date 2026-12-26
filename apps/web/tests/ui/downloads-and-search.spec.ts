@@ -67,6 +67,14 @@ test("release search shows it is working and renews results after 25 minutes", a
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     let data = common(path);
+    if (path.includes("/quick-add/latest/"))
+      data = {
+        id: "add-1",
+        work_id: work.id,
+        status: "held",
+        message: "No matching release was found",
+        source_checks: [],
+      };
     if (path.endsWith("/source-searches/latest")) {
       polls += 1;
       data = saved;
@@ -99,12 +107,27 @@ test("release search shows it is working and renews results after 25 minutes", a
   show("completed", "completed");
   await page.clock.runFor(2000);
   await expect(page.getByText("Search complete")).toBeVisible();
+  await expect(page.getByText("0 results found")).toBeVisible();
+  await expect(page.getByText("No releases found")).toBeVisible();
+  await expect(
+    page.getByText(/searches finished|different search|No matching download/),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add both" })).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("nothing-found.png"),
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => searches).toBe(2);
+  show("completed", "completed");
+  await page.clock.runFor(2000);
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   const settled = polls;
   await page.clock.runFor(24 * 60_000);
-  expect(searches).toBe(1);
+  expect(searches).toBe(2);
   expect(polls).toBeLessThan(settled + 3);
   await page.clock.runFor(2 * 60_000);
-  await expect.poll(() => searches).toBe(2);
+  await expect.poll(() => searches).toBe(3);
   await expect(page.getByText("Waiting to start…")).toBeVisible();
 });
 
@@ -166,8 +189,15 @@ test("downloads show one status column and a bar only while transferring", async
   await expect(table.getByRole("columnheader")).toHaveText([
     "Book",
     "Format",
+    "Requested by",
+    "Date added",
     "Status",
   ]);
+  await expect(table.locator(".request-by").first()).toHaveText("You");
+  await expect(table.locator(".request-added").first()).toHaveText(/24/);
+  await expect(table.locator(".request-row-meta").first()).toHaveText(
+    "Clive Cussler",
+  );
   await expect(table.getByRole("progressbar")).toHaveCount(1);
   await expect(table).toContainText("Downloading 42% · 4m left");
   await expect(table.getByText("Downloading", { exact: true })).toHaveCount(2);

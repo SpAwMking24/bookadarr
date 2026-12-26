@@ -37,7 +37,12 @@ from app.domain.work_merges import merge_works, preview_merge
 log = logging.getLogger(__name__)
 LIMIT = 200
 
-_YEAR = re.compile(r"\s*[\(\[]\s*((?:1[5-9]|20)\d{2})?\s*[\)\]]\s*$")
+_YEAR_VALUE = r"(?:1[5-9]|20)\d{2}"
+# "Title (2004)", "Title - 2004", "2004 - Title". A bare "Title 2049" can be the real title.
+_YEAR = re.compile(rf"\s*(?:[\(\[]\s*(?:{_YEAR_VALUE})?\s*[\)\]]|\s[-–—]\s*{_YEAR_VALUE})\s*$")
+_LEADING_YEAR = re.compile(
+    rf"^\s*(?:[\(\[]\s*{_YEAR_VALUE}\s*[\)\]]|{_YEAR_VALUE}\s+[-–—])\s*(?=\S)"
+)
 _NOTE = re.compile(r"\s*[\(\[]([^()\[\]]+)[\)\]]\s*$")
 _SERIES_NOTE = re.compile(
     r"\b(?:series|saga|trilogy|mystery|mysteries|adventures?|novels?)\b", re.I
@@ -71,11 +76,11 @@ def _without_author(title, authors):
 
 
 def clean_title(title, authors):
-    """(title without library labels, year named in the title or None)."""
-    title, year = parse_title_labels(title).title, None
-    for _ in range(3):
+    """The title without library labels or publication years."""
+    title = _LEADING_YEAR.sub("", title or "")
+    for _ in range(4):
+        title = parse_title_labels(title).title
         if (match := _YEAR.search(title)) and title[: match.start()].strip():
-            year = match[1] or year
             title = title[: match.start()].strip()
         elif (
             (match := _NOTE.search(title))
@@ -88,7 +93,7 @@ def clean_title(title, authors):
             title = title[: match.start()].strip()
         else:
             break
-    return _without_author(title, authors), year
+    return _LEADING_YEAR.sub("", _without_author(title, authors))
 
 
 def _typo(left, right):
@@ -114,7 +119,7 @@ class Book:
         self.work, self.held, self.manual = work, held, manual
         self.providers = set(providers)
         self.authors = author_keys(work.authors)
-        self.title, self.year = clean_title(work.title, work.authors)
+        self.title = clean_title(work.title, work.authors)
         self.key = primary(self.title)
         self.base = primary(self.title.partition(":")[0])
         self.distinct = distinct_work_subtitle(self.title)
@@ -151,9 +156,6 @@ def same_book(left, right, subtitles=1):
     if not left.usable or not right.usable or not left.authors & right.authors:
         return False
     if left.language and right.language and left.language != right.language:
-        return False
-    # Annuals and collections reuse a title each year.
-    if left.year and right.year and left.year != right.year:
         return False
     if left.providers and right.providers and not left.providers & right.providers:
         # Different catalogue entries: trust only identical titles of two owned copies.
@@ -199,7 +201,7 @@ def pairs(books):
                 if source.work.id in series_titles or target.work.id in series_titles:
                     subtitles = 0
                 # Every record in one merge must agree with the others, so an unknown
-                # language or year cannot join two that conflict.
+                # language cannot join two that conflict.
                 if all(same_book(source, other, subtitles) for other in kept):
                     kept.append(source)
                     merged.add(source.work.id)

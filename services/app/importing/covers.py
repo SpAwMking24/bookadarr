@@ -7,9 +7,11 @@ import re
 import socket
 import sys
 from contextlib import AsyncExitStack
+from io import BytesIO
 from urllib.parse import parse_qs, urljoin, urlsplit
 
 import httpx
+from PIL import Image
 
 from app.adapters.catalog_types import cover_url
 from app.importing.cover_image import MAX_INPUT, MAX_OUTPUT
@@ -210,5 +212,16 @@ async def normalize_cover(data, size=1200):
             await process.wait()
 
 
+def flat(data):
+    """A single flat colour is a placeholder, not a cover. Takes an already normalized image."""
+    with Image.open(BytesIO(data), formats=("JPEG",)) as image:
+        image.thumbnail((64, 64))
+        low, high = image.convert("L").getextrema()
+        return high - low < 12
+
+
 async def fetch_cover(url):
-    return await normalize_cover(await download_cover(url))
+    content = await normalize_cover(await download_cover(url))
+    if flat(content):
+        raise CoverError("The cover is a blank placeholder")
+    return content

@@ -135,7 +135,7 @@ test("activity requests preserve independent reasons and route missing media to 
     .getByRole("button", { name: "Yes, cancel request", exact: true })
     .click();
   await expect(
-    card.getByRole("link", { name: "Choose download", exact: true }),
+    card.getByRole("link", { name: "Manual selection", exact: true }),
   ).toBeVisible();
   await expect
     .poll(async () => {

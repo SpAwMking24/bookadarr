@@ -169,10 +169,11 @@ test("downloads show one status column and a bar only while transferring", async
     "Status",
   ]);
   await expect(table.getByRole("progressbar")).toHaveCount(1);
-  await expect(table).toContainText("42% · 4m left");
-  await expect(table.getByText("Starting download")).toHaveCount(2);
+  await expect(table).toContainText("Downloading 42% · 4m left");
+  await expect(table.getByText("Downloading", { exact: true })).toHaveCount(2);
+  await expect(table).not.toContainText("Wanted");
   await expect(
-    table.getByRole("link", { name: "Choose download · Audiobook" }),
+    table.getByRole("link", { name: "Manual selection · Audiobook" }),
   ).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("desktop.png") });
   await page.setViewportSize({ width: 390, height: 844 });

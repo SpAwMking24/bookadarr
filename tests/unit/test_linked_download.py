@@ -432,3 +432,19 @@ def test_linked_download_accepts_coauthor_subset_and_matching_filename():
         file_paths=["Other Book - Clive Cussler.epub"],
     )
 
+
+@pytest.mark.parametrize("source", ["prowlarr", "audiobookbay"])
+def test_untagged_files_import_when_the_release_name_has_title_and_author(source):
+    work = SimpleNamespace(
+        title="The Eye of Heaven",
+        authors=["Clive Cussler", "Russell Blake"],
+        language="en",
+        metadata_fields={},
+    )
+    title = "The Eye of Heaven (Fargo Adventure) - Clive Cussler, Russell Blake [MP3] [32 Kbps]"
+    release = {"source": source, "title": title, "raw_title": title, "authors": []}
+    series = [{"name": "Fargo Adventures", "position": "6"}]
+    paths = ["Eye/01.mp3"]
+    assert agrees_with_request(work, release, MatchEvidence(), series=series, file_paths=paths)
+    wrong = MatchEvidence(titles=["The Mayan Secrets"], authors=[["clive cussler"]])
+    assert not agrees_with_request(work, release, wrong, series=series, file_paths=paths)

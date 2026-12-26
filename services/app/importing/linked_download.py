@@ -1,8 +1,8 @@
 """Use the saved book association for one complete, unambiguous download."""
 
+import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
-import re
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -12,7 +12,7 @@ from app.db.models import AcquisitionSelection, DownloadAttempt, Version
 from app.domain.book_sources import identity
 from app.domain.catalog_titles import display_title
 from app.domain.identity import normalized
-from app.domain.release_profiles import indexer_title_authors
+from app.domain.release_profiles import indexer_title_authors, release_names_book
 from app.domain.series_identity import (
     title_is_series_name,
     title_outside_series_note,
@@ -133,6 +133,11 @@ def agrees_with_request(work, release, facts, *, series=(), verified_titles=(), 
                 catalog if file_corroborated else {**catalog, "series": []},
             )
         )
+    )
+    # The same full title-and-author name that allowed the automatic download also
+    # identifies untagged files. Contradictory tags are still rejected below.
+    credited_release = credited_release or (
+        credited_source and release_names_book(release.get("title"), catalog)
     )
     if (
         not compatible_title(shown, work.title)

@@ -5,11 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
   Check,
-  ChevronRight,
   ClipboardCheck,
-  CircleAlert,
-  CircleCheck,
-  LoaderCircle,
   Download,
   ExternalLink,
   Headphones,
@@ -56,34 +52,6 @@ function mediumLabel(slot: string) {
   if (slot === "audio") return "Audiobook";
   if (slot === "either") return "Either";
   return "Ebook";
-}
-
-function chipState(label: string) {
-  if (label === "Needs review" || label === "Source needs review")
-    return "paused";
-  if (label === "Download not started") return "failed";
-  if (
-    [
-      "Starting download",
-      "Downloaded",
-      "Preparing download",
-      "Searching sources",
-      "Waiting for source",
-      "Request queued",
-    ].includes(label)
-  )
-    return "downloading";
-  if (label === "In library") return "satisfied";
-  if (label === "Downloading" || label === "Importing") return "downloading";
-  if (
-    label === "Queued" ||
-    label === "Pending" ||
-    label === "Paused" ||
-    label === "Check inventory"
-  )
-    return "paused";
-  if (label === "Declined" || label === "Withdrawn") return "cancelled";
-  return "wanted";
 }
 
 function targetNotes(label: string, target: Target) {
@@ -423,6 +391,16 @@ function RequestCover({
   );
 }
 
+/** A release is with the download client, or its files are being added to the library. */
+function downloading(target: Target) {
+  return (
+    ["queued", "preflight", "submitting", "downloading", "complete"].includes(
+      target.attempt_state || "",
+    ) ||
+    (!target.attempt_state && target.next_action === "downloads")
+  );
+}
+
 type TargetPlan = {
   /** The single thing to do next, shown on the row. */
   primary?: RowAction;
@@ -460,11 +438,18 @@ function targetPlan(
       icon: ClipboardCheck,
       onSelect: open,
     };
-  else if (target.next_action === "search" && request.can_open_book)
+  else if (
+    request.can_open_book &&
+    (target.next_action === "search" ||
+      (requester(request) === "You" &&
+        request.approval_status === "approved" &&
+        target.state === "wanted" &&
+        !downloading(target)))
+  )
     primary = {
       key: `search-${target.slot}`,
-      label: "Choose download",
-      name: qualify("Choose download"),
+      label: "Manual selection",
+      name: qualify("Manual selection"),
       icon: Search,
       href: `/books/${request.work_id}?tab=sources&request=${request.id}&slot=${target.slot}`,
     };
@@ -684,42 +669,25 @@ function RequestCard({
           typeof target.progress === "number"
             ? Math.max(0, Math.min(1, target.progress))
             : null;
-        const state = statusLabel(request, target);
-        // The bar replaces the status only while data is really arriving.
+        const label = statusLabel(request, target);
+        const inFlight =
+          target.state !== "satisfied" &&
+          !plan.primary &&
+          !request.can_decide &&
+          downloading(target);
+        // The bar appears only while data is really arriving.
         const transferring =
-          state === "Downloading" &&
+          inFlight &&
           progress !== null &&
           progress < 1 &&
           (progress > 0 || !!target.download_speed);
-        const label =
-          state !== "Downloading" || transferring
-            ? state
-            : progress === 1
-              ? "Downloaded"
-              : "Starting download";
-        const spinning = [
-          "Starting download",
-          "Importing",
-          "Preparing download",
-          "Searching sources",
-          "Request queued",
-        ].includes(label);
         const notes = targetNotes(label, target);
         const remaining =
           transferring && target.eta_seconds != null
             ? transferTime(target.eta_seconds)
             : "—";
-        const actionOnly =
-          !!plan.primary &&
-          !(
-            index === 0 &&
-            (request.can_decide || request.can_start_download)
-          ) &&
-          [
-            "Needs review",
-            "Source needs review",
-            "Download not started",
-          ].includes(label);
+        // Requests nobody can act on here still say why.
+        const settled = ["In library", "Pending", "Declined", "Withdrawn"];
         return (
           <Fragment key={target.slot}>
             <tr
@@ -764,7 +732,7 @@ function RequestCard({
               </td>
               <td>
                 <div className="request-state-line">
-                  {transferring ? (
+                  {inFlight ? (
                     <button
                       type="button"
                       className="request-transfer"
@@ -776,50 +744,24 @@ function RequestCard({
                         setExpanded(isExpanded ? null : target.slot)
                       }
                     >
-                      <progress
-                        max={1}
-                        value={progress}
-                        aria-label={`${request.work_title} ${mediumLabel(target.slot).toLowerCase()} download progress`}
-                      />
+                      {transferring && (
+                        <progress
+                          max={1}
+                          value={progress}
+                          aria-label={`${request.work_title} ${mediumLabel(target.slot).toLowerCase()} download progress`}
+                        />
+                      )}
                       <span>
-                        {Math.round(progress * 100)}%
+                        Downloading
+                        {transferring && ` ${Math.round(progress * 100)}%`}
                         {remaining !== "—" && ` · ${remaining} left`}
                       </span>
                     </button>
                   ) : (
-                    !actionOnly && (
-                      <button
-                        type="button"
-                        className="request-status"
-                        data-state={chipState(label)}
-                        title={["View request details", ...notes].join(". ")}
-                        aria-label={`${label}: ${request.work_title} ${mediumLabel(target.slot).toLowerCase()} request details`}
-                        aria-expanded={isExpanded}
-                        aria-controls={detailsId}
-                        onClick={() =>
-                          setExpanded(isExpanded ? null : target.slot)
-                        }
-                      >
-                        {spinning ? (
-                          <LoaderCircle
-                            size={14}
-                            className="source-download-spinner"
-                            aria-hidden
-                          />
-                        ) : label === "In library" ? (
-                          <CircleCheck size={14} aria-hidden />
-                        ) : label === "Needs review" ||
-                          label === "Source needs review" ||
-                          label === "Download not started" ? (
-                          <CircleAlert size={14} aria-hidden />
-                        ) : null}
-                        {label}
-                        <ChevronRight
-                          size={14}
-                          className="request-details-chevron"
-                          aria-hidden
-                        />
-                      </button>
+                    !plan.primary &&
+                    !request.can_decide &&
+                    settled.includes(label) && (
+                      <span className="muted">{label}</span>
                     )
                   )}
                   <div className="request-row-tools">

@@ -835,3 +835,48 @@ def test_title_and_author_named_in_release_name_are_corroborated():
     assert (
         assess_release(candidate, other, ReleasePreferences(), "ebook").identity != "corroborated"
     )
+
+
+@pytest.mark.parametrize(
+    ("title", "accepted"),
+    [
+        (
+            "The Eye of Heaven (Fargo Adventure) - Clive Cussler, Russell Blake [MP3] [32 Kbps]",
+            True,
+        ),
+        ("Clive Cussler - The Eye of Heaven [Fargo Adventures 6] (2014) [Unabridged]", True),
+        ("Fargo Adventures 06 - The Eye of Heaven - Clive Cussler MP3 64kbps", True),
+        ("The Eye of Heaven - Clive Cussler, Russell Blake (Read by Scott Brick)", True),
+        ("The Eye of Heaven - Clive Cussler, Russell Blake [Part 1 of 3]", False),
+        ("The Eye of Heaven - Clive Cussler, Russell Blake (Books 1-6)", False),
+        ("The Eye of Heaven (Fargo Adventure) - Somebody Else [MP3]", False),
+        ("The Eye of Heaven (Fargo Adventure) - Clive Cussler, Russell Blake [German]", False),
+        ("The Eye of Heaven - Clive Cussler (Dramatized Adaptation) [MP3]", False),
+        ("The Eye of Heaven and The Mayan Secrets - Clive Cussler [MP3]", False),
+    ],
+)
+def test_title_and_author_in_the_name_download_automatically(title, accepted):
+    from app.adapters.prowlarr import ProwlarrRelease
+    from app.domain.automatic_eligibility import eligibility
+
+    work = {
+        "title": "The Eye of Heaven",
+        "authors": ["Clive Cussler", "Russell Blake"],
+        "series": [{"name": "Fargo Adventures", "position": "6"}],
+    }
+    release = ProwlarrRelease(
+        source_id="fixture",
+        title=title,
+        raw_title=title,
+        medium="audio",
+        formats=["mp3"],
+        seeders=3,
+        protocol="torrent",
+        indexer_name="Fixture",
+        categories=[3030],
+        observed_at=datetime.now(UTC),
+        acquisition_supported=True,
+    )
+    rule = {"medium": "audio", "language": None, "abridged": None, "required_narrators": []}
+    reasons = eligibility(release, work, rule, ReleasePreferences())
+    assert (not reasons) is accepted, reasons

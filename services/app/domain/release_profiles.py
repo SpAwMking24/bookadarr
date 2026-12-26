@@ -550,14 +550,52 @@ _NOISE_WORDS = {
 }  # fmt: skip
 
 
-def _names_title_and_author(raw, expected, work_authors) -> bool:
-    """True when a release name is only the title, catalogue authors and a series label."""
+# Labels that mean the release is something other than this one whole book.
+_OTHER_WORK_LABEL = re.compile(
+    r"\b(?:abridged|sample|excerpt|preview|incomplete|summary|analysis|study|guide|workbook|"
+    r"companion|dramati[sz]\w*|adaptation|part|pt|vol|volumes?|disc|disk|cd|books|collection|omnibus|anthology|trilogy|"
+    r"box(?:ed)?|sets?|pack|complete|graphic|comic|soundtrack|trailer|"
+    r"german|deutsch|french|spanish|italian|dutch|polish|russian|portuguese|swedish|danish)\b|\d\s*(?:[-–/,]|of)\s*\d",
+    re.I,
+)
+_RELEASE_WORDS = {
+    *(value.lower() for value in FORMATS),
+    "audiobook", "abook", "ebook", "unabridged", "retail", "kbps", "english", "eng",
+}  # fmt: skip
+
+
+def _without_series(flat, work) -> str:
+    """Drop this book's own series label; a different position is left in place."""
+    for entry in work.get("series") or []:
+        name = normalized(entry.get("name") or "") if isinstance(entry, dict) else ""
+        if len(name) < 4:
+            continue
+        position = position_key(entry.get("position"))
+        pattern = rf"\b{re.escape(name.removesuffix('s'))}s?\b(?: series)?(?: (?:book )?(\d+)\b)?"
+        for match in re.finditer(pattern, flat):
+            if match[1] is None or position_key(match[1]) == position:
+                flat = flat.replace(match[0], " ", 1)
+                break
+    return flat
+
+
+def _names_title_and_author(raw, expected, work_authors, work) -> bool:
+    """True when a release name is only the title, catalogue authors and release labels."""
     if not expected or not work_authors or not (len(expected.split()) >= 2 or len(expected) >= 8):
         return False
-    labels = re.findall(r"\[([^\]]*)\]", raw)
-    if any(not re.fullmatch(r"[A-Za-z ]+ \d+", label.strip()) for label in labels):
+    brackets = r"\[([^\[\]]*)\]|\(([^()]*)\)"
+    labels = [square or round_ for square, round_ in re.findall(brackets, raw)]
+    if any(_OTHER_WORK_LABEL.search(label) for label in labels):
         return False
-    text = re.sub(r"\[[^\]]*\]", " ", raw)
+    # "[Fargo Adventures 5]" on book 6 is another book in the same series.
+    for label in labels:
+        flat = normalized(label)
+        for entry in work.get("series") or []:
+            name = normalized(entry.get("name") or "") if isinstance(entry, dict) else ""
+            if len(name) >= 4 and name.removesuffix("s") in flat:
+                if re.search(r"\d", _without_series(flat, work)):
+                    return False
+    text = re.sub(brackets, " ", raw)
     if any(mark in text for mark in "[]()"):
         return False
     flat = normalized(text)
@@ -566,7 +604,8 @@ def _names_title_and_author(raw, expected, work_authors) -> bool:
     rest = flat.replace(expected, " ")
     for author in work_authors:
         rest = rest.replace(author, " ")
-    leftovers = [w for w in rest.split() if w not in {"and", "the", "by"}]
+    rest = re.sub(r"\b\d{2,3} ?kbps\b|\b(?:19|20)\d{2}\b", " ", _without_series(rest, work))
+    leftovers = [w for w in rest.split() if w not in {"and", "the", "by"} | _RELEASE_WORDS]
     if not leftovers:
         return True
     # Extra words are only tolerated as a named co-author ("A & B - Title").
@@ -574,6 +613,16 @@ def _names_title_and_author(raw, expected, work_authors) -> bool:
         "&" in text
         and len(leftovers) <= 3
         and all(w.isalpha() and w not in _NOISE_WORDS and len(w) >= 3 for w in leftovers)
+    )
+
+
+def release_names_book(title, work) -> bool:
+    """The rule used for automatic downloads, shared with the import check."""
+    return _names_title_and_author(
+        release_labels(title or "")[0],
+        normalized(parse_title_labels(work["title"]).title),
+        {normalized(author) for author in work["authors"] if normalized(author)},
+        work,
     )
 
 
@@ -610,7 +659,7 @@ def assess_release(release, work, preferences, medium="all"):
     # (such as "Clive Cussler & Graham Brown [Series 16] - The Rising Sea") is as good
     # as a parsed match; downloaded files are still inspected before import.
     named_in_title = _names_title_and_author(
-        getattr(release, "title", release.raw_title), expected, work_authors
+        getattr(release, "title", release.raw_title), expected, work_authors, work
     )
     identity = (
         "corroborated"

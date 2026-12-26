@@ -29,7 +29,7 @@ Episodes play in the same player as audiobooks, with speed, a sleep timer and lo
 
 The cloud button beside an episode saves it on that phone or computer. Saved episodes are listed under **On this device** on the **Podcasts** page and play without a connection. Choose the button again to remove one.
 
-What you listen to offline is sent to your account the next time you open Bookadarr with a connection. As with books, saving needs Bookadarr to be opened over HTTPS, and signing out removes everything saved on that device.
+Your listening position syncs to your account when you reconnect with Bookadarr open or next open it online. Use your HTTPS address to save episodes and stay signed in. Signing out clears offline copies of both books and episodes from that device.
 
 ## Good to know
 

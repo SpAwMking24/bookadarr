@@ -15,6 +15,8 @@ Bookadarr is a self-hosted home for ebooks, audiobooks and podcasts. It finds th
 5. [Other reading apps, Kindle and upgrades](guide/reading-apps.md)
 6. [Podcasts](guide/podcasts.md)
 
+**[Offline podcasts](guide/podcasts.md#save-for-offline):** Tap the cloud button beside an episode while you’re online. You’ll find it in **Podcasts → On this device**, ready to play without a connection. Your listening position syncs when you reconnect.
+
 ## Set up each part
 
 - [Library folders](guide/folders.md)

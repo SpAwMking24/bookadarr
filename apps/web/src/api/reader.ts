@@ -19,7 +19,7 @@ export interface ReaderBook {
   progress: ReadingProgress | null;
 }
 
-export interface ContinueReadingItem {
+interface ContinueReadingItem {
   asset_id: string;
   work_id: string | null;
   title: string;
@@ -146,7 +146,7 @@ export async function fetchContinueReading(
   return readJson<ContinueReadingItem[]>(response);
 }
 
-export interface ListenChapter {
+interface ListenChapter {
   title: string;
   start: number;
   end: number | null;

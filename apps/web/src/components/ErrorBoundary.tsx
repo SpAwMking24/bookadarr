@@ -3,7 +3,7 @@ import type { ErrorInfo, ReactNode } from "react";
 
 const RELOAD_KEY = "bookadarr:chunk-reload";
 
-export function isChunkLoadError(error: unknown): boolean {
+function isChunkLoadError(error: unknown): boolean {
   const message =
     error instanceof Error
       ? `${error.name} ${error.message}`

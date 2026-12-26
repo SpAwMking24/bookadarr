@@ -369,6 +369,182 @@ async def move_requests(db, integration_id, replaced, by_medium):
     await db.flush()
 
 
+def folder_libraries(media):
+    """Describe each library folder; the same path always gets the same library id."""
+    import re
+
+    libraries = []
+    for path, kinds in sorted(media.items()):
+        name = (
+            "Books"
+            if kinds == {"ebook", "audio"}
+            else "Ebooks"
+            if kinds == {"ebook"}
+            else "Audiobooks"
+        )
+        slug = re.sub(r"[^A-Za-z0-9_-]+", "-", path.strip("/"))[-50:].strip("-") or "library"
+        libraries.append({"id": slug, "name": name, "path": path})
+    names = [library["name"] for library in libraries]
+    for library in libraries:
+        if names.count(library["name"]) > 1:
+            library["name"] = f"{library['name']} ({library['path']})"[:200]
+    return libraries
+
+
+class LibraryFoldersInput(BaseModel):
+    ebook: str | None = Field(default=None, max_length=1024)
+    audio: str | None = Field(default=None, max_length=1024)
+
+
+def prepare_folder(path, roots):
+    """A writable folder inside a mounted volume, created when it does not exist yet."""
+    import os
+    from pathlib import Path
+
+    folder = Path(path)
+    root = next((root for root in roots if folder.is_relative_to(root)), None)
+    if not root:
+        mounted = ", ".join(str(root) for root in roots) or "none"
+        raise HTTPException(
+            422,
+            f"{path} is not inside a folder shared with Bookadarr (found: {mounted}). "
+            "Add it to volumes in your compose file, then restart.",
+        )
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        # A symlink could point outside the shared folders.
+        inside = folder.resolve(strict=True).is_relative_to(root)
+        writable = os.access(folder, os.R_OK | os.W_OK | os.X_OK)
+    except OSError:
+        inside, writable = True, False
+    if not inside:
+        raise HTTPException(422, f"{path} points outside the folders shared with Bookadarr.")
+    if not writable:
+        raise HTTPException(
+            422,
+            f"Bookadarr cannot write to {path}. Set PUID and PGID to the owner of that folder, "
+            "or give that user write access.",
+        )
+
+
+@router.post("/library-folders", response_model=LocalFoldersView, include_in_schema=False)
+async def choose_library_folders(body: LibraryFoldersInput, admin: Admin, db: Database):
+    """Choose where ebooks and audiobooks live. Works on a new install, with no library server."""
+    import asyncio
+
+    from pydantic import ValidationError
+
+    from app.adapters.local_library import LOCAL_URL, encode_token
+    from app.api.library_folders import FolderInput, choose
+    from app.domain.download_folders import browse_roots
+    from app.importing.destination_view import view
+    from app.importing.storage import storage_settings
+
+    settings = await storage_settings(db)
+    chosen = {}
+    for medium in ("ebook", "audio"):
+        if value := (getattr(body, medium) or "").strip():
+            try:
+                chosen[medium] = FolderInput.worker_folder(value)
+            except (ValueError, ValidationError) as error:
+                raise HTTPException(422, "Use a full folder path, such as /data/ebooks") from error
+    if not chosen:
+        raise HTTPException(422, "Choose a folder for ebooks, audiobooks or both")
+    volumes = await asyncio.to_thread(browse_roots, settings, include_libraries=True)
+    for path in set(chosen.values()):
+        await asyncio.to_thread(prepare_folder, path, volumes)
+    rows = (
+        await db.scalars(
+            select(ImportDestination).where(
+                ImportDestination.deleted_at.is_(None),
+                ImportDestination.workflow == "library",
+            )
+        )
+    ).all()
+    media = {}
+    for row in rows:
+        if row.medium not in chosen and row.root_key in settings.import_destinations:
+            path = str(settings.import_destinations[row.root_key])
+            media.setdefault(path, set()).add(row.medium)
+    for medium, path in chosen.items():
+        media.setdefault(path, set()).add(medium)
+    libraries = folder_libraries(media)
+    token = encode_token(libraries)
+    capabilities = await inspect_connection("audiobookshelf", LOCAL_URL, {"token": token})
+    record = await local_connection(db)
+    if record:
+        record.encrypted_secrets = encrypt_secrets({"token": token})
+        record.enabled, record.status, record.last_error = True, "connected", None
+        record.credential_generation += 1
+    else:
+        record = Integration(
+            kind="audiobookshelf",
+            name="Bookadarr folders",
+            base_url=LOCAL_URL,
+            config={"public_url": LOCAL_URL, "created_by": str(admin.id), "local_folders": True},
+            encrypted_secrets=encrypt_secrets({"token": token}),
+            enabled=True,
+            status="connected",
+        )
+        db.add(record)
+    record.capabilities = capabilities
+    await db.flush()
+    by_path = {}
+    for library in libraries:
+        row = await db.scalar(
+            select(Library).where(
+                Library.integration_id == record.id, Library.external_id == library["id"]
+            )
+        )
+        if not row:
+            row = Library(integration_id=record.id, external_id=library["id"], name=library["name"])
+            db.add(row)
+        row.name, row.accessible = library["name"], True
+        await db.flush()
+        by_path[library["path"]] = row.id
+    await db.commit()
+    for medium, path in chosen.items():
+        existing = await db.scalar(
+            select(ImportDestination).where(ImportDestination.root_key == f"library-{medium}")
+        ) or next((row for row in rows if row.medium == medium), None)
+        if existing:
+            await db.refresh(existing)
+            if (
+                not existing.deleted_at
+                and existing.library_id == by_path[path]
+                and existing.backend_path == path
+            ):
+                continue
+        await choose(
+            medium,
+            FolderInput(
+                library_id=by_path[path],
+                backend_path=path,
+                local_path=path,
+                destination_id=existing.id if existing and not existing.deleted_at else None,
+                expected_revision=(await view(db, existing)).revision if existing else None,
+                automatic=True,
+            ),
+            admin,
+            db,
+        )
+    # Verify the folders with any connected download client and read the books already there.
+    return await use_local_folders(admin, db)
+
+
+async def local_connection(db):
+    from app.adapters.local_library import LOCAL_URL
+
+    return await db.scalar(
+        select(Integration).where(
+            Integration.owner_id.is_(None),
+            Integration.deleted_at.is_(None),
+            Integration.kind == "audiobookshelf",
+            Integration.base_url == LOCAL_URL,
+        )
+    )
+
+
 @router.post("/local-folders", response_model=LocalFoldersView, include_in_schema=False)
 async def use_local_folders(admin: Admin, db: Database):
     """Use Bookadarr's own folders as the library instead of Audiobookshelf or Grimmory.
@@ -377,7 +553,6 @@ async def use_local_folders(admin: Admin, db: Database):
     library, the folders are re-pointed at it and re-verified, and the old library
     server connections are disabled (not deleted). Files are never moved or changed.
     """
-    import re
     from uuid import uuid4
 
     from app.adapters.local_library import LOCAL_URL, encode_token, is_local
@@ -406,30 +581,9 @@ async def use_local_folders(admin: Admin, db: Database):
     for row in destinations:
         if row.root_key in roots:
             media.setdefault(str(roots[row.root_key]), set()).add(row.medium)
-    libraries = []
-    for path, kinds in sorted(media.items()):
-        name = (
-            "Books"
-            if kinds == {"ebook", "audio"}
-            else "Ebooks"
-            if kinds == {"ebook"}
-            else "Audiobooks"
-        )
-        slug = re.sub(r"[^A-Za-z0-9_-]+", "-", path.strip("/"))[-50:].strip("-") or "library"
-        libraries.append({"id": slug, "name": name, "path": path})
-    names = [library["name"] for library in libraries]
-    for library in libraries:
-        if names.count(library["name"]) > 1:
-            library["name"] = f"{library['name']} ({library['path']})"[:200]
+    libraries = folder_libraries(media)
     token = encode_token(libraries)
-    existing = await db.scalar(
-        select(Integration).where(
-            Integration.owner_id.is_(None),
-            Integration.deleted_at.is_(None),
-            Integration.kind == "audiobookshelf",
-            Integration.base_url == LOCAL_URL,
-        )
-    )
+    existing = await local_connection(db)
     capabilities = await inspect_connection("audiobookshelf", LOCAL_URL, {"token": token})
     if existing:
         record = existing

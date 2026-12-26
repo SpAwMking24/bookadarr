@@ -75,8 +75,7 @@
   font-size: 13px;
   margin: 0;
 }
-.downloader-folder code,
-.download-folder-location code {
+.downloader-folder code {
   overflow-wrap: anywhere;
   font-size: 13px;
 }

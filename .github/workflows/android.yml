@@ -1,0 +1,72 @@
+name: Android app
+on:
+  push:
+    tags: ["v*"]
+    branches: [main]
+    paths: ["apps/android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Build signed APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          export APP_VERSION=$(python3 -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          export KEYSTORE_FILE="$RUNNER_TEMP/bookadarr.p12"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+          cd apps/android
+          gradle --no-daemon assembleRelease lintRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/bookadarr-android.apk"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --verbose "$GITHUB_WORKSPACE/bookadarr-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bookadarr-android
+          path: bookadarr-android.apk
+      - name: Start Bookadarr for the emulator
+        run: |
+          sed -i "s/bookadarr:latest/bookadarr:main/" compose.yaml
+          mkdir -p config data
+          docker compose up -d
+          for i in $(seq 60); do curl -fs http://localhost:8000/ >/dev/null && exit 0; sleep 2; done
+          docker compose logs; exit 1
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and open the app on an Android 14 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash apps/android/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-screens
+          path: android-screens/
+          if-no-files-found: ignore
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 30); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 5; done
+          gh release upload "$GITHUB_REF_NAME" bookadarr-android.apk --clobber

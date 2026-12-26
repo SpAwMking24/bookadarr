@@ -4,7 +4,7 @@ import BookDialog from "./BookDialog";
 import DiscoverShelfOrder from "./DiscoverShelfOrder";
 import { Notice } from "../components";
 
-export type DiscoverShelfOption = { id: string; title: string; source: string };
+type DiscoverShelfOption = { id: string; title: string; source: string };
 export type DiscoverLayout = { order: string[]; hidden: string[] };
 
 export default function CustomizeDiscover({

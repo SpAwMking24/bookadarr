@@ -37,7 +37,7 @@
   margin: 0;
   padding: 0;
   cursor: pointer;
-  color: #101827;
+  color: var(--accent-ink);
   background: var(--accent);
   border-radius: 0 7px 7px 0;
   border-left: 1px solid #10182740;
@@ -56,7 +56,7 @@
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 9px;
-  background: var(--panel, #1c2738);
+  background: var(--panel, var(--surface-2));
   box-shadow: 0 12px 30px #0004;
 }
 .quick-add-options > span,
@@ -109,7 +109,7 @@
   border: 1px solid var(--line);
   border-inline-start: 3px solid var(--accent);
   border-radius: 8px;
-  background: var(--panel, #1c2738);
+  background: var(--panel, var(--surface-2));
   font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -188,15 +188,6 @@
   grid-column: 1 / -1;
   font-size: 13px;
 }
-.source-profile-options,
-.source-diagnostics {
-  font-size: 13px;
-  margin: 12px 0;
-}
-.source-profile-options > summary,
-.source-diagnostics > summary {
-  color: var(--muted);
-}
 .book-sources .release-comparison {
   padding: 14px 0;
   border: 0;
@@ -225,7 +216,7 @@
   text-align: left;
 }
 .source-table th {
-  background: var(--panel, #1c2738);
+  background: var(--panel, var(--surface-2));
   padding: 12px 14px;
   font-size: 11px;
   font-weight: 600;
@@ -344,12 +335,6 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.release-detail .source-description {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 14px;
-  line-height: 1.7;
-}
 .release-media-info {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -390,7 +375,7 @@
 }
 .quick-add-split > button.primary {
   background: var(--accent);
-  color: #101827;
+  color: var(--accent-ink);
 }
 .book-sources > header {
   display: flex;
@@ -415,21 +400,6 @@
 .book-sources .source-search-toolbar > details {
   margin: 0;
 }
-.book-sources .source-profile-options {
-  margin-block: 10px;
-}
-.book-sources .source-diagnostics {
-  margin-block: 8px;
-}
-.book-sources .source-result-status {
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 14px;
-}
-.book-sources .source-result-context {
-  font-size: 12px;
-  color: var(--muted);
-}
 
 /* Unified source browser and release inspector. */
 .quick-add-menu > summary::marker {
@@ -439,25 +409,11 @@
 .quick-add-menu > summary::after {
   display: none !important;
 }
-.catalog-workspace .reader-actions .source-search-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 38px;
-  padding: 9px 14px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--surface);
-  color: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-}
 .book-sources {
   border: 1px solid var(--line);
   border-radius: 12px;
   overflow: hidden;
-  background: #101827;
+  background: var(--surface);
 }
 .book-sources .compact-source-search {
   display: flex;
@@ -504,19 +460,13 @@
   font-size: 11px;
   color: var(--muted);
 }
-.source-count {
-  padding: 10px 14px;
-  font-size: 11px;
-  color: var(--muted);
-}
 .book-sources .source-table-scroll {
   margin: 0;
   border: 0;
   border-top: 1px solid var(--line);
   border-radius: 0;
 }
-.book-sources > .notice,
-.book-sources > .source-result-status {
+.book-sources > .notice {
   margin: 12px 14px;
 }
 .book-sources > .button-row {
@@ -569,7 +519,7 @@
   font-size: 14px;
   line-height: 1.85;
   overflow-wrap: anywhere;
-  color: #d5dce8;
+  color: var(--text);
 }
 .release-prose p {
   margin: 0 0 16px;
@@ -654,8 +604,7 @@
   column-gap: 2px;
   row-gap: 6px;
 }
-.source-row-actions > .wedge-choice,
-.source-row-actions > .source-download-message {
+.source-row-actions > .wedge-choice {
   flex: 1 0 100%;
 }
 .wedge-choice {
@@ -671,27 +620,6 @@
 .wedge-choice input {
   margin: 0;
   accent-color: var(--accent);
-}
-.source-download-message {
-  display: block;
-  width: 244px;
-  max-width: 244px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-.source-download-message a {
-  display: block;
-}
-.source-download-message ul {
-  margin: 6px 0;
-  padding-left: 16px;
 }
 .source-download-spinner {
   animation: source-download-spin 1s linear infinite;
@@ -723,7 +651,6 @@
 }
 .reader-page .reader-hero .reader-actions > button,
 .reader-page .reader-hero .reader-actions > .reader-action-link,
-.reader-page .reader-hero .reader-actions > .source-search-action,
 .reader-page .reader-hero .reader-actions > .catalog-follow-control > button,
 .reader-page .reader-hero .reader-actions > .catalog-follow-control > a,
 .reader-page .reader-hero .reader-actions > .book-author-follows > summary {
@@ -804,46 +731,6 @@
 .list-downloads .quick-add-split svg {
   width: 14px;
   height: 14px;
-}
-
-.source-download-message[data-tone="error"] {
-  border-color: color-mix(in srgb, #fda4af 35%, transparent);
-  background: color-mix(in srgb, #fda4af 7%, var(--surface));
-}
-.source-download-heading {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: 5px;
-  color: var(--accent);
-  font-size: 12px;
-}
-.source-download-heading svg {
-  flex-shrink: 0;
-}
-.source-download-message[data-tone="error"] .source-download-heading {
-  color: #fda4af;
-}
-.source-download-message[data-tone="success"] .source-download-heading {
-  color: #a2e5cf;
-}
-.source-download-message[data-tone="success"] {
-  border-color: color-mix(in srgb, #a2e5cf 30%, transparent);
-  background: color-mix(in srgb, #a2e5cf 6%, var(--surface));
-}
-.source-download-message a {
-  margin-top: 7px;
-  font-weight: 600;
-}
-.source-download-message progress {
-  display: block;
-  width: 100%;
-  margin-top: 8px;
-  accent-color: var(--accent);
-}
-
-.source-row-actions:has(.source-download-message) {
-  min-width: 244px;
 }
 .source-table .release-format + small {
   white-space: nowrap;
@@ -1139,13 +1026,6 @@
 .source-hide-all {
   justify-self: start;
   margin-bottom: 12px;
-}
-
-.book-downloads-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem 1rem;
 }
 
 .quick-add-formats {

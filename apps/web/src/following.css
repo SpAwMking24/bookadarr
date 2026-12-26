@@ -35,8 +35,7 @@
   font-weight: 550;
   margin: 0;
 }
-.follow-section-heading > a,
-.follow-view-books {
+.follow-section-heading > a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -284,9 +283,6 @@ button.follow-count[aria-expanded="true"] {
   line-height: 1.4;
   margin-top: 7px;
 }
-.follow-view-books {
-  margin-top: 12px;
-}
 .follow-next > .muted,
 .follow-latest > .muted {
   font-size: 12px;
@@ -342,12 +338,6 @@ button.follow-count[aria-expanded="true"] {
 .follow-load-more {
   margin: 28px 0;
   text-align: center;
-}
-.follow-settings {
-  margin-top: 28px;
-}
-.follow-settings > details {
-  margin-block: 24px;
 }
 .catalog-follow-control {
   display: inline-flex;
@@ -410,8 +400,7 @@ button.follow-count[aria-expanded="true"] {
     gap: 16px;
     flex-wrap: wrap;
   }
-  .follow-latest .follow-label,
-  .follow-latest .follow-view-books {
+  .follow-latest .follow-label {
     margin: 0;
   }
   .follow-latest-books > a {

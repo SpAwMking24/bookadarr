@@ -44,11 +44,9 @@ test("onboarding defers, resumes and completes once; settings show one focused s
   await expect(
     page.getByRole("navigation", { name: "Main navigation" }),
   ).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Skip this step", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Skip for now", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Libraries", exact: true }),
+    page.getByRole("heading", { name: "Download clients", exact: true }),
   ).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("onboarding-desktop.png"),
@@ -76,7 +74,7 @@ test("onboarding defers, resumes and completes once; settings show one focused s
     .getByRole("button", { name: "Open onboarding setup wizard" })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Libraries", exact: true }),
+    page.getByRole("heading", { name: "Download clients", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Finish later", exact: true }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).click();

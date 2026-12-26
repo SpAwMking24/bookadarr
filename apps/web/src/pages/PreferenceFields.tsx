@@ -7,7 +7,7 @@ import NarratorNamesField from "./NarratorNamesField";
 import type { components } from "../api/schema";
 type Preferences = components["schemas"]["ReleasePreferences"];
 export type Overrides = components["schemas"]["PreferenceOverrides"];
-export const preferenceLabels: Partial<Record<keyof Preferences, string>> = {
+const preferenceLabels: Partial<Record<keyof Preferences, string>> = {
   allow_unknown_seeders: "Allow unknown seed counts",
   criteria: "Ranking priorities",
   source_order: "Source preference",
@@ -27,12 +27,12 @@ const recordingStyleLabels = {
   narrated: "Narrated only",
   dramatized: "Dramatized adaptations only",
 };
-export const seriesScopeLabels = {
+const seriesScopeLabels = {
   just_book: "Just this book",
   prefer_packs: "Prefer series packs",
   complete_series: "Complete reviewed series",
 };
-export function effectiveSeriesScope(
+function effectiveSeriesScope(
   preferences: Pick<Preferences, "series_scope" | "prefer_series_packs">,
 ) {
   return (

@@ -1,0 +1,43 @@
+plugins {
+    id "com.android.application"
+}
+
+def appVersion = System.getenv("APP_VERSION") ?: "0.0.0"
+def parts = appVersion.tokenize(".").collect { it.toInteger() }
+
+android {
+    namespace "io.github.spawmking24.bookadarr"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "io.github.spawmking24.bookadarr"
+        minSdk 26
+        targetSdk 35
+        versionName appVersion
+        versionCode Math.max(1, parts[0] * 10000 + parts[1] * 100 + parts[2])
+    }
+
+    signingConfigs {
+        release {
+            if (System.getenv("KEYSTORE_FILE")) {
+                storeFile file(System.getenv("KEYSTORE_FILE"))
+                storeType "pkcs12"
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias "bookadarr"
+                keyPassword System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv("KEYSTORE_FILE")) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

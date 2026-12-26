@@ -5,9 +5,6 @@
   padding: 16px 0 20px;
   align-items: start;
 }
-.book-detail-hero .reader-cover-caption {
-  margin-top: 10px;
-}
 .reader-page .book-detail-hero h1:not(.reader-title-long) {
   font-size: clamp(30px, 3vw, 44px);
   margin: 8px 0;
@@ -30,14 +27,8 @@
 .book-detail-hero .reader-facts:empty {
   display: none;
 }
-.reader-page .book-detail-hero .status-row {
-  margin: 12px 0;
-}
 .reader-page .book-detail-hero .reader-actions {
   gap: 8px;
-}
-.book-detail-hero .reader-action-note {
-  margin: 8px 0 0;
 }
 .reader-page .book-detail-hero .reader-outbound {
   margin-top: 12px;
@@ -99,7 +90,6 @@
     margin: 0;
   }
   .reader-page .book-detail-hero .reader-facts,
-  .reader-page .book-detail-hero .status-row,
   .reader-page .book-detail-hero .reader-outbound {
     margin: 0;
   }

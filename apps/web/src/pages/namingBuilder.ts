@@ -1,5 +1,4 @@
 import type { components } from "../api/schema";
-export type NamingProfile = components["schemas"]["NamingProfile"];
 export type Medium = "audio" | "ebook";
 export type NamingChoices = {
   author: boolean;
@@ -23,11 +22,6 @@ export const seriesChoices: NamingChoices = {
   ...simpleChoices,
   series: true,
   sequence: true,
-};
-export const detailedChoices: NamingChoices = {
-  ...seriesChoices,
-  year: true,
-  version: true,
 };
 export function folderTemplate(medium: Medium, choices: NamingChoices) {
   return `${choices.author ? "{author}/" : ""}${choices.series ? "[{series}/]" : ""}${choices.sequence ? "[{sequence} - ]" : ""}${choices.year ? (medium === "audio" ? "[{recording_year} - ]" : "[{edition_year} - ]") : ""}{title}${choices.version ? (medium === "audio" ? "[ - {narrator}]" : "[ - {edition}]") : ""}${choices.language ? "[ - {language}]" : ""}${choices.publisher ? "[ - {publisher}]" : ""}`;
@@ -178,7 +172,7 @@ export function filenameStyles(medium: Medium) {
   return styles;
 }
 export type TokenJoin = "folder" | "dash" | "space" | "parentheses" | "braces";
-export type ParsedSegment = {
+type ParsedSegment = {
   optional: boolean;
   token: string;
   join: TokenJoin | null;
@@ -211,7 +205,7 @@ export function parseSegment(segment: string): ParsedSegment | null {
     leading: found ? found[3] : false,
   };
 }
-export function formatSegment({
+function formatSegment({
   optional,
   token,
   join,

@@ -1,0 +1,339 @@
+/* Page layouts: html[data-layout] follows the part of the app being viewed. */
+.layout-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.layout-options {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.layout-options button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+.layout-options button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.layout-choice select {
+  width: auto;
+  min-width: 150px;
+  margin: 0;
+}
+.layout-menu {
+  position: relative;
+}
+.layout-menu > summary {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+.layout-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.layout-menu[open] > summary {
+  color: var(--accent);
+}
+.layout-menu-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  display: grid;
+  gap: 12px;
+  width: max-content;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.35);
+}
+.page-layouts {
+  margin: 28px 0 0;
+  padding: 0;
+  border: 0;
+}
+.page-layout-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+html[data-layout="small"]
+  .app-shell
+  :is(.library-grid, .book-grid, .explore-books, .entity-book-grid) {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 16px 12px;
+}
+html[data-layout="large"]
+  .app-shell
+  :is(.library-grid, .book-grid, .explore-books, .entity-book-grid) {
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+}
+html[data-layout="small"] .app-shell .discovery-shelf {
+  grid-auto-columns: 104px;
+}
+html[data-layout="large"] .app-shell .discovery-shelf {
+  grid-auto-columns: 210px;
+}
+html[data-layout="list"]
+  .app-shell
+  :is(.library-grid, .book-grid, .explore-books, .entity-book-grid) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 0 28px;
+}
+html[data-layout="list"] .app-shell .discovery-shelf {
+  grid-template-rows: repeat(3, auto);
+  grid-auto-flow: column;
+  grid-auto-columns: min(340px, 86%);
+  gap: 0 24px;
+}
+html[data-layout="list"]
+  .app-shell
+  :is(
+    .library-grid,
+    .book-grid,
+    .explore-books,
+    .entity-book-grid,
+    .discovery-shelf
+  )
+  .book-card {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  grid-template-rows: 1fr auto auto 1fr;
+  column-gap: 16px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-subtle, var(--line));
+}
+html[data-layout="list"] .app-shell .book-card .book-cover {
+  grid-area: 1 / 1 / -1 / 2;
+  width: 52px;
+}
+html[data-layout="list"] .app-shell .book-card h3 {
+  grid-area: 2 / 2;
+  margin: 0;
+  font-size: 15px;
+}
+html[data-layout="list"] .app-shell .book-card p {
+  grid-area: 3 / 2;
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+/* Badges do not fit a thumbnail; the book page shows them. */
+html[data-layout="list"]
+  .app-shell
+  .book-card
+  :is(
+    .library-grid,
+    .cover-formats,
+    .cover-rating,
+    .cover-sample-anchor,
+    .cover-quick-add,
+    .quick-add,
+    .cover-owned
+  ) {
+  display: none;
+}
+@media (max-width: 720px) {
+  .layout-menu-panel {
+    position: fixed;
+    top: auto;
+    right: 12px;
+    bottom: 84px;
+    left: 12px;
+    width: auto;
+  }
+  html[data-layout="small"]
+    .app-shell
+    :is(.library-grid, .book-grid, .explore-books, .entity-book-grid) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px 8px;
+  }
+  html[data-layout="large"]
+    .app-shell
+    :is(.library-grid, .book-grid, .explore-books, .entity-book-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 14px;
+  }
+  html[data-layout="small"] .app-shell .discovery-shelf {
+    grid-auto-columns: 84px;
+  }
+  html[data-layout="large"] .app-shell .discovery-shelf {
+    grid-auto-columns: 168px;
+  }
+}
+
+/* Sample reader */
+.sample-reader {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--panel);
+  color: var(--text);
+}
+.sample-reader[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.sample-reader > header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: max(10px, env(safe-area-inset-top)) 16px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.sample-reader > header > button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+}
+.sample-reader > header > span {
+  display: grid;
+  min-width: 0;
+}
+.sample-reader strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sample-reader small {
+  color: var(--muted);
+}
+.sample-reader > iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+
+.layout-menu[data-phone="true"] {
+  display: none;
+}
+@media (max-width: 720px) {
+  .app-shell .topbar .layout-menu {
+    display: none;
+  }
+  .app-shell .sidebar .layout-menu[data-phone="true"] {
+    display: block;
+    position: fixed;
+    top: calc(8px + env(safe-area-inset-top));
+    right: 12px;
+    z-index: 35;
+  }
+  .layout-menu[data-phone="true"] > summary {
+    width: 36px;
+    height: 36px;
+    background: var(--bg);
+  }
+}
+
+/* Titles take the room they need, with the author directly below. */
+.app-shell .book-card h3 {
+  height: auto;
+  min-height: 0;
+}
+.theme-setting {
+  margin: 0 0 28px;
+  padding: 0;
+  border: 0;
+}
+.app-shell .library-search > svg {
+  flex: none;
+  color: var(--muted);
+}
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+}
+.app-shell .library-find > svg {
+  z-index: 1;
+}
+/* Page titles take focus for screen readers; they are not controls. */
+:is(h1, h2)[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+.nn-book-preview {
+  margin-right: 20px;
+}
+html[data-layout="list"] .app-shell .discovery-shelf .curation-note,
+html[data-layout="list"] .app-shell .discovery-shelf .explore-winner {
+  display: none;
+}
+.layout-menu > summary svg {
+  display: block;
+}
+.app-shell .discovery-heading {
+  flex-wrap: nowrap;
+}
+.app-shell .segmented-control button[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+@media (min-width: 769px) {
+  /* Chapters are always shown beside the player on wide screens. */
+  .nn-np .nn-np-chapters-close {
+    display: none;
+  }
+  .nn-np-top > .nn-p-chip {
+    margin-left: auto;
+    margin-right: 10px;
+  }
+  .nn-np-top > span {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+.library-folder-form {
+  margin-bottom: 18px;
+}
+.search-failed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+@media (max-width: 720px) {
+  .app-shell .explore-row > .section-heading {
+    flex-flow: row nowrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+.app-shell .empty p a {
+  color: var(--accent);
+}

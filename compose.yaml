@@ -1,12 +1,20 @@
-name: bookadarr
-
+# Bookadarr: one file, two containers.
+#
+# Before you start:
+#   1. Replace change-me in BOTH places with the same long password.
+#   2. Set PUBLIC_URL to the address you will type in your browser.
+#   3. Set PUID and PGID to the owner of your books folder (run: id).
+#   4. Point ./data at the folder that holds your books and downloads.
+#
+# Then run: docker compose up -d
+# Everything else is set up inside the app.
 services:
   bookadarr:
-    image: ghcr.io/spawmking24/bookadarr:dev
+    image: ghcr.io/spawmking24/bookadarr:latest
     environment:
       PUID: 1000
       PGID: 1000
-      TZ: Etc/UTC
+      TZ: Europe/London
       PUBLIC_URL: http://localhost:8000
       DB_HOST: postgres
       DB_NAME: bookadarr

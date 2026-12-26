@@ -4,6 +4,8 @@ import { AudioPlayerProvider } from "./components/AudioPlayerContext";
 import { AudioPlayerUI } from "./components/AudioPlayerUI";
 import ContentSkeleton from "./components/ContentSkeleton";
 import ConnectionHealth from "./components/ConnectionHealth";
+import LayoutMenu from "./components/LayoutMenu";
+import { setTheme, showArea, useTheme } from "./displayPreferences";
 import { ApplicationRelease } from "./components/ApplicationRelease";
 import { useRefreshReadingLists } from "./hooks/useRefreshReadingLists";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -60,9 +62,7 @@ const LibraryReview = lazy(() => import("./pages/LibraryReview"));
 const Recovery = lazy(() => import("./pages/Recovery"));
 
 function ThemeToggle() {
-  const [theme, setTheme] = useState(
-    () => document.documentElement.dataset.theme || "dark",
-  );
+  const theme = useTheme();
   const label = theme === "light" ? "Dark theme" : "Light theme";
   return (
     <button
@@ -70,12 +70,7 @@ function ThemeToggle() {
       className="nav-theme"
       aria-label={label}
       title={label}
-      onClick={() => {
-        const next = theme === "light" ? "dark" : "light";
-        document.documentElement.dataset.theme = next;
-        localStorage.setItem("dewarr:theme", next);
-        setTheme(next);
-      }}
+      onClick={() => setTheme(theme === "light" ? "dark" : "light")}
     >
       {label}
     </button>
@@ -208,7 +203,12 @@ function SignIn({ onSuccess }: { onSuccess: (auth: Auth) => void }) {
     <main className="auth-page">
       <div className="auth-intro">
         <div className="brand">
-          <img src="/assets/bookadarr-mark.png?v=4" width="40" height="40" alt="" />
+          <img
+            src="/assets/bookadarr-mark.png?v=4"
+            width="40"
+            height="40"
+            alt=""
+          />
           <span>Bookadarr</span>
         </div>
         <h1>
@@ -328,6 +328,7 @@ function Shell({ auth }: { auth: Auth }) {
   const [search, setSearch] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
   useEffect(() => setMobileMenu(false), [location.pathname]);
+  const area = showArea(location.pathname);
   const [addingList, setAddingList] = useState(false);
   const listsRefresh = useRefreshReadingLists();
   const bookPath = /^\/(discover\/)?books\//.test(location.pathname);
@@ -401,7 +402,12 @@ function Shell({ auth }: { auth: Auth }) {
             {mobileMenu ? "Close menu" : "Menu"}
           </button>
           <NavLink to="/" className="brand">
-            <img src="/assets/bookadarr-mark.png?v=4" width="40" height="40" alt="" />
+            <img
+              src="/assets/bookadarr-mark.png?v=4"
+              width="40"
+              height="40"
+              alt=""
+            />
             <span>Bookadarr</span>
           </NavLink>
           <nav
@@ -444,6 +450,7 @@ function Shell({ auth }: { auth: Auth }) {
               Settings
             </NavLink>
           </nav>
+          {area && <LayoutMenu area={area} phone />}
           <ThemeToggle />
           <ApplicationRelease />
         </aside>
@@ -474,27 +481,29 @@ function Shell({ auth }: { auth: Auth }) {
                 <ArrowLeft size={20} aria-hidden="true" />
               </button>
             )}
-            {!bookPath && !(
-              (location.pathname === "/discover" &&
-                !new URLSearchParams(location.search).get("view")) ||
-              location.pathname === "/library" ||
-              location.pathname === "/favourites" ||
-              location.pathname === "/requests" ||
-              location.pathname === "/search"
-            ) && (
-              <form className="search" role="search" onSubmit={searchSubmit}>
-                <Search size={18} aria-hidden="true" />
-                <input
-                  aria-label="Search books or authors"
-                  placeholder="Search books or authors"
-                  maxLength={300}
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                <button type="submit">Search</button>
-              </form>
-            )}
+            {!bookPath &&
+              !(
+                (location.pathname === "/discover" &&
+                  !new URLSearchParams(location.search).get("view")) ||
+                location.pathname === "/library" ||
+                location.pathname === "/favourites" ||
+                location.pathname === "/requests" ||
+                location.pathname === "/search"
+              ) && (
+                <form className="search" role="search" onSubmit={searchSubmit}>
+                  <Search size={18} aria-hidden="true" />
+                  <input
+                    aria-label="Search books or authors"
+                    placeholder="Search books or authors"
+                    maxLength={300}
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                  <button type="submit">Search</button>
+                </form>
+              )}
             <div className="topbar-actions">
+              {area && <LayoutMenu area={area} />}
               {auth.user.role === "admin" && <ConnectionHealth />}
               <div className="topbar-profile">
                 <div
@@ -532,200 +541,211 @@ function Shell({ auth }: { auth: Auth }) {
               <Suspense
                 fallback={
                   <ContentSkeleton
-                    kind={location.pathname.includes("/books/") ? "book" : "rows"}
+                    kind={
+                      location.pathname.includes("/books/") ? "book" : "rows"
+                    }
                   />
                 }
               >
-              <Routes>
-                <Route
-                  path="/getting-started"
-                  element={<SettingsRedirect to="/onboarding" />}
-                />
-                <Route
-                  path="/settings"
-                  element={
-                    <SettingsPage
-                      role={auth.user.role}
-                      permissions={permissions}
-                    />
-                  }
-                />
-                <Route
-                  path="/following"
-                  element={
-                    canEdit ? (
-                      <Navigate
-                        to={`/library?view=following${location.search ? "&" + location.search.slice(1) : ""}`}
-                        replace
+                <Routes>
+                  <Route
+                    path="/getting-started"
+                    element={<SettingsRedirect to="/onboarding" />}
+                  />
+                  <Route
+                    path="/settings"
+                    element={
+                      <SettingsPage
+                        role={auth.user.role}
+                        permissions={permissions}
                       />
-                    ) : (
-                      <Navigate to="/" replace />
-                    )
-                  }
-                />
-                <Route
-                  path="/authors/hardcover/:externalId"
-                  element={<AuthorDetail canEdit={canEdit} />}
-                />
-                <Route
-                  path="/discover"
-                  element={<Discover canEdit={auth.user.role !== "viewer"} />}
-                />
-                <Route
-                  path="/discover/series"
-                  element={<Navigate to="/discover?view=series" replace />}
-                />
-                <Route
-                  path="/discover/collections/:collectionId"
-                  element={<Discover canEdit={auth.user.role !== "viewer"} />}
-                />
-                <Route
-                  path="/discover/books/:provider/:externalId"
-                  element={
-                    <DiscoverBook canEdit={auth.user.role !== "viewer"} />
-                  }
-                />
-                <Route
-                  path="/discover/lists"
-                  element={
-                    <CommunityLists canEdit={auth.user.role !== "viewer"} />
-                  }
-                />
-                <Route
-                  path="/discover/lists/:externalId"
-                  element={
-                    <CommunityLists canEdit={auth.user.role !== "viewer"} />
-                  }
-                />
-                <Route
-                  path="/download-preferences"
-                  element={<SettingsRedirect to="/settings#preferences" />}
-                />
-                <Route path="/" element={<SettingsRedirect to="/library" />} />
-                <Route
-                  path="/books/:id"
-                  element={
-                    <BookDetail
-                      canEdit={auth.user.role !== "viewer"}
-                      admin={auth.user.role === "admin"}
-                    />
-                  }
-                />
-                <Route path="/read/:assetId" element={<EbookReader />} />
-                <Route path="/listen/:assetId" element={<AudiobookPlayer />} />
-                <Route
-                  path="/search"
-                  element={
-                    <ProviderSearch canEdit={auth.user.role !== "viewer"} />
-                  }
-                />
-                <Route
-                  path="/series/hardcover/:externalId"
-                  element={<Series canEdit={auth.user.role !== "viewer"} />}
-                />
-                <Route
-                  path="/metadata"
-                  element={<SettingsRedirect to="/settings#catalog" />}
-                />
-                <Route
-                  path="/sources"
-                  element={<SettingsRedirect to="/search" />}
-                />
-                <Route
-                  path="/sources/audiobookbay"
-                  element={<SettingsRedirect to="/search" />}
-                />
-                <Route
-                  path="/sources/prowlarr"
-                  element={<SettingsRedirect to="/search" />}
-                />
-                <Route
-                  path="/sources/artifacts/:id"
-                  element={
-                    auth.user.role !== "viewer" ? (
-                      <SourceArtifact />
-                    ) : (
-                      <Navigate to="/" replace />
-                    )
-                  }
-                />
-                <Route
-                  path="/downloaders"
-                  element={<SettingsRedirect to="/settings#downloaders" />}
-                />
-                <Route
-                  path="/organization/destinations"
-                  element={<SettingsRedirect to="/settings#libraries" />}
-                />
-                <Route
-                  path="/organization/inspections"
-                  element={
-                    auth.user.role === "admin" ? (
-                      <ImportReview />
-                    ) : (
-                      <Navigate to="/" replace />
-                    )
-                  }
-                />
-                <Route
-                  path="/organization"
-                  element={<SettingsRedirect to="/settings#naming" />}
-                />
-                <Route
-                  path="/lists"
-                  element={<Lists canEdit={auth.user.role !== "viewer"} />}
-                />
-                <Route
-                  path="/lists/:id"
-                  element={<Lists canEdit={auth.user.role !== "viewer"} />}
-                />
-                <Route
-                  path="/requests"
-                  element={
-                    <RequestsPage
-                      admin={auth.user.role === "admin"}
-                      canRequest={canManageOwnRequests(
-                        permissions,
-                        auth.user.role,
-                      )}
-                      canApprove={
-                        auth.user.role === "admin" ||
-                        permissions.includes("manage_requests")
-                      }
-                    />
-                  }
-                />
-                <Route path="/activity" element={<LegacyActivityRedirect />} />
-                <Route
-                  path="/accounts"
-                  element={<SettingsRedirect to="/settings#accounts" />}
-                />
-                <Route path="/favourites" element={<Favourites />} />
-                <Route
-                  path="/library"
-                  element={
-                    <MyLibrary
-                      admin={auth.user.role === "admin"}
-                      canEdit={auth.user.role !== "viewer"}
-                    />
-                  }
-                />
-                <Route
-                  path="/review"
-                  element={
-                    auth.user.role === "admin" ? (
-                      <LibraryReview />
-                    ) : (
-                      <Navigate to="/library" replace />
-                    )
-                  }
-                />
-                <Route
-                  path="/connections"
-                  element={<SettingsRedirect to="/settings#libraries" />}
-                />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
+                    }
+                  />
+                  <Route
+                    path="/following"
+                    element={
+                      canEdit ? (
+                        <Navigate
+                          to={`/library?view=following${location.search ? "&" + location.search.slice(1) : ""}`}
+                          replace
+                        />
+                      ) : (
+                        <Navigate to="/" replace />
+                      )
+                    }
+                  />
+                  <Route
+                    path="/authors/hardcover/:externalId"
+                    element={<AuthorDetail canEdit={canEdit} />}
+                  />
+                  <Route
+                    path="/discover"
+                    element={<Discover canEdit={auth.user.role !== "viewer"} />}
+                  />
+                  <Route
+                    path="/discover/series"
+                    element={<Navigate to="/discover?view=series" replace />}
+                  />
+                  <Route
+                    path="/discover/collections/:collectionId"
+                    element={<Discover canEdit={auth.user.role !== "viewer"} />}
+                  />
+                  <Route
+                    path="/discover/books/:provider/:externalId"
+                    element={
+                      <DiscoverBook canEdit={auth.user.role !== "viewer"} />
+                    }
+                  />
+                  <Route
+                    path="/discover/lists"
+                    element={
+                      <CommunityLists canEdit={auth.user.role !== "viewer"} />
+                    }
+                  />
+                  <Route
+                    path="/discover/lists/:externalId"
+                    element={
+                      <CommunityLists canEdit={auth.user.role !== "viewer"} />
+                    }
+                  />
+                  <Route
+                    path="/download-preferences"
+                    element={<SettingsRedirect to="/settings#preferences" />}
+                  />
+                  <Route
+                    path="/"
+                    element={<SettingsRedirect to="/library" />}
+                  />
+                  <Route
+                    path="/books/:id"
+                    element={
+                      <BookDetail
+                        canEdit={auth.user.role !== "viewer"}
+                        admin={auth.user.role === "admin"}
+                      />
+                    }
+                  />
+                  <Route path="/read/:assetId" element={<EbookReader />} />
+                  <Route
+                    path="/listen/:assetId"
+                    element={<AudiobookPlayer />}
+                  />
+                  <Route
+                    path="/search"
+                    element={
+                      <ProviderSearch canEdit={auth.user.role !== "viewer"} />
+                    }
+                  />
+                  <Route
+                    path="/series/hardcover/:externalId"
+                    element={<Series canEdit={auth.user.role !== "viewer"} />}
+                  />
+                  <Route
+                    path="/metadata"
+                    element={<SettingsRedirect to="/settings#catalog" />}
+                  />
+                  <Route
+                    path="/sources"
+                    element={<SettingsRedirect to="/search" />}
+                  />
+                  <Route
+                    path="/sources/audiobookbay"
+                    element={<SettingsRedirect to="/search" />}
+                  />
+                  <Route
+                    path="/sources/prowlarr"
+                    element={<SettingsRedirect to="/search" />}
+                  />
+                  <Route
+                    path="/sources/artifacts/:id"
+                    element={
+                      auth.user.role !== "viewer" ? (
+                        <SourceArtifact />
+                      ) : (
+                        <Navigate to="/" replace />
+                      )
+                    }
+                  />
+                  <Route
+                    path="/downloaders"
+                    element={<SettingsRedirect to="/settings#downloaders" />}
+                  />
+                  <Route
+                    path="/organization/destinations"
+                    element={<SettingsRedirect to="/settings#libraries" />}
+                  />
+                  <Route
+                    path="/organization/inspections"
+                    element={
+                      auth.user.role === "admin" ? (
+                        <ImportReview />
+                      ) : (
+                        <Navigate to="/" replace />
+                      )
+                    }
+                  />
+                  <Route
+                    path="/organization"
+                    element={<SettingsRedirect to="/settings#naming" />}
+                  />
+                  <Route
+                    path="/lists"
+                    element={<Lists canEdit={auth.user.role !== "viewer"} />}
+                  />
+                  <Route
+                    path="/lists/:id"
+                    element={<Lists canEdit={auth.user.role !== "viewer"} />}
+                  />
+                  <Route
+                    path="/requests"
+                    element={
+                      <RequestsPage
+                        admin={auth.user.role === "admin"}
+                        canRequest={canManageOwnRequests(
+                          permissions,
+                          auth.user.role,
+                        )}
+                        canApprove={
+                          auth.user.role === "admin" ||
+                          permissions.includes("manage_requests")
+                        }
+                      />
+                    }
+                  />
+                  <Route
+                    path="/activity"
+                    element={<LegacyActivityRedirect />}
+                  />
+                  <Route
+                    path="/accounts"
+                    element={<SettingsRedirect to="/settings#accounts" />}
+                  />
+                  <Route path="/favourites" element={<Favourites />} />
+                  <Route
+                    path="/library"
+                    element={
+                      <MyLibrary
+                        admin={auth.user.role === "admin"}
+                        canEdit={auth.user.role !== "viewer"}
+                      />
+                    }
+                  />
+                  <Route
+                    path="/review"
+                    element={
+                      auth.user.role === "admin" ? (
+                        <LibraryReview />
+                      ) : (
+                        <Navigate to="/library" replace />
+                      )
+                    }
+                  />
+                  <Route
+                    path="/connections"
+                    element={<SettingsRedirect to="/settings#libraries" />}
+                  />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
               </Suspense>
             </ErrorBoundary>
           </main>

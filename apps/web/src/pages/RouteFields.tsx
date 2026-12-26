@@ -7,7 +7,7 @@ import { Notice } from "../components";
 
 type Preferences = components["schemas"]["ReleasePreferences"];
 type Overrides = components["schemas"]["PreferenceOverrides"];
-export const routeLabels = {
+const routeLabels = {
   torrent_downloader_id: "Default torrent downloader",
   usenet_downloader_id: "Default Usenet downloader",
   ebook_destination_id: "Default ebook destination",

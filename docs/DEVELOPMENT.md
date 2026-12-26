@@ -126,9 +126,6 @@ are cache retention and work-batch bounds, not library-size limits.
 References: [HTTP cache revalidation semantics](https://www.rfc-editor.org/rfc/rfc9111.html)
 and [TanStack Query freshness, retention and refetch options](https://tanstack.com/query/latest/docs/framework/react/reference/interfaces/QueryObserverOptions).
 
-See the [10,000-book benchmark](benchmarks/library-10000.md) for measured query
-and inventory improvements, the opt-in runner, and the limits of the measurements.
-
 ## Fast homelab iteration with `:dev`
 
 Keep running the native development environment above on your workstation. When
@@ -245,43 +242,16 @@ uv run ruff format --check services tests scripts
 npm --prefix apps/web run format:check
 ```
 
-See [the test audit](TEST-AUDIT.md) for coverage decisions and resource findings.
+### Releases
 
-### Release checks and test timing
+- A push to `main` builds and publishes `ghcr.io/spawmking24/bookadarr:main`.
+- A `vX.Y.Z` tag publishes that version and moves `latest` to it. Set the same version in
+  `pyproject.toml`, `uv.lock` and `apps/web/package.json` first.
+- `.github/workflows/android.yml` builds the signed Android app, tries it in an emulator,
+  and attaches the APK to the release. The app itself is in `apps/android`.
+- `dev` tags are quick builds for testing one change.
 
-`Publish container` runs application checks and native AMD64/ARM64 container builds
-in parallel. Both final runtime images must start successfully against PostgreSQL,
-complete migrations, serve their bundled frontend, and contain the packaged catalog.
-Release channels change only after every application check, secret scan, and image
-smoke test passes. Pull requests and manual check runs use the same
-checks and native image smoke tests without publishing. Feature branches are checked
-through their pull requests to avoid duplicate push/PR runs. A newer commit cancels
-obsolete checks on the same branch or pull request.
-
-Each successful main publish saves a `release-candidate` artifact for 90 days, binding
-the image digest to the exact source commit, repository, and package version. A matching
-version tag reuses that successful main run's candidate, promoting the same bytes without
-repeating builds or tests. If main is still running, the tag waits up to 12 minutes; if
-main failed, publication stops. Rerun the tag after repairing/rerunning main. A missing
-or expired candidate artifact takes the full checks/build path. API, identity, or manifest
-validation errors fail closed.
-
-Container channels have separate owners:
-
-- `dev` is an on-demand, single-architecture homelab build with a startup smoke test.
-  It is not a fully validated release candidate. See the fast iteration workflow above.
-- `edge` follows the current checked main commit; superseded main runs cannot update it.
-- `vX.Y.Z` identifies an immutable stable release. The Git tag must match the backend,
-  frontend, and npm lockfile versions. Prerelease versions are not supported by this workflow.
-- `latest` follows the newest stable Git release tag. Rerunning an older version does not
-  downgrade it. Main builds no longer update `latest` or a shared short-SHA tag.
-
-Only final channel updates are serialized. Promotion verifies that the registry manifest
-contains both tested architectures and that every updated tag resolves to the candidate
-digest. A version already pointing to another digest is rejected; publish a new version
-instead of replacing an existing release. Partial promotion can be retried with the same
-candidate. Internal `candidate-<run>-<attempt>` tags retain images for promotion; these are
-not installation channels.
+### Test timing
 
 Docker uses a separate dependency layer and per-architecture build caches. Frontend
 compilation runs on the build host without emulation. Browser checks build the frontend

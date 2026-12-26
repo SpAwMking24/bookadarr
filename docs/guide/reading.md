@@ -1,0 +1,27 @@
+# Read and listen
+
+![Library](../images/guide/11-library.png)
+
+Open a book to read or play it. The ebook and the audiobook sit on the same page.
+
+![Book page](../images/guide/12-book.png)
+
+## Ebooks
+
+Change the font, size and colours with the **T** button. Your place is saved to your account, so you can carry on from another device.
+
+![Ebook reader](../images/guide/13-reader.png)
+
+## Audiobooks
+
+The player has chapters, speed, a sleep timer and lock-screen controls. It keeps playing while you browse.
+
+![Audiobook player](../images/guide/14-player.png)
+
+## Offline
+
+**Save ebook offline** and **Save audio offline** keep a copy on that device. Browsers only allow this when Bookadarr is opened over HTTPS.
+
+## Samples
+
+Books you do not own yet show **Read a sample** when Google Books has pages to show, and **Listen to a sample** when Apple Books has an audio clip.

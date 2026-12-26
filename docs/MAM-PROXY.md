@@ -48,7 +48,7 @@ MAM connection.
 ## Gluetun works in MouseSearch but Bookadarr cannot resolve it
 
 If Bookadarr reports **The proxy hostname could not be resolved**, check the
-services' network membership first. A service with `networks: [dewarr-net]`
+services' network membership first. A service with `networks: [bookadarr-net]`
 does not also join the Compose default network. Gluetun and MouseSearch join
 that default network when they have no explicit `networks` setting, so
 MouseSearch can reach `gluetun:8888` while Bookadarr cannot.
@@ -58,13 +58,13 @@ network list. Merge these entries into your stack, keeping its other settings:
 
 ```yaml
 services:
-  dewarr:
+  bookadarr:
     networks:
-      - dewarr-net
+      - bookadarr-net
       - default
 
 networks:
-  dewarr-net:
+  bookadarr-net:
     driver: bridge
   default: {}
 ```
@@ -72,7 +72,7 @@ networks:
 Apply the change from the stack directory:
 
 ```sh
-docker compose up -d --no-deps dewarr
+docker compose up -d --no-deps bookadarr
 ```
 
 This recreates Bookadarr with access to both its database network and the network

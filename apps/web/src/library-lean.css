@@ -191,42 +191,6 @@
 }
 
 /* Offline books list */
-.offline-list {
-  display: grid;
-  gap: 12px;
-  margin-top: 12px;
-}
-.offline-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-}
-.offline-cover {
-  width: 48px;
-  height: 72px;
-  object-fit: cover;
-  border-radius: 6px;
-  flex: 0 0 48px;
-}
-.offline-meta {
-  min-width: 0;
-  flex: 1;
-}
-.offline-meta h3 {
-  margin: 0;
-  font-size: 15px;
-  overflow-wrap: anywhere;
-}
-.offline-meta p {
-  margin: 2px 0 0;
-  font-size: 13px;
-}
-.offline-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 .spin {
   animation: offline-spin 1s linear infinite;
 }
@@ -346,18 +310,18 @@ button.book-card {
   border-radius: 50%;
   background: var(--accent);
   border: 1px solid transparent;
-  color: var(--accent-ink, #111827);
+  color: var(--accent-ink, var(--accent-ink));
   box-shadow: 0 3px 10px #0007;
 }
 .cover-quick-add .cover-quick-formats button:hover:not(:disabled) {
   background: var(--accent-strong, var(--accent));
   border-color: #fff;
-  color: var(--accent-ink, #111827);
+  color: var(--accent-ink, var(--accent-ink));
 }
 .cover-quick-add .cover-quick-formats button:disabled {
   opacity: 0.45;
   background: var(--accent);
-  color: var(--accent-ink, #111827);
+  color: var(--accent-ink, var(--accent-ink));
   border-color: transparent;
 }
 

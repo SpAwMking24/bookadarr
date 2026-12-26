@@ -1,0 +1,37 @@
+# Install with Docker Compose
+
+You need Docker, and a folder for your books. Bookadarr runs as two containers: the app and its database.
+
+## 1. Save the file
+
+[Download compose.yaml](https://raw.githubusercontent.com/SpAwMking24/bookadarr/main/compose.yaml). It is the only file you need.
+
+Change these before you start:
+
+| Setting | What to put there |
+| --- | --- |
+| `DB_PASSWORD` and `POSTGRES_PASSWORD` | The same long password in both places |
+| `PUBLIC_URL` | The address you will type in your browser, such as `http://192.168.1.20:8000` |
+| `PUID` and `PGID` | The owner of your books folder. Run `id` to see yours |
+| `./data` | The folder that holds your books and downloads |
+
+Keep downloads and books under one folder where you can. Bookadarr can then add a book without using twice the space.
+
+```text
+data/
+  downloads/
+  ebooks/
+  audiobooks/
+```
+
+## 2. Start it
+
+```sh
+mkdir -p config data && docker compose up -d
+```
+
+Open the address you chose. The first start takes about a minute.
+
+![Create the first account](../images/guide/01-create-account.png)
+
+The first account is the administrator. Next: [first setup](first-setup.md).

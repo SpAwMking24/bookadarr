@@ -5,7 +5,7 @@ import { randomUUID } from "../randomUUID";
 
 const active = (state: string) => ["queued", "running"].includes(state);
 
-export type ReadingProvider =
+type ReadingProvider =
   "goodreads" | "storygraph" | "hardcover" | "openlibrary" | "hardcover_shelf";
 
 const providers: ReadingProvider[] = [

@@ -57,7 +57,7 @@ Add a confidential client that requires PKCE. Replace the secret with a hashed A
 identity_providers:
   oidc:
     clients:
-      - client_id: "dewarr"
+      - client_id: "bookadarr"
         client_name: "Bookadarr"
         client_secret: "$pbkdf2-sha512$..."
         public: false

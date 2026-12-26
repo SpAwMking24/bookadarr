@@ -1,0 +1,130 @@
+.library-folder-form {
+  display: grid;
+  gap: 18px;
+  max-width: 640px;
+}
+.library-folder-form > p {
+  margin: 0;
+}
+.library-folder-field {
+  display: grid;
+  gap: 8px;
+}
+.library-folder-field label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  margin: 0;
+  font-weight: 600;
+}
+.library-folder-field label .success {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.8rem;
+}
+.library-folder-field > span {
+  display: flex;
+  gap: 8px;
+}
+.library-folder-field input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.library-folder-field button {
+  flex: none;
+}
+.library-server-option {
+  margin-top: 24px;
+}
+.library-server-option > summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.onboarding-checks {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.onboarding-checks li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.onboarding-checks li > span {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+.onboarding-checks small {
+  color: var(--muted);
+}
+.onboarding-checks [data-done="true"] > svg {
+  color: var(--accent);
+}
+.display-opening {
+  margin-top: 28px;
+}
+.display-opening p {
+  margin: 4px 0 0;
+}
+
+/* Setup guide */
+.onboarding-page .onboarding-card {
+  background: var(--panel);
+}
+.library-folder-field > label {
+  flex-direction: row;
+  justify-content: flex-start;
+}
+.onboarding-steps button {
+  width: 100%;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.onboarding-page .onboarding-steps button[aria-current] {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.onboarding-steps [data-done] .onboarding-step-number {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+@media (max-width: 720px) {
+  .onboarding-page .onboarding-steps {
+    position: static;
+    gap: 8px;
+    background: none;
+    justify-content: space-between;
+  }
+  .onboarding-page .onboarding-steps button {
+    flex: 1 1 0;
+    width: auto;
+    justify-content: center;
+    padding: 6px 0;
+  }
+  .onboarding-steps button > span:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .onboarding-page .onboarding-intro {
+    margin: 20px 0 14px;
+  }
+  .onboarding-actions button {
+    min-width: 96px;
+    justify-content: center;
+  }
+}

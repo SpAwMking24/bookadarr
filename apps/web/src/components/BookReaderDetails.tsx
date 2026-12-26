@@ -30,7 +30,7 @@ export function useReaderDetails(externalId?: string) {
   });
 }
 
-export function HardcoverRating({ details }: { details?: Details }) {
+function HardcoverRating({ details }: { details?: Details }) {
   if (!details || details.rating == null || !details.ratings_count) return null;
   return (
     <span className="reader-rating">
@@ -268,12 +268,4 @@ export function useLocalBookMetadata(workId: string) {
         }),
       ),
   });
-}
-
-export function LocalBookReaderDetails({ workId }: { workId: string }) {
-  const metadata = useLocalBookMetadata(workId);
-  const source = metadata.data?.sources.find(
-    (source) => source.provider === "hardcover",
-  );
-  return source ? <BookReaderDetails externalId={source.external_id} /> : null;
 }

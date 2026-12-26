@@ -11,8 +11,8 @@ import { BookOpen, Check, Download, Headphones, Plus } from "lucide-react";
 import { api, ApiError, result } from "../api/client";
 import type { components } from "../api/schema";
 
-export type CatalogFollow = components["schemas"]["CatalogFollowView"];
-export const followDefaults: components["schemas"]["FollowFilters"] = {
+type CatalogFollow = components["schemas"]["CatalogFollowView"];
+const followDefaults: components["schemas"]["FollowFilters"] = {
   compilations: false,
   box_sets: false,
   anthologies: false,

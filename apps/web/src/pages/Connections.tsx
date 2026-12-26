@@ -3,7 +3,7 @@ import Destinations from "./Destinations";
 import LibraryAccess from "./LibraryAccess";
 import SettingHelp from "../components/SettingHelp";
 import ConnectionStatus from "../components/ConnectionStatus";
-import LocalFolders from "../components/LocalFolders";
+import LibraryFolderForm from "../components/LibraryFolderForm";
 import {
   CheckCircle2,
   ChevronDown,
@@ -19,17 +19,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, result } from "../api/client";
 import type { components } from "../api/schema";
-import { Empty, Loading, Notice } from "../components";
+import { Loading, Notice } from "../components";
 import { randomUUID } from "../randomUUID";
 
 type Connection = components["schemas"]["ConnectionView"];
 
 export default function Connections({
   embedded = false,
-  connectionOnly = false,
 }: {
   embedded?: boolean;
-  connectionOnly?: boolean;
 }) {
   const cache = useQueryClient();
   const [editing, setEditing] = useState<
@@ -81,23 +79,13 @@ export default function Connections({
             <p className="eyebrow">CONNECTED LIBRARIES</p>
             <h1>Connections</h1>
             <p className="muted">
-              Keep your catalog in sync with Audiobookshelf or Grimmory.
+              Choose where your ebooks and audiobooks live.
             </p>
             <Link to="/settings#downloaders">Downloaders</Link>
           </div>
         )}
-        <AddServerMenu
-          emphasized={!connections.data?.length}
-          onChoose={setEditing}
-        />
       </div>
-      <LocalFolders
-        active={
-          !!connections.data?.some(
-            (c) => c.enabled && c.base_url.includes("bookadarr-folders.local"),
-          )
-        }
-      />
+      <LibraryFolderForm />
       <Notice error={connections.error || command.error} />
       {message && (
         <p className="notice" role="status">
@@ -198,38 +186,37 @@ export default function Connections({
             </article>
           ))}
         </div>
-      ) : embedded ? (
-        <p className="muted">No libraries connected.</p>
-      ) : (
-        <Empty title="Bring your library into view">
-          Connect Audiobookshelf or Grimmory to see which books and recordings
-          you already have.
-        </Empty>
-      )}
-      {!connectionOnly && (
-        <>
-          <LibraryAccess connections={connections.data ?? []} />
-          <section
-            className="settings-block library-destinations"
-            aria-label="Library folders"
-          >
-            <div className="setting-subheading">
-              <h3>Library folders</h3>
-              <SettingHelp label="library folders">
-                Completed downloads are organized into these destinations.
-                Hardlinks keep the original download available for seeding. A
-                folder can rename the seeding copy in qBittorrent when you want
-                the library file and the seeding file to be the same copy.
-                Downloads and library folders need compatible worker mounts.
-              </SettingHelp>
-              <Link className="settings-inline-link" to="/settings#naming">
-                File naming →
-              </Link>
-            </div>
-            <Destinations embedded />
-          </section>
-        </>
-      )}
+      ) : null}
+      <>
+        <LibraryAccess connections={connections.data ?? []} />
+        <section
+          className="settings-block library-destinations"
+          aria-label="Library folders"
+        >
+          <div className="setting-subheading">
+            <h3>Library folders</h3>
+            <SettingHelp label="library folders">
+              Completed downloads are organized into these destinations.
+              Hardlinks keep the original download available for seeding. A
+              folder can rename the seeding copy in qBittorrent when you want
+              the library file and the seeding file to be the same copy.
+              Downloads and library folders need compatible worker mounts.
+            </SettingHelp>
+            <Link className="settings-inline-link" to="/settings#naming">
+              File naming →
+            </Link>
+          </div>
+          <Destinations embedded />
+        </section>
+        <details className="library-server-option">
+          <summary>Use a library server instead</summary>
+          <p className="muted">
+            Only needed if you already run Audiobookshelf or Grimmory and want
+            Bookadarr to read from it.
+          </p>
+          <AddServerMenu emphasized={false} onChoose={setEditing} />
+        </details>
+      </>
     </>
   );
 }

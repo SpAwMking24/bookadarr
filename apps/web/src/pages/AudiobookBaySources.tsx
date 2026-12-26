@@ -2,234 +2,15 @@ import { DeleteSourceConnection } from "../components/DeleteConfiguration";
 import SettingHelp from "../components/SettingHelp";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { api, result } from "../api/client";
 import type { components } from "../api/schema";
-import { Empty, Notice } from "../components";
+import { Notice } from "../components";
 import ConnectionTestStatus, {
   SavedSecretIndicator,
 } from "../components/ConnectionTestStatus";
 
 type Connection = components["schemas"]["ABBConnectionView"];
-type Search = components["schemas"]["ABBSearch"];
-
-export default function AudiobookBaySources({
-  admin,
-  canAcquire,
-}: {
-  admin: boolean;
-  canAcquire: boolean;
-}) {
-  const [params] = useSearchParams();
-  const [q, setQ] = useState(params.get("q") || "");
-  const [submitted, setSubmitted] = useState<Search | null>(null);
-  const cache = useQueryClient();
-  const navigate = useNavigate();
-
-  const search = useMutation({
-    mutationFn: async (body: Search) =>
-      result(await api.POST("/api/sources/audiobookbay/search", { body })),
-    onMutate: (body) => {
-      setSubmitted(body);
-      detail.reset();
-    },
-    onSettled: () => {
-      if (admin) cache.invalidateQueries({ queryKey: ["abb-connection"] });
-    },
-  });
-  const detail = useMutation({
-    mutationFn: async (id: string) =>
-      result(
-        await api.GET("/api/sources/audiobookbay/results/{result_id}", {
-          params: { path: { result_id: id } },
-        }),
-      ),
-  });
-  const inspect = useMutation({
-    mutationFn: async (id: string) =>
-      result(
-        await api.POST(
-          "/api/sources/audiobookbay/results/{result_id}/artifact",
-          { params: { path: { result_id: id } } },
-        ),
-      ),
-    onSuccess: (artifact) =>
-      navigate(`/sources/artifacts/${artifact.id}?${params.toString()}`),
-  });
-  const busy = search.isPending || detail.isPending || inspect.isPending;
-  return (
-    <>
-      <header className="page-heading">
-        <div>
-          <p className="eyebrow">DOWNLOAD SOURCES</p>
-          <h1>Search AudiobookBay</h1>
-          <p>
-            Browse audiobook postings, compare narrators and inspect the torrent
-            before requesting a download.
-          </p>
-          <div className="button-row">
-            <Link to={`/sources?${params.toString()}`}>Search MAM</Link>
-            <Link to={`/sources/prowlarr?${params.toString()}`}>
-              Search Prowlarr
-            </Link>
-          </div>
-        </div>
-      </header>
-      {admin && (
-        <Link className="back-link" to="/settings#sources">
-          Source settings →
-        </Link>
-      )}
-      <form
-        className="panel editor"
-        onSubmit={(event) => {
-          event.preventDefault();
-          inspect.reset();
-          search.mutate({ q, page: 1 });
-        }}
-      >
-        <label>
-          Search title, author or series
-          <input
-            required
-            maxLength={300}
-            value={q}
-            onChange={(event) => setQ(event.target.value)}
-          />
-        </label>
-        <button className="primary" disabled={busy || !q.trim()}>
-          {search.isPending ? "Searching AudiobookBay…" : "Search source"}
-        </button>
-      </form>
-      <Notice error={search.error || detail.error || inspect.error} />
-      {inspect.isPending && (
-        <p role="status">
-          Resolving torrent metadata through qBittorrent. No payload download is
-          started by inspection.
-        </p>
-      )}
-      {search.data && !search.isPending && !search.isError && (
-        <section aria-label="AudiobookBay results">
-          <p role="status">
-            {search.data.items.length} postings · Page {search.data.page}
-          </p>
-          {!search.data.items.length && (
-            <Empty title="No matching postings">
-              Try another title, author or series.
-            </Empty>
-          )}
-          {search.data.items.map((item) => (
-            <article
-              key={item.id}
-              className="panel editor source-release"
-              aria-label={item.release.title}
-            >
-              <h2>{item.release.title}</h2>
-              <p>
-                {(item.release.authors || []).join(", ") ||
-                  "Author not established"}
-              </p>
-              <p>
-                Narrator:{" "}
-                {(item.release.narrators || []).join(", ") || "Unknown"} ·{" "}
-                {(item.release.formats || []).join(", ").toUpperCase() ||
-                  "Format unknown"}{" "}
-                ·{" "}
-                {item.release.size_bytes == null
-                  ? "Size unknown"
-                  : `${item.release.size_bytes.toLocaleString()} bytes`}
-              </p>
-              <p className="muted">
-                Seed count unknown · Raw posting title: {item.release.raw_title}
-              </p>
-              <div className="button-row">
-                <button disabled={busy} onClick={() => detail.mutate(item.id)}>
-                  {detail.isPending && detail.variables === item.id
-                    ? "Loading posting details…"
-                    : "Posting details"}
-                </button>
-                {canAcquire && (
-                  <button
-                    disabled={busy}
-                    onClick={() => inspect.mutate(item.id)}
-                  >
-                    Inspect torrent
-                  </button>
-                )}
-              </div>
-              {detail.data &&
-                detail.variables === item.id &&
-                !detail.isPending &&
-                !detail.isError && (
-                  <div>
-                    <p className="source-description">
-                      {detail.data.description || "No posting description"}
-                    </p>
-                    {!!(detail.data.files || []).length && (
-                      <details>
-                        <summary>
-                          Claimed files ({(detail.data.files || []).length})
-                        </summary>
-                        <p>
-                          These are posting claims. Resolved torrent metadata
-                          and downloaded files are checked separately.
-                        </p>
-                        <ul className="artifact-files">
-                          {(detail.data.files || [])
-                            .slice(0, 50)
-                            .map((file, index) => (
-                              <li key={index}>
-                                <span className="break-text">{file.path}</span>
-                                <span>
-                                  {file.size_bytes == null
-                                    ? "Unknown size"
-                                    : `${file.size_bytes.toLocaleString()} B`}
-                                </span>
-                              </li>
-                            ))}
-                        </ul>
-                        {(detail.data.files || []).length > 50 && (
-                          <p>
-                            Showing the first 50 claims. Inspect the torrent for
-                            its verified manifest.
-                          </p>
-                        )}
-                      </details>
-                    )}
-                    {detail.data.limitation && (
-                      <p className="notice">{detail.data.limitation}</p>
-                    )}
-                  </div>
-                )}
-            </article>
-          ))}
-          <div className="button-row">
-            <button
-              disabled={busy || search.data.page <= 1}
-              onClick={() =>
-                submitted &&
-                search.mutate({ ...submitted, page: search.data!.page - 1 })
-              }
-            >
-              Previous page
-            </button>
-            <button
-              disabled={
-                busy || !search.data.has_more || search.data.page >= 201
-              }
-              onClick={() =>
-                submitted &&
-                search.mutate({ ...submitted, page: search.data!.page + 1 })
-              }
-            >
-              Next page
-            </button>
-          </div>
-        </section>
-      )}
-    </>
-  );
-}
 
 export function AudiobookBayConnectionForm({ value }: { value: Connection }) {
   const cache = useQueryClient();
@@ -397,15 +178,6 @@ export function AudiobookBayConnectionForm({ value }: { value: Connection }) {
       </label>
       <div className="connection-action-bar">
         <div className="button-row">
-          {value.configured && (
-            <DeleteSourceConnection
-              source="audiobookbay"
-              name="AudiobookBay"
-              generation={value.generation}
-              disabled={save.isPending || test.isPending}
-            />
-          )}
-
           <button
             className="primary"
             disabled={save.isPending || test.isPending}
@@ -419,6 +191,14 @@ export function AudiobookBayConnectionForm({ value }: { value: Connection }) {
           >
             {test.isPending ? "Testing…" : "Test connection"}
           </button>
+          {value.configured && (
+            <DeleteSourceConnection
+              source="audiobookbay"
+              name="AudiobookBay"
+              generation={value.generation}
+              disabled={save.isPending || test.isPending}
+            />
+          )}
         </div>
         <ConnectionTestStatus
           configured={value.configured}

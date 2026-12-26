@@ -8,7 +8,6 @@ import type { components } from "../api/schema";
 import { BookCard } from "../components";
 
 export type Shelf = components["schemas"]["DiscoveryShelf"];
-export type DiscoveryItem = components["schemas"]["DiscoveryItem"];
 
 export default function DiscoveryShelf({
   shelf,

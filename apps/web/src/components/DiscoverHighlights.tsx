@@ -7,18 +7,50 @@ import { coverImage } from "../coverImages";
 import { useCollections } from "./DiscoveryCollections";
 
 export const GENRES = [
-  { slug: "romance", label: "Romance", bg: "linear-gradient(135deg, #9b2c4e, #661932)" },
-  { slug: "mystery", label: "Mystery", bg: "linear-gradient(135deg, #4b478b, #2a2757)" },
-  { slug: "fantasy", label: "Fantasy", bg: "linear-gradient(135deg, #1e605b, #113936)" },
-  { slug: "science-fiction", label: "Sci-Fi", bg: "linear-gradient(135deg, #2551a8, #142f69)" },
-  { slug: "crime", label: "Crime", bg: "linear-gradient(135deg, #756252, #473b31)" },
-  { slug: "horror", label: "Horror", bg: "linear-gradient(135deg, #3c414f, #20232b)" },
-  { slug: "thriller", label: "Thriller", bg: "linear-gradient(135deg, #872329, #4c1114)" },
-  { slug: "history", label: "History", bg: "linear-gradient(135deg, #736835, #453d1d)" },
+  {
+    slug: "romance",
+    label: "Romance",
+    bg: "linear-gradient(135deg, #9b2c4e, #661932)",
+  },
+  {
+    slug: "mystery",
+    label: "Mystery",
+    bg: "linear-gradient(135deg, #4b478b, #2a2757)",
+  },
+  {
+    slug: "fantasy",
+    label: "Fantasy",
+    bg: "linear-gradient(135deg, #1e605b, #113936)",
+  },
+  {
+    slug: "science-fiction",
+    label: "Sci-Fi",
+    bg: "linear-gradient(135deg, #2551a8, #142f69)",
+  },
+  {
+    slug: "crime",
+    label: "Crime",
+    bg: "linear-gradient(135deg, #756252, #473b31)",
+  },
+  {
+    slug: "horror",
+    label: "Horror",
+    bg: "linear-gradient(135deg, #3c414f, #20232b)",
+  },
+  {
+    slug: "thriller",
+    label: "Thriller",
+    bg: "linear-gradient(135deg, #872329, #4c1114)",
+  },
+  {
+    slug: "history",
+    label: "History",
+    bg: "linear-gradient(135deg, #736835, #453d1d)",
+  },
 ] as const;
 
 /** Words that place a book or collection in each genre tile. */
-export const GENRE_TERMS: Record<string, string[]> = {
+const GENRE_TERMS: Record<string, string[]> = {
   romance: ["romance", "romantasy"],
   mystery: ["mystery", "detective", "whodunit"],
   fantasy: ["fantasy", "romantasy"],
@@ -31,7 +63,8 @@ export const GENRE_TERMS: Record<string, string[]> = {
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  if (parts.length >= 2)
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   return name.slice(0, 2).toUpperCase();
 }
 
@@ -64,7 +97,7 @@ export function AuthorAvatar({ author }: { author: HighlightAuthor }) {
   );
 }
 
-export type TrendingAuthor = HighlightAuthor & { genres: string[] };
+type TrendingAuthor = HighlightAuthor & { genres: string[] };
 
 /** Authors of the trending books, with the genres their books carry. */
 export function useTrendingAuthors(pages: number) {
@@ -149,11 +182,7 @@ export default function DiscoverHighlights() {
       terms.some((term) => text.toLowerCase().includes(term));
     const pool: string[] = [];
     for (const c of collections.data?.items || []) {
-      if (
-        c.genres.some((g) => hit(g)) ||
-        hit(c.category || "") ||
-        hit(c.title)
-      )
+      if (c.genres.some((g) => hit(g)) || hit(c.category || "") || hit(c.title))
         pool.push(...c.covers.map((cover) => coverImage(cover)));
     }
     for (const i of items)
@@ -173,7 +202,7 @@ export default function DiscoverHighlights() {
           <div className="nn-section-head">
             <h2>Authors</h2>
             <Link className="shelf-action" to="/discover?view=authors">
-              view all
+              View all
             </Link>
           </div>
           <div className="nn-authors">
@@ -198,7 +227,7 @@ export default function DiscoverHighlights() {
         <div className="nn-section-head">
           <h2>Genres</h2>
           <Link className="shelf-action" to="/discover?view=browse">
-            view all
+            View all
           </Link>
         </div>
         <div className="nn-genres">
@@ -223,6 +252,9 @@ export default function DiscoverHighlights() {
                         alt=""
                         loading="lazy"
                         referrerPolicy="no-referrer"
+                        onError={(event) => {
+                          event.currentTarget.style.display = "none";
+                        }}
                       />
                     ))}
                   </span>

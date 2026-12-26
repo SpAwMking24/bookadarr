@@ -48,10 +48,10 @@
   border-top: 1px solid var(--line);
 }
 .access-choice:hover {
-  background: #1c293f;
+  background: var(--surface-2);
 }
 .access-choice:has(input:checked) {
-  background: #202c45;
+  background: var(--surface-2);
 }
 .access-choice:has(input:disabled) {
   opacity: 0.65;
@@ -136,7 +136,7 @@
   margin-top: 4px;
   padding: 14px 0 4px;
   border-top: 1px solid var(--line);
-  background: #101827;
+  background: var(--surface);
 }
 .access-advanced {
   padding-top: 12px;

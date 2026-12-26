@@ -25,7 +25,7 @@ export const AUTOMATION_DEFAULTS: AutomationSettings = {
   upload_interval_hours: 3,
 };
 
-export function NumberSetting({
+function NumberSetting({
   label,
   value,
   onChange,

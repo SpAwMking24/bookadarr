@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { api, result } from "../api/client";
 
-export type Suggester = (q: string, signal: AbortSignal) => Promise<string[]>;
+type Suggester = (q: string, signal: AbortSignal) => Promise<string[]>;
 
 function uniq(values: Array<string | null | undefined>, max: number) {
   const seen = new Set<string>();

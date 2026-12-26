@@ -24,7 +24,7 @@ function earliest(source: string) {
   return found[0];
 }
 
-export function noteInlines(source: string): Inline[] {
+function noteInlines(source: string): Inline[] {
   const inlines: Inline[] = [];
   let rest = source;
   while (rest) {
@@ -112,7 +112,7 @@ export function versionLabel(version: string) {
   return version.startsWith("v") ? version : `v${version}`;
 }
 
-export function semver(tag: string): [number, number, number] | null {
+function semver(tag: string): [number, number, number] | null {
   const match = /^v?(\d+)\.(\d+)\.(\d+)(?:\+[\w.-]+)?$/.exec(tag);
   if (!match) return null;
   return [Number(match[1]), Number(match[2]), Number(match[3])];

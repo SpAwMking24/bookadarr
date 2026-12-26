@@ -35,7 +35,7 @@ async function resolve(id: string, signal: AbortSignal, source = "goodreads") {
     else active--;
   }
 }
-export function useGoodreadsBook(
+function useGoodreadsBook(
   id: string,
   enabled = true,
   source = "goodreads",

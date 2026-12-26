@@ -55,7 +55,7 @@ test("unified search keeps local ownership usable during a provider outage and o
     await page
       .getByLabel("Search books or authors", { exact: true })
       .press("Enter");
-    await expect(page.getByLabel("Title, author or identifier")).toHaveValue(
+    await expect(page.getByLabel("Search for a book")).toHaveValue(
       value,
     );
   };
@@ -126,7 +126,7 @@ test("unified search keeps local ownership usable during a provider outage and o
     page.getByRole("heading", { name: "My protected catalog title", level: 1 }),
   ).toBeVisible();
   await page.goBack();
-  await expect(page.getByLabel("Title, author or identifier")).toHaveValue(
+  await expect(page.getByLabel("Search for a book")).toHaveValue(
     "The Catalog Journey",
   );
   execFileSync(
@@ -155,7 +155,7 @@ test("unified search keeps local ownership usable during a provider outage and o
     page.getByRole("link", { name: /View The Catalog Journey/ }),
   ).toHaveCount(0);
   await page.goBack();
-  await expect(page.getByLabel("Title, author or identifier")).toHaveValue(
+  await expect(page.getByLabel("Search for a book")).toHaveValue(
     "The Catalog Journey",
   );
   await page.setViewportSize({ width: 390, height: 844 });

@@ -145,7 +145,8 @@ def create_app() -> FastAPI:
             "https://books.google.co.nz https://books.google.de https://books.google.fr "
             "https://books.google.es https://books.google.it https://books.google.nl "
             "https://books.google.co.in; "
-            "font-src 'self' data: blob:; media-src 'self' blob:; "
+            "font-src 'self' data: blob:; "
+            "media-src 'self' blob: https://audio-ssl.itunes.apple.com; "
             "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         )
         if request.url.path.startswith("/api"):

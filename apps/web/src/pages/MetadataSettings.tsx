@@ -41,9 +41,11 @@ const hardcoverTokenUrl = `https://hardcover.app/account/api/keys/new?scope=${ha
 export default function MetadataSettings({
   admin,
   embedded = false,
+  accountsOnly = false,
 }: {
   admin: boolean;
   embedded?: boolean;
+  accountsOnly?: boolean;
 }) {
   const client = useQueryClient();
   const [token, setToken] = useState("");
@@ -239,6 +241,7 @@ export default function MetadataSettings({
       {admin && <GoogleBooksKey />}
       <Notice error={preferences.error} />
       {preferences.data &&
+        !accountsOnly &&
         (admin ? (
           <PreferenceForm value={preferences.data} />
         ) : (
@@ -371,10 +374,7 @@ function GoogleBooksKey() {
         </div>
       </form>
       {message && (
-        <p
-          className={message.ok ? "success" : "notice error"}
-          role="status"
-        >
+        <p className={message.ok ? "success" : "notice error"} role="status">
           {message.text}
         </p>
       )}

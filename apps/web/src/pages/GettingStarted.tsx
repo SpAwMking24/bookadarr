@@ -1,27 +1,68 @@
-import SettingHelp from "../components/SettingHelp";
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { Check, ArrowRight } from "lucide-react";
+import { ArrowRight, Check, Circle } from "lucide-react";
 import { api, result, type Auth } from "../api/client";
 import type { components } from "../api/schema";
 import { Loading, Notice } from "../components";
 import { settingsSections } from "./SettingsSections";
 
-function setupCount(
-  count: number,
-  singular: string,
-  plural: string,
-  empty = "None connected",
-) {
-  if (count === 0) return empty;
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-
-const Libraries = lazy(() => import("./Connections"));
-const Destinations = lazy(() => import("./Destinations"));
+const LibraryFolderForm = lazy(() => import("../components/LibraryFolderForm"));
 const ReadingAccounts = lazy(() => import("./ReadingAccounts"));
+const MetadataSettings = lazy(() => import("./MetadataSettings"));
+const Downloaders = lazy(() => import("./Downloaders"));
 type Progress = components["schemas"]["OnboardingProgress"];
+type Readiness = components["schemas"]["SetupReadiness"];
+type Step = { id: string; title: string; text: string; content: ReactNode };
+
+const stepText: Record<string, string> = {
+  downloaders:
+    "Connect the app that does the downloading. Most people use qBittorrent.",
+  sources:
+    "Choose where to look for books. Prowlarr covers most sites with one connection.",
+  catalog:
+    "Covers and book details work without an account. Add a free key for better results.",
+  reading:
+    "Optional. Connect a reading account to bring in your shelves and wish lists.",
+  preferences: "Choose the formats you prefer.",
+};
+
+function setupChecks(data: Readiness) {
+  const folders = data.destinations.filter((item) => item.enabled);
+  const clients = data.downloaders.filter((item) => item.enabled);
+  const sources = data.sources.filter((item) => item.enabled);
+  const working = clients.filter((item) => item.status === "connected");
+  return [
+    {
+      id: "folders",
+      title: "Library folders",
+      done: folders.length > 0,
+      note: folders.length
+        ? folders
+            .map((item) => (item.medium === "audio" ? "Audiobooks" : "Ebooks"))
+            .join(" and ")
+        : "Needed to import books",
+    },
+    {
+      id: "downloaders",
+      title: "Download client",
+      done: working.length > 0,
+      note: working.length
+        ? working.map((item) => item.name).join(", ")
+        : clients.length
+          ? "Saved, but not connected yet"
+          : "Needed to download books",
+    },
+    {
+      id: "sources",
+      title: "Download sources",
+      done: sources.length > 0,
+      note: sources.length
+        ? sources.map((item) => item.name).join(", ")
+        : "Needed to find books",
+    },
+  ];
+}
 export default function GettingStarted({ role }: { role: string }) {
   const admin = role === "admin";
   const cache = useQueryClient();
@@ -37,54 +78,54 @@ export default function GettingStarted({ role }: { role: string }) {
     queryFn: async () => result(await api.GET("/api/setup/readiness")),
     refetchInterval: 15000,
   });
-  // Preserve saved step numbers independently of the settings tab layout.
-  const all = settingsSections(role).map((section) =>
-    admin && section.id === "libraries"
-      ? { ...section, content: <Libraries embedded connectionOnly /> }
-      : section,
-  );
-  if (admin)
-    all.push({
-      id: "storage",
-      title: "Library folders",
-      content: <Destinations embedded />,
-    });
-  const ids = admin
-    ? [
-        "catalog",
-        "libraries",
-        "sources",
-        "downloaders",
-        "storage",
-        "reading",
-        "finish",
-      ]
-    : role === "viewer"
-      ? ["catalog", "finish"]
-      : ["catalog", "preferences", "reading", "finish"];
-  const descriptions: Record<string, string> = {
-    catalog:
-      "Connect Hardcover for discovery, or use Open Library without an account.",
-    reading:
-      "Connect Hardcover or Open Library once, then choose the shelves you want to keep up with. Goodreads and StoryGraph libraries can be imported into Hardcover.",
-    libraries:
-      "Connect Audiobookshelf or Grimmory to see the books you already own.",
-    sources: "Choose where to find ebook and audiobook releases.",
-    downloaders:
-      "Connect qBittorrent for torrents, or SABnzbd or NZBGet for Usenet.",
-    storage: "Choose where imported books will be saved.",
-    preferences: "Choose the formats and sources you prefer.",
-    finish:
-      "Your saved settings are ready. You can change them anytime in Settings.",
-  };
+  const steps: Step[] = [
+    ...(admin
+      ? [
+          {
+            id: "folders",
+            title: "Library folders",
+            text: "Tell Bookadarr where your books live. One folder for ebooks, one for audiobooks.",
+            content: <LibraryFolderForm />,
+          },
+        ]
+      : []),
+    ...settingsSections(role)
+      .filter((section) =>
+        (admin
+          ? ["downloaders", "sources", "catalog", "reading"]
+          : ["catalog", "preferences", "reading"]
+        ).includes(section.id),
+      )
+      .map((section) => ({
+        id: section.id,
+        title: section.title,
+        text: stepText[section.id],
+        content:
+          section.id === "downloaders" ? (
+            <Downloaders embedded />
+          ) : section.id === "catalog" ? (
+            <MetadataSettings admin={admin} embedded accountsOnly />
+          ) : (
+            section.content
+          ),
+      })),
+    { id: "finish", title: "Ready to go", text: "", content: null },
+  ];
+  const order = admin
+    ? ["folders", "downloaders", "sources", "catalog", "reading", "finish"]
+    : ["catalog", "preferences", "reading", "finish"];
+  steps.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const checks = readiness.data ? setupChecks(readiness.data) : [];
+  const ready = (step: string) =>
+    checks.some((check) => check.id === step && check.done);
   const current = Math.min(
     ["completed", "skipped"].includes(progress.data?.status || "")
       ? 0
       : progress.data?.step || 0,
-    ids.length - 1,
+    steps.length - 1,
   );
-  const id = ids[current];
-  const section = all.find((section) => section.id === id);
+  const section = steps[current];
+  const id = section.id;
   const update = useMutation({
     mutationFn: async (next: Progress) =>
       result(await api.PUT("/api/setup/onboarding", { body: next })),
@@ -105,20 +146,14 @@ export default function GettingStarted({ role }: { role: string }) {
       if (next.status !== "pending") navigate("/discover", { replace: true });
     },
   });
-  function move(step: number, skip = false) {
-    update.mutate({
-      status: "pending",
-      step,
-      skipped: skip
-        ? [...new Set([...(progress.data?.skipped || []), current])]
-        : progress.data?.skipped || [],
-    });
+  function move(step: number) {
+    update.mutate({ status: "pending", step, skipped: [] });
   }
   function leave(status: "completed" | "deferred") {
     update.mutate({
       status,
       step: current,
-      skipped: progress.data?.skipped || [],
+      skipped: [],
     });
   }
   useEffect(() => {
@@ -130,7 +165,12 @@ export default function GettingStarted({ role }: { role: string }) {
     <div className="onboarding-page">
       <header className="onboarding-header">
         <span className="brand">
-          <img src="/assets/bookadarr-mark.png?v=4" width="40" height="40" alt="" />
+          <img
+            src="/assets/bookadarr-mark.png?v=4"
+            width="40"
+            height="40"
+            alt=""
+          />
           <span>Bookadarr</span>
         </span>
         <button disabled={update.isPending} onClick={() => leave("deferred")}>
@@ -139,7 +179,11 @@ export default function GettingStarted({ role }: { role: string }) {
       </header>
       <div className="onboarding-intro">
         <h1>Let’s set up your library</h1>
-        <p>Every step is optional.</p>
+        <p>
+          {admin
+            ? "The first three steps are all you need. Everything can be changed later."
+            : "Every step is optional."}
+        </p>
       </div>
       <Notice error={progress.error || update.error} />
       {progress.error ? (
@@ -147,114 +191,88 @@ export default function GettingStarted({ role }: { role: string }) {
       ) : (
         <div className="onboarding-layout">
           <nav aria-label="Setup steps" className="onboarding-steps">
-            {ids.map((key, index) => (
+            {steps.map((step, index) => (
               <button
-                key={key}
+                key={step.id}
                 disabled={update.isPending}
                 aria-current={index === current ? "step" : undefined}
+                data-done={ready(step.id) || undefined}
                 onClick={() => move(index)}
               >
                 <span className="onboarding-step-number">
-                  {index < current &&
-                  !progress.data?.skipped?.includes(index) ? (
-                    <Check size={16} />
-                  ) : (
-                    index + 1
-                  )}
+                  {ready(step.id) ? <Check size={16} /> : index + 1}
                 </span>
                 <span>
-                  {all.find((section) => section.id === key)?.title ||
-                    "Ready to go"}
-                  {progress.data?.skipped?.includes(index) && (
-                    <small>Skipped</small>
-                  )}
+                  {step.title}
+                  {ready(step.id) && <small>Done</small>}
                 </span>
               </button>
             ))}
           </nav>
           <div className="onboarding-card">
             <p className="eyebrow">
-              STEP {current + 1} OF {ids.length}
+              STEP {current + 1} OF {steps.length}
             </p>
             <div className="onboarding-title">
               <h2 ref={heading} tabIndex={-1}>
-                {section?.title || "Ready to go"}
+                {section.title}
               </h2>
-              <SettingHelp label="this setup step">
-                {descriptions[id]}
-              </SettingHelp>
             </div>
+            {section.text && (
+              <p className="onboarding-step-description">{section.text}</p>
+            )}
             {id === "finish" ? (
               <div className="onboarding-finish">
-                <div className="onboarding-finish-lead">
-                  <span className="onboarding-finish-mark" aria-hidden="true">
-                    <Check size={18} />
-                  </span>
-                  <div>
-                    <h3>You’re ready to explore</h3>
-                    <p>Your setup is saved. Change it anytime in Settings.</p>
-                  </div>
-                </div>
+                {!admin && <p>Your setup is saved. Start browsing.</p>}
                 {admin && (
                   <>
                     <Notice error={readiness.error} />
-                    {readiness.isPending && (
-                      <p className="onboarding-finish-note">
-                        Checking your setup…
-                      </p>
-                    )}
+                    {readiness.isPending && <Loading />}
                     {readiness.data && (
-                      <dl className="onboarding-summary">
-                        <div>
-                          <dt>Catalog</dt>
-                          <dd>
-                            {readiness.data.catalog?.enabled
-                              ? "Hardcover"
-                              : "Open Library"}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Libraries</dt>
-                          <dd>
-                            {setupCount(
-                              readiness.data.libraries.length,
-                              "connection",
-                              "connections",
-                            )}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Download sources</dt>
-                          <dd>
-                            {setupCount(
-                              readiness.data.sources.filter(
-                                (source) => source.enabled,
-                              ).length,
-                              "enabled",
-                              "enabled",
-                              "None enabled",
-                            )}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Download clients</dt>
-                          <dd>
-                            {setupCount(
-                              readiness.data.downloaders.length,
-                              "connected",
-                              "connected",
-                            )}
-                          </dd>
-                        </div>
-                      </dl>
+                      <>
+                        <p className="onboarding-finish-note">
+                          {checks.every((check) => check.done)
+                            ? "Everything is connected. Search for a book and Bookadarr will find, download and add it."
+                            : "You can browse now. Finish the steps below when you want to start downloading."}
+                        </p>
+                        <ul className="onboarding-checks">
+                          {checks.map((check) => (
+                            <li key={check.id} data-done={check.done}>
+                              {check.done ? (
+                                <Check size={18} aria-hidden="true" />
+                              ) : (
+                                <Circle size={18} aria-hidden="true" />
+                              )}
+                              <span>
+                                <strong>{check.title}</strong>
+                                <small>{check.note}</small>
+                              </span>
+                              {!check.done && (
+                                <button
+                                  type="button"
+                                  disabled={update.isPending}
+                                  onClick={() =>
+                                    move(
+                                      steps.findIndex(
+                                        (step) => step.id === check.id,
+                                      ),
+                                    )
+                                  }
+                                >
+                                  Set up
+                                </button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </>
                     )}
                     {readiness.data &&
                       !readiness.data.download_dispatch_enabled && (
                         <p className="onboarding-finish-note">
-                          Downloads are disabled on this server. Browsing and
-                          lists are ready. To enable downloads, set{" "}
-                          <code>BOOK_DOWNLOAD_DISPATCH_ENABLED=true</code> and
-                          restart Bookadarr.
+                          Downloads are switched off on this server. Remove{" "}
+                          <code>BOOK_DOWNLOAD_DISPATCH_ENABLED=false</code> from
+                          the compose file and restart to use them.
                         </p>
                       )}
                   </>
@@ -264,17 +282,16 @@ export default function GettingStarted({ role }: { role: string }) {
               <div className="settings-section-body">
                 <Suspense fallback={<Loading />}>
                   {id === "reading" ? (
-                    <ReadingAccounts onConfigureHardcover={() => move(0)} />
+                    <ReadingAccounts
+                      onConfigureHardcover={() =>
+                        move(steps.findIndex((step) => step.id === "catalog"))
+                      }
+                    />
                   ) : (
-                    section?.content
+                    section.content
                   )}
                 </Suspense>
               </div>
-            )}
-            {id !== "finish" && (
-              <p className="onboarding-save-note">
-                Save your changes above before moving to the next step.
-              </p>
             )}
             <footer className="onboarding-actions">
               <button
@@ -284,16 +301,12 @@ export default function GettingStarted({ role }: { role: string }) {
                 Back
               </button>
               <div>
-                {id !== "finish" && (
-                  <button
-                    disabled={update.isPending}
-                    onClick={() => move(current + 1, true)}
-                  >
-                    Skip this step
-                  </button>
-                )}
                 <button
-                  className="primary"
+                  className={
+                    id === "finish" || ready(id) || !admin || current > 2
+                      ? "primary"
+                      : undefined
+                  }
                   disabled={update.isPending}
                   onClick={() =>
                     id === "finish" ? leave("completed") : move(current + 1)
@@ -303,7 +316,9 @@ export default function GettingStarted({ role }: { role: string }) {
                     ? "Saving…"
                     : id === "finish"
                       ? "Start browsing"
-                      : "Next step"}
+                      : ready(id) || !admin || current > 2
+                        ? "Next"
+                        : "Skip for now"}
                   <ArrowRight size={16} />
                 </button>
               </div>

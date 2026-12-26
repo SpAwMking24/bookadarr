@@ -17,4 +17,4 @@
 - Use `--list` for discovery. Browser checks build once; `--skip-build` is only
   appropriate when the existing build includes all current frontend edits.
 - Retain source/user changes. Paperclip workspace tests are retired here and must
-  not be launched. See `docs/TEST-AUDIT.md` for the audit and coverage decisions.
+  not be launched.

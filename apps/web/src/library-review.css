@@ -48,14 +48,14 @@
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--review-surface);
-  color: #dbe3f0;
+  color: var(--text);
 }
 .review-insights strong {
   min-width: 1.4em;
   padding: 0 6px;
   border-radius: 999px;
-  background: #292d52;
-  color: #c7d2fe;
+  background: var(--surface-2);
+  color: var(--text);
   font-size: 11px;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -103,7 +103,7 @@
 }
 .review-card:hover,
 .review-card:focus-within {
-  border-color: #4a5b7a;
+  border-color: var(--line);
 }
 .review-card-body {
   display: grid;
@@ -138,7 +138,7 @@
 }
 .review-card-source {
   margin: 2px 0 0;
-  color: #8390a6;
+  color: var(--muted);
   font-size: 12px;
 }
 .review-chips {
@@ -154,8 +154,8 @@
   border-radius: 5px;
   font-size: 11px;
   font-weight: 650;
-  color: #c8d4ff;
-  background: #2b3653;
+  color: var(--text);
+  background: var(--surface-2);
 }
 .review-chip[data-tone="warn"] {
   color: #f4d49c;
@@ -185,7 +185,7 @@
   text-decoration: none;
 }
 .review-insights li:has(a[aria-current]) {
-  border-color: #818cf8;
+  border-color: var(--accent);
 }
 .review-auto-match {
   margin: 0 0 12px;
@@ -318,7 +318,7 @@
   display: block;
   padding: 8px 10px;
   border-radius: 6px;
-  background: #111a2b;
+  background: var(--surface);
   font-size: 12px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

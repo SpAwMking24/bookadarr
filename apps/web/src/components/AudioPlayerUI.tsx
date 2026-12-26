@@ -126,22 +126,42 @@ export function AudioPlayerUI() {
 
   if (!player.book) return null;
 
-  const { book, playing, buffering, finished, sheetOpen, duration, speed, sleep, chapters, chapterIndex, chapterBounds } =
-    player;
+  const {
+    book,
+    playing,
+    buffering,
+    finished,
+    sheetOpen,
+    duration,
+    speed,
+    sleep,
+    chapters,
+    chapterIndex,
+    chapterBounds,
+  } = player;
   const libraryCover = book.work_id
     ? `/api/catalog/works/${book.work_id}/cover?medium=audio`
     : null;
   const activeChapter = chapterIndex >= 0 ? chapters[chapterIndex] : null;
-  const [chStart, chEnd] = chapterBounds;
+  // Before playback starts no chapter is active yet, so show the first one.
+  const [chStart, chEnd] =
+    chapterBounds[1] > chapterBounds[0]
+      ? chapterBounds
+      : [chapters[0]?.start ?? 0, chapters[1]?.start ?? duration];
   const chDuration = Math.max(0, chEnd - chStart);
 
   const displayTime = draggingBook ?? player.time;
   const displayChapterTime =
-    draggingChapter !== null ? draggingChapter : Math.max(0, player.time - chStart);
+    draggingChapter !== null
+      ? draggingChapter
+      : Math.max(0, player.time - chStart);
 
-  const bookFrac = duration > 0 ? Math.min(1, Math.max(0, displayTime / duration)) : 0;
+  const bookFrac =
+    duration > 0 ? Math.min(1, Math.max(0, displayTime / duration)) : 0;
   const chFrac =
-    chDuration > 0 ? Math.min(1, Math.max(0, displayChapterTime / chDuration)) : 0;
+    chDuration > 0
+      ? Math.min(1, Math.max(0, displayChapterTime / chDuration))
+      : 0;
 
   const rate = speed || 1;
   const bookRemaining = Math.max(0, (duration - displayTime) / rate);
@@ -154,7 +174,10 @@ export function AudioPlayerUI() {
         ? `${Math.max(1, Math.ceil((sleep.until - Date.now()) / 60_000))}m left`
         : "Sleep";
 
-  const openPopover = (kind: PopoverKind, e: ReactMouseEvent<HTMLButtonElement>) => {
+  const openPopover = (
+    kind: PopoverKind,
+    e: ReactMouseEvent<HTMLButtonElement>,
+  ) => {
     if (popover?.kind === kind) {
       setPopover(null);
       return;
@@ -254,12 +277,14 @@ export function AudioPlayerUI() {
                 setDraggingBook(frac * duration);
               }}
               onPointerUp={(e) => {
-                const frac = Number((e.target as HTMLInputElement).value) / 1000;
+                const frac =
+                  Number((e.target as HTMLInputElement).value) / 1000;
                 setDraggingBook(null);
                 void player.seek(frac * duration);
               }}
               onKeyUp={(e) => {
-                const frac = Number((e.target as HTMLInputElement).value) / 1000;
+                const frac =
+                  Number((e.target as HTMLInputElement).value) / 1000;
                 setDraggingBook(null);
                 void player.seek(frac * duration);
               }}

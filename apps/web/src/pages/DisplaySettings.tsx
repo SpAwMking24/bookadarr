@@ -1,7 +1,11 @@
 import { useNavigate } from "react-router-dom";
+import LayoutChoice from "../components/LayoutChoice";
 import {
+  layoutAreas,
   saveDisplayPreferences,
+  setTheme,
   useDisplayPreferences,
+  useTheme,
   type CoverStyle,
 } from "../displayPreferences";
 
@@ -14,8 +18,35 @@ const coverStyles: { id: CoverStyle; label: string; note: string }[] = [
 export default function DisplaySettings() {
   const navigate = useNavigate();
   const display = useDisplayPreferences();
+  const theme = useTheme();
   return (
     <div className="display-settings">
+      <fieldset className="theme-setting">
+        <legend>Theme</legend>
+        <div className="segmented-control">
+          {(["dark", "light"] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={theme === option}
+              onClick={() => setTheme(option)}
+            >
+              {option === "dark" ? "Dark" : "Light"}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      {window.BookadarrAndroid && (
+        <fieldset className="theme-setting">
+          <legend>Server</legend>
+          <button
+            type="button"
+            onClick={() => window.BookadarrAndroid?.changeServer()}
+          >
+            Change server address
+          </button>
+        </fieldset>
+      )}
       <fieldset className="cover-style-setting">
         <legend>Book cover appearance</legend>
         <p className="muted">
@@ -45,14 +76,43 @@ export default function DisplaySettings() {
           ))}
         </div>
       </fieldset>
-      <div className="display-onboarding">
-        <h3>Onboarding setup wizard</h3>
+      <fieldset className="page-layouts">
+        <legend>Page layouts</legend>
         <p className="muted">
-          Reopen the setup wizard to review or finish setting up your library.
-          Your saved settings will be kept.
+          Choose how books are shown in each part of the app. Saved on this
+          device.
+        </p>
+        {layoutAreas.map((area) => (
+          <div key={area.id} className="page-layout-row">
+            <strong>{area.label}</strong>
+            <LayoutChoice area={area.id} />
+          </div>
+        ))}
+      </fieldset>
+      <div className="display-opening">
+        <label className="check-label">
+          <input
+            type="checkbox"
+            checked={display.openingAnimation}
+            onChange={(event) =>
+              saveDisplayPreferences({
+                ...display,
+                openingAnimation: event.target.checked,
+              })
+            }
+          />
+          Animated logo when Bookadarr opens
+        </label>
+        <p className="muted">Saved on this device.</p>
+      </div>
+      <div className="display-onboarding">
+        <h3>Setup guide</h3>
+        <p className="muted">
+          Go through folders, download client, sources and accounts again. Your
+          saved settings are kept.
         </p>
         <button type="button" onClick={() => navigate("/onboarding")}>
-          Open onboarding setup wizard
+          Open setup guide
         </button>
       </div>
     </div>

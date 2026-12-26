@@ -4,6 +4,7 @@ import { test } from "../fixtures";
 // Regenerates the README screenshots from demo data. Run with:
 //   DOCS_SHOTS=1 npx playwright test -c playwright.ui.config.ts tests/ui/docs-screenshots.spec.ts
 // Output goes to docs/images. Skipped in normal runs.
+test.use({ serviceWorkers: "block" });
 test.skip(!process.env.DOCS_SHOTS, "documentation screenshots only");
 
 interface DemoBook {
@@ -488,12 +489,12 @@ test("documentation screenshots", async ({ page }) => {
   await page.setViewportSize({ width: 1360, height: 900 });
   await page.goto("/library");
   await page.waitForSelector(".book-card");
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(3000);
   await page.screenshot({ path: `${out}library.png` });
 
   // 2. Desktop Book Detail
   await page.goto("/books/book-0");
-  await page.waitForSelector(".nn-book-card");
+  await page.waitForSelector(".nn-book-actions");
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${out}book-detail.png` });

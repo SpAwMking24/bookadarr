@@ -8,7 +8,7 @@ import NarratorNamesField from "./NarratorNamesField";
 type Preferences = components["schemas"]["ReleasePreferences"];
 type Overrides = components["schemas"]["PreferenceOverrides"];
 type Spec = components["schemas"]["RequestSpec"];
-export const scopeLabels = {
+const scopeLabels = {
   desired_media: "Default requested media",
   preferred_medium: "Default first medium for Either",
   language: "Required language",

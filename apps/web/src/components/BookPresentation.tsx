@@ -5,7 +5,7 @@ import { Heart, Pencil } from "lucide-react";
 import type { Work } from "../api/client";
 import type { components } from "../api/schema";
 import BookCover from "./BookCover";
-import BookPreview from "./BookPreview";
+import BookPreview, { AudioSample } from "./BookPreview";
 
 type ReaderDetails = components["schemas"]["ReaderDetails"];
 
@@ -260,39 +260,9 @@ export function BookHero({
         )}
         {children}
         <BookPreview title={title} author={authors[0]} isbns={isbns} />
+        <AudioSample title={title} author={authors[0]} />
       </div>
       </header>
     </>
-  );
-}
-
-export function BookOverview({
-  description,
-  subjects = [],
-}: {
-  description?: string | null;
-  subjects?: string[];
-}) {
-  return (
-    <section
-      id="overview"
-      className="reader-section"
-      aria-labelledby="overview-heading"
-    >
-      <p className="eyebrow">BETWEEN THE COVERS</p>
-      <h2 id="overview-heading">About this book</h2>
-      <p className="reader-prose reader-synopsis">
-        {description || "No synopsis is available for this book yet."}
-      </p>
-      {!!subjects.length && (
-        <div className="status-row">
-          {subjects.slice(0, 12).map((subject) => (
-            <span className="status" key={subject}>
-              {subject}
-            </span>
-          ))}
-        </div>
-      )}
-    </section>
   );
 }

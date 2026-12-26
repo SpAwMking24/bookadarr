@@ -36,8 +36,8 @@ type Target = components["schemas"]["TargetView"];
 export type { RequestFilter };
 
 const emptyCopy: Record<RequestFilter, string> = {
-  all: "Nothing in progress. Find a book to request it.",
-  open: "Nothing in progress. Find a book to request it.",
+  all: "Nothing in progress. Search for a book to request it.",
+  open: "Nothing in progress. Search for a book to request it.",
   attention: "Nothing needs you right now.",
   closed: "No declined or withdrawn requests.",
   pending: "No requests are waiting for approval.",
@@ -259,7 +259,11 @@ export default function ActivityRequests({
       )}
       {requests.data && (
         <>
-          <p className="requests-count muted" role="status">
+          <p
+            className="requests-count muted"
+            role="status"
+            hidden={!visible.length}
+          >
             {requestCountLabel(
               visible.length,
               Math.max(
@@ -274,7 +278,7 @@ export default function ActivityRequests({
           {!visible.length && !requests.hasNextPage && (
             <p className="requests-empty">{emptyCopy[status]}</p>
           )}
-          <div className="request-ledger-scroll">
+          <div className="request-ledger-scroll" hidden={!visible.length}>
             <table className="request-ledger">
               <caption className="sr-only">
                 Book requests and download activity

@@ -27,11 +27,11 @@ with **No library access** so incomplete setup is easy to find.
 
 To manage several people for one library, use **Settings → Libraries → Library
 access → Edit access**. Both editors manage the same grants. See
-[Users and library access](USER-ACCESS.md) for local accounts, roles, and conflict
+[Family accounts](guide/accounts.md) for local accounts, roles, and conflict
 recovery.
 
 Library access is separate from signing in and from default library choices.
-Using the same email in Audiobookshelf does not copy its permissions into Bookadarr.
+
 If a member sees **Unavailable saved library**, check their library access and
 the library connection before changing their defaults. Removing a library grant
 removes access even when that library is still saved as a default.

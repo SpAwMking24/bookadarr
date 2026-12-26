@@ -15,8 +15,7 @@
   font-size: 15px;
   font-weight: 650;
 }
-.settings-group-description,
-.policy-settings .field-hint {
+.settings-group-description {
   color: var(--muted);
   font-size: 12px;
   font-weight: 400;
@@ -37,8 +36,7 @@
   gap: 20px;
   min-width: 0;
 }
-.settings-section-body .policy-section,
-.settings-section-body .policy-window {
+.settings-section-body .policy-section {
   display: grid;
   gap: 14px;
   min-width: 0;
@@ -47,8 +45,7 @@
   border: 1px solid var(--line);
   border-radius: 8px;
 }
-.policy-section > legend,
-.policy-window > legend {
+.policy-section > legend {
   padding-inline: 6px;
   font-size: 13px;
   font-weight: 600;
@@ -59,22 +56,14 @@
   gap: 16px 24px;
   align-items: start;
 }
-.policy-fields > *,
-.policy-window-fields > * {
+.policy-fields > * {
   min-width: 0;
 }
 .policy-fields-three {
   grid-template-columns: 1fr 1fr 1.5fr;
 }
-.settings-section-body .policy-fields label,
-.settings-section-body .policy-window-fields label {
+.settings-section-body .policy-fields label {
   max-width: none;
-}
-.policy-window-fields {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
-  align-items: end;
-  gap: 12px;
 }
 .policy-section > button {
   justify-self: start;
@@ -97,10 +86,6 @@
 .policy-override > button {
   justify-self: start;
 }
-.policy-empty {
-  padding: 12px 0;
-  color: var(--muted);
-}
 .policy-records {
   list-style: none;
   padding: 0;
@@ -120,49 +105,6 @@
   border-radius: 8px;
   overflow-wrap: anywhere;
 }
-.policy-table-scroll {
-  overflow-x: auto;
-  min-width: 0;
-}
-.policy-usage-table {
-  width: 100%;
-  font-size: 13px;
-}
-.policy-usage-table th,
-.policy-usage-table td {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  vertical-align: top;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.policy-usage-table th:first-child,
-.policy-usage-table td:first-child {
-  padding-left: 0;
-}
-.policy-usage-table th:last-child,
-.policy-usage-table td:last-child {
-  padding-right: 0;
-}
-.policy-usage-windows {
-  display: grid;
-  gap: 10px;
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.policy-usage-windows li {
-  display: grid;
-  gap: 3px;
-}
-.policy-usage-windows span {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.policy-usage-table td:nth-child(2) {
-  font-variant-numeric: tabular-nums;
-}
 .settings-group summary:focus-visible,
 .policy-settings summary:focus-visible {
   outline: 2px solid var(--accent);
@@ -178,23 +120,15 @@
   .policy-fields-three {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .policy-window-fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .policy-window-fields > button {
-    justify-self: start;
-  }
 }
 @container (max-width: 480px) {
   .settings-section-body .settings-group-content {
     padding-left: 0;
   }
-  .policy-fields,
-  .policy-window-fields {
+  .policy-fields {
     grid-template-columns: minmax(0, 1fr);
   }
-  .settings-section-body .policy-section,
-  .settings-section-body .policy-window {
+  .settings-section-body .policy-section {
     padding: 12px;
   }
   .policy-settings .button-row > button,

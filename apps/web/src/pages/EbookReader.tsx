@@ -42,7 +42,7 @@ const THEME_PALETTE: Record<
   ReaderTheme,
   { bg: string; fg: string; link: string }
 > = {
-  dark: { bg: "#11151d", fg: "#e5eaf2", link: "#7db4ff" },
+  dark: { bg: "#16171a", fg: "#e8e6e1", link: "#ebcda7" },
   light: { bg: "#faf9f6", fg: "#1c1917", link: "#2563eb" },
   sepia: { bg: "#f5eedf", fg: "#3b2f1e", link: "#8b4513" },
 };

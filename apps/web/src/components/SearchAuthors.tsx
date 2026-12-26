@@ -5,7 +5,7 @@ import BookCover from "./BookCover";
 import { useReaderDetails } from "./BookReaderDetails";
 import "../entity-details.css";
 
-export type SearchAuthor = {
+type SearchAuthor = {
   name: string;
   books: Array<{
     title: string;

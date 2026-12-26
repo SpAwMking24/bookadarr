@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, result, type Auth } from "../api/client";
 
-export type MediaProgress = {
+type MediaProgress = {
   ebook?: number;
   audio?: number;
   pending?: boolean;

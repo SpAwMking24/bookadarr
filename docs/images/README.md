@@ -1,11 +1,9 @@
 # Screenshots
 
-The images here show the real Bookadarr interface running against demo data and generated covers. They are not a connected library.
+These show the real Bookadarr interface with demo books and generated covers. The files in `guide/` come from the setup video, where stand-ins played the part of qBittorrent and Prowlarr.
 
-Regenerate them with:
+Refresh the others with a demo book at `/tmp/demo.epub` and any short audio file at `/tmp/demo.wav`:
 
 ```sh
-cd apps/web
-npm run build
-DOCS_SHOTS=1 npx playwright test -c playwright.ui.config.ts tests/ui/docs-screenshots.spec.ts
+cd apps/web && npm run build && DOCS_SHOTS=1 npx playwright test -c playwright.ui.config.ts tests/ui/docs-screenshots.spec.ts
 ```

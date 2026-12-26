@@ -1,0 +1,95 @@
+.opening-logo {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  background: #16171a;
+  color: #ebcda7;
+  animation: opening-leave 0.35s ease-in 1.5s forwards;
+}
+.opening-logo > span {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  opacity: 0;
+  animation: opening-rise 0.45s ease-out 0.85s forwards;
+}
+.opening-logo svg {
+  width: 148px;
+  overflow: visible;
+  fill: none;
+  stroke: #ebcda7;
+  stroke-width: 26;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.opening-band {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: opening-draw 0.6s ease-in-out forwards;
+}
+.opening-cup {
+  fill: #ebcda7;
+  stroke: none;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: opening-pop 0.3s ease-out 0.45s forwards;
+}
+.opening-page {
+  opacity: 0;
+  transform-origin: 256px 375px;
+  animation: opening-open 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.15) 0.5s forwards;
+}
+.opening-play {
+  fill: #ebcda7;
+  stroke-width: 12;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: opening-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.4) 0.9s forwards;
+}
+@keyframes opening-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes opening-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes opening-open {
+  from {
+    opacity: 0;
+    transform: scaleX(0.05);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes opening-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes opening-leave {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}

@@ -3,15 +3,12 @@
 
 /* Flat: no spine, page edge or depth */
 html[data-cover-style="flat"] .book-cover,
-html[data-cover-style="flat"] .request-cover,
-html[data-cover-style="flat"] .detail-cover {
+html[data-cover-style="flat"] .request-cover {
   border-radius: 8px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 html[data-cover-style="flat"] .book-cover::before,
-html[data-cover-style="flat"] .book-cover::after,
-html[data-cover-style="flat"] .detail-cover::before,
-html[data-cover-style="flat"] .detail-cover::after {
+html[data-cover-style="flat"] .book-cover::after {
   display: none;
 }
 html[data-cover-style="flat"] .book-card:hover .book-cover {
@@ -148,16 +145,6 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
 .nn-book-preview:hover {
   text-decoration: underline;
 }
-.book-preview-dialog {
-  width: min(900px, 96vw);
-}
-.book-preview-frame {
-  width: 100%;
-  height: min(72vh, 760px);
-  border: 0;
-  border-radius: 10px;
-  background: #fff;
-}
 
 /* Book card header: title with heart and pencil on line one, author on line two. */
 .nn-book-title-row {
@@ -200,10 +187,6 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
 }
 @media (max-width: 720px) {
   /* Synopsis label sits directly above its text, below the cover. */
-  .app-shell .nn-book-card .nn-desc-label {
-    clear: both;
-    padding-top: 6px;
-  }
   .app-shell .nn-book-card .nn-book-title-row h1 {
     font-size: 17px;
   }
@@ -266,9 +249,6 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
 }
 .nn-book-card .nn-book-author {
   overflow: hidden;
-}
-.nn-book-card .nn-desc-label {
-  display: none;
 }
 .nn-book-card .nn-book-author.nn-fit-line > span {
   flex: 0 0 auto;
@@ -416,8 +396,7 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
 }
 .book-sources,
 .book-sources .source-refresh-notice,
-.book-sources .source-progress,
-.book-sources .source-count {
+.book-sources .source-progress {
   background: transparent;
   color: var(--text);
 }
@@ -426,7 +405,6 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
   border: 1px solid var(--line);
 }
 .book-sources .source-refresh-notice p,
-.book-sources .source-count,
 .book-sources .source-progress p {
   color: var(--muted, var(--text));
 }
@@ -440,9 +418,6 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
 .notice,
 .download-review,
 .library-filters,
-.followed-list-card,
-.book-detail .panel,
-.book-detail .book-hero,
 .book-sources .source-refresh-notice,
 .book-sources .source-progress,
 .source-table-scroll,
@@ -452,16 +427,13 @@ details.panel,
 dialog,
 [role="dialog"],
 .activity-row,
-.import-flow,
 .library-group-card,
 .review-report,
-.listen-embedded,
 .settings-section-body,
 .settings-section-body .panel,
 .reviews-summary,
 .metadata-workflow .book-match,
 .release-media-info,
-.list-refresh-menu,
 .application-release-dialog,
 .collection-actions,
 .collection-extra,

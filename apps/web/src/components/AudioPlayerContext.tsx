@@ -15,6 +15,16 @@ import {
   type ListenBook,
 } from "../api/reader";
 
+declare global {
+  interface Window {
+    /** Present only inside the Android app. */
+    BookadarrAndroid?: {
+      playback(title: string, author: string, playing: boolean): void;
+      changeServer(): void;
+    };
+  }
+}
+
 export const PLAYER_SPEEDS = [
   0.75, 0.9, 1, 1.1, 1.2, 1.3, 1.5, 1.75, 2, 2.5, 3,
 ] as const;
@@ -32,7 +42,7 @@ export const PLAYER_SLEEP_OPTIONS: ReadonlyArray<[number, string]> = [
 const SAVE_EVERY_MS = 10_000;
 const SPEED_STORAGE_KEY = "dewarr:listen-speed";
 
-export interface UnifiedChapter {
+interface UnifiedChapter {
   index: number;
   title: string;
   start: number;
@@ -40,7 +50,7 @@ export interface UnifiedChapter {
   trackIndex: number;
 }
 
-export interface TrackSpan {
+interface TrackSpan {
   index: number;
   offset: number;
   duration: number;
@@ -48,14 +58,14 @@ export interface TrackSpan {
   filename: string;
 }
 
-export interface SleepState {
+interface SleepState {
   /** 0 = off, >0 = minutes timer, -1 = end of chapter */
   mode: number;
   /** epoch ms when timer expires (for mode > 0) */
   until: number;
 }
 
-export interface AudioPlayerContextValue {
+interface AudioPlayerContextValue {
   book: ListenBook | null;
   loading: boolean;
   error: string | null;
@@ -110,7 +120,10 @@ function readStoredSpeed(): number {
   }
 }
 
-function computeTimeline(book: ListenBook | null, singleTrackFallbackDur: number) {
+function computeTimeline(
+  book: ListenBook | null,
+  singleTrackFallbackDur: number,
+) {
   if (!book || !book.tracks.length) {
     return {
       tracks: [] as TrackSpan[],
@@ -137,8 +150,11 @@ function computeTimeline(book: ListenBook | null, singleTrackFallbackDur: number
     offset += dur;
   }
 
-  const rawChapters: Array<{ title: string; start: number; trackIndex: number }> =
-    [];
+  const rawChapters: Array<{
+    title: string;
+    start: number;
+    trackIndex: number;
+  }> = [];
   for (let i = 0; i < book.tracks.length; i++) {
     const item = book.tracks[i];
     const trackOffset = tracks[i].offset;
@@ -272,7 +288,7 @@ export function AudioPlayerProvider({ children }: { children: ReactNode }) {
           ? Math.min(0.999, Math.max(0, t / dur))
           : 0;
       const ci = chapterIndexAt(t);
-      const chTitle = ci >= 0 ? chaptersRef.current[ci]?.title ?? null : null;
+      const chTitle = ci >= 0 ? (chaptersRef.current[ci]?.title ?? null) : null;
       lastSaveRef.current = Date.now();
       void saveListenProgress(
         currentBook.asset_id,
@@ -363,7 +379,10 @@ export function AudioPlayerProvider({ children }: { children: ReactNode }) {
       const wantPlay =
         shouldPlay !== undefined ? shouldPlay : !el.paused && !el.ended;
       const dur = durationRef.current;
-      const t = Math.max(0, dur ? Math.min(rawSeconds, dur - 0.25) : rawSeconds);
+      const t = Math.max(
+        0,
+        dur ? Math.min(rawSeconds, dur - 0.25) : rawSeconds,
+      );
       targetRef.current = t;
       triesRef.current = 0;
       setTime(t);
@@ -470,13 +489,16 @@ export function AudioPlayerProvider({ children }: { children: ReactNode }) {
   const updateMediaSession = useCallback(
     (loadedBook: ListenBook) => {
       if (!("mediaSession" in navigator)) return;
+      const artworkUrl =
+        loadedBook.cover_url ||
+        (loadedBook.work_id
+          ? `/api/catalog/works/${loadedBook.work_id}/cover?medium=audio`
+          : "");
       navigator.mediaSession.metadata = new MediaMetadata({
         title: loadedBook.title,
         artist: loadedBook.authors.join(", "),
         album: "Bookadarr",
-        artwork: loadedBook.cover_url
-          ? [{ src: loadedBook.cover_url, sizes: "512x512" }]
-          : [],
+        artwork: artworkUrl ? [{ src: artworkUrl, sizes: "512x512" }] : [],
       });
       const handlers: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
         ["play", () => void play()],
@@ -560,7 +582,9 @@ export function AudioPlayerProvider({ children }: { children: ReactNode }) {
 
       let resumeSeconds = 0;
       if (!isDone && parsed) {
-        const matchTrack = timeline.tracks.find((tr) => tr.index === parsed.track);
+        const matchTrack = timeline.tracks.find(
+          (tr) => tr.index === parsed.track,
+        );
         if (matchTrack) {
           resumeSeconds = Math.max(0, matchTrack.offset + parsed.seconds - 2);
         }
@@ -599,6 +623,26 @@ export function AudioPlayerProvider({ children }: { children: ReactNode }) {
       navigator.mediaSession.metadata = null;
     }
   }, [saveProgress]);
+
+  // The Android app shows lock-screen controls, which a web view cannot do alone.
+  useEffect(() => {
+    window.BookadarrAndroid?.playback(
+      book?.title ?? "",
+      book?.authors.join(", ") ?? "",
+      playing,
+    );
+  }, [book, playing]);
+  useEffect(() => {
+    const onMedia = (event: Event) => {
+      const command = (event as CustomEvent<string>).detail;
+      if (command === "play") void play();
+      else if (command === "pause") pause();
+      else if (command === "back") skip(-15);
+      else if (command === "forward") skip(30);
+    };
+    window.addEventListener("bookadarr-media", onMedia);
+    return () => window.removeEventListener("bookadarr-media", onMedia);
+  }, [pause, play, skip]);
 
   // Body class for bottom clearance + scroll lock when Now Playing sheet is open
   useEffect(() => {
@@ -773,7 +817,10 @@ export function AudioPlayerProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [sheetOpen, skip, toggle]);
 
-  const chapterIndex = useMemo(() => chapterIndexAt(time), [chapterIndexAt, time]);
+  const chapterIndex = useMemo(
+    () => chapterIndexAt(time),
+    [chapterIndexAt, time],
+  );
   const chapterBounds = useMemo(
     () => chapterBoundsAt(chapterIndex),
     [chapterBoundsAt, chapterIndex],

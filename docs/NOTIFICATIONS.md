@@ -76,7 +76,7 @@ failed outbound messages is performed.
       "occurred_at": "2026-09-23T18:00:00+00:00",
       "title": "Available in your library",
       "message": "Your requested book is confirmed available in your library",
-      "url": "https://dewarr.example/library"
+      "url": "https://bookadarr.example/library"
     }
   ]
 }

@@ -6,7 +6,7 @@ import type { components } from "../api/schema";
 type Filters = components["schemas"]["FollowFilters"];
 type Follow = components["schemas"]["CatalogFollowView"];
 
-export function FilterFields({
+function FilterFields({
   value,
   change,
 }: {

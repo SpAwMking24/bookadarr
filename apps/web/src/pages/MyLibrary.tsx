@@ -258,10 +258,17 @@ function ContinueShelf({ medium }: { medium: Medium }) {
               title={`${item.title} · ${pct}%`}
             >
               <span className="continue-tile-cover">
-                {item.cover_url ? (
-                  <img src={item.cover_url} alt="" loading="lazy" />
-                ) : (
-                  <BookOpen size={20} aria-hidden="true" />
+                <BookOpen size={20} aria-hidden="true" />
+                {(item.cover_url || item.work_id) && (
+                  <img
+                    src={
+                      item.cover_url ||
+                      `/api/catalog/works/${item.work_id}/cover?medium=${audio ? "audio" : "ebook"}`
+                    }
+                    alt=""
+                    loading="lazy"
+                    onError={(event) => (event.currentTarget.hidden = true)}
+                  />
                 )}
                 <span className="continue-tile-kind" aria-hidden="true">
                   {audio ? <Headphones size={12} /> : <BookOpen size={12} />}

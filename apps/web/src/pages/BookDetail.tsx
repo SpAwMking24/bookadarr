@@ -287,6 +287,18 @@ function BookDetailContent({
                   : "Play Audio"}
             </button>
           )}
+          {readableEbook.data && (
+            <Link
+              className="nn-pill-btn"
+              to={`/read/${readableEbook.data.asset_id}`}
+            >
+              <BookOpen size={16} aria-hidden="true" />
+              {readableEbook.data.progress &&
+              readableEbook.data.progress.fraction > 0.01
+                ? `Continue Reading · ${Math.round(readableEbook.data.progress.fraction * 100)}%`
+                : "Start Reading"}
+            </Link>
+          )}
           {listenableAudio.data && (
             <SaveOffline
               medium="audio"
@@ -300,18 +312,6 @@ function BookDetailContent({
               assetId={readableEbook.data.asset_id}
               workId={work.id}
             />
-          )}
-          {readableEbook.data && (
-            <Link
-              className="nn-pill-btn"
-              to={`/read/${readableEbook.data.asset_id}`}
-            >
-              <BookOpen size={16} aria-hidden="true" />
-              {readableEbook.data.progress &&
-              readableEbook.data.progress.fraction > 0.01
-                ? `Continue Reading · ${Math.round(readableEbook.data.progress.fraction * 100)}%`
-                : "Start Reading"}
-            </Link>
           )}
           {canEdit &&
             (unreleased ? (

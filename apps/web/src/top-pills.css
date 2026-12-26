@@ -60,7 +60,7 @@
   color: var(--accent);
 }
 @media (max-width: 720px) {
-  /* Drop the logo row; keep the theme toggle floating top right. */
+  /* Drop the logo row; the page layout button sits top right. */
   .app-shell .sidebar {
     position: static;
     padding: 0;
@@ -70,24 +70,20 @@
   .app-shell .sidebar .brand {
     display: none;
   }
+  /* The theme choice is in Settings on phones, so nothing covers the page. */
   .app-shell .sidebar .nav-theme {
-    position: fixed;
-    top: calc(8px + env(safe-area-inset-top));
-    right: 12px;
-    z-index: 35;
-    width: 34px;
-    height: 34px;
-    flex-basis: 34px;
-    border: 1px solid var(--line);
-    background: var(--bg, #0d1016);
-    color: var(--muted);
+    display: none;
   }
-  .app-shell .main-content,
   .app-shell .workspace {
     padding-top: env(safe-area-inset-top);
   }
-  .app-shell .page-tabs-bar {
+  .app-shell .main-content {
+    padding-top: 8px;
+  }
+  .app-shell:has(.layout-menu) .page-tabs-bar {
     padding-right: 46px;
+  }
+  .app-shell .page-tabs-bar {
     margin-top: 0;
   }
 }

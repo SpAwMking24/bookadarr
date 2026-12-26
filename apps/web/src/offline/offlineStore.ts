@@ -5,10 +5,10 @@ import { fetchListenBook, fetchReaderBook } from "../api/reader";
 import type { ListenBook, ReaderBook } from "../api/reader";
 
 /** Books the user chose to keep on this device. Files live in Cache Storage. */
-export const OFFLINE_CACHE = "bookadarr-offline-v1";
+const OFFLINE_CACHE = "bookadarr-offline-v1";
 const INDEX_KEY = "bookadarr:offline";
 
-export interface OfflineBook {
+interface OfflineBook {
   assetId: string;
   workId: string | null;
   medium: "ebook" | "audio";
@@ -19,7 +19,7 @@ export interface OfflineBook {
   savedAt: string;
 }
 
-export interface OfflineProgress {
+interface OfflineProgress {
   assetId: string;
   done: number;
   total: number;

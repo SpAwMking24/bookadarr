@@ -164,22 +164,6 @@
 .book-cover .type-cover small {
   display: none;
 }
-.source-coverage {
-  padding: 10px 0;
-  margin: 4px 0 10px;
-  font-size: 13px;
-  color: var(--muted);
-}
-.source-coverage summary {
-  cursor: pointer;
-  min-height: 32px;
-}
-.source-coverage ul {
-  padding-left: 20px;
-}
-.source-coverage p {
-  margin: 4px 0 12px;
-}
 .release-decision-facts,
 .import-evidence {
   display: grid;
@@ -412,9 +396,6 @@
     display: inline-flex;
     margin-right: 40px;
     min-height: 40px;
-  }
-  .sidebar .mobile-signout {
-    top: 10px;
   }
   .sidebar #main-navigation {
     display: none;
@@ -664,8 +645,7 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 720px) {
-  .mobile-menu-button,
-  .sidebar .mobile-signout {
+  .mobile-menu-button {
     min-height: 44px;
     min-width: 44px;
   }

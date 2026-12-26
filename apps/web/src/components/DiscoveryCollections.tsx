@@ -2,10 +2,8 @@ import { refreshPending } from "../queryPolicies";
 import { coverImage, coverImageSet } from "../coverImages";
 import { usePagedQuery } from "../hooks/usePagedQuery";
 import ShelfViewAll from "./ShelfViewAll";
-import BookSourceIcon from "./BookSourceIcon";
-import ListDownloads from "./ListDownloads";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Check, Plus, Trophy } from "lucide-react";
+import { useQuery, } from "@tanstack/react-query";
+import { ArrowRight, Check, Trophy } from "lucide-react";
 import { api, result } from "../api/client";
 import type { components } from "../api/schema";
 import { ContextLink } from "./NavigationContinuity";
@@ -29,7 +27,7 @@ const sourceNames: Record<string, string> = {
   audie: "Audie Awards",
 };
 export const collectionSource = (value: string) => sourceNames[value] || value;
-export const collectionCaption = (collection: Collection) =>
+const collectionCaption = (collection: Collection) =>
   [
     collection.year,
     collectionSource(collection.provider || "goodreads"),
@@ -61,32 +59,6 @@ export function useCollections(
         }),
       ),
     staleTime: 300_000,
-  });
-}
-
-export function useFollow() {
-  const cache = useQueryClient();
-  return useMutation({
-    mutationFn: async ({
-      collection,
-      pinned,
-      tracking,
-    }: {
-      collection: Collection;
-      pinned: boolean;
-      tracking: boolean;
-    }) =>
-      result(
-        await api.PUT("/api/discovery/collections/{collection_id}/follow", {
-          params: { path: { collection_id: collection.id } },
-          body: { pinned, tracking },
-        }),
-      ),
-    onSuccess: () => {
-      cache.invalidateQueries({ queryKey: ["discovery-collections"] });
-      cache.invalidateQueries({ queryKey: ["discovery-collection"] });
-      cache.invalidateQueries({ queryKey: ["discovery-layout"] });
-    },
   });
 }
 
@@ -238,86 +210,5 @@ export function CollectionRow({
         />
       )}
     </section>
-  );
-}
-
-export function CollectionActions({
-  collection,
-  canEdit,
-}: {
-  collection: Collection;
-  canEdit: boolean;
-}) {
-  const follow = useFollow();
-  const layout = useQuery({
-    queryKey: ["discovery-layout"],
-    queryFn: async () => result(await api.GET("/api/discovery/layout")),
-  });
-  const pinned =
-    collection.pinned && !layout.data?.hidden?.includes(collection.id);
-  return (
-    <div className="collection-controls">
-      <div className="button-row">
-        {canEdit && (
-          <>
-            <button
-              aria-pressed={pinned}
-              className={pinned ? "" : "primary"}
-              disabled={follow.isPending || layout.isPending || !!layout.error}
-              onClick={() =>
-                follow.mutate({
-                  collection,
-                  pinned: !pinned,
-                  tracking: collection.tracking,
-                })
-              }
-            >
-              {pinned ? <Check size={16} /> : <Plus size={16} />}
-              {pinned ? "On For you" : "Show on For you"}
-            </button>
-            {collection.medium !== "audio" &&
-              collection.category !== "Illustration" && (
-                <ListDownloads
-                  listId={collection.id}
-                  source="collection"
-                  name={collection.title}
-                  disabled={follow.isPending}
-                />
-              )}
-            <button
-              aria-pressed={collection.tracking}
-              disabled={follow.isPending || layout.isPending || !!layout.error}
-              onClick={() =>
-                follow.mutate({
-                  collection,
-                  pinned,
-                  tracking: !collection.tracking,
-                })
-              }
-            >
-              {collection.tracking ? "Following updates" : "Follow updates"}
-            </button>
-          </>
-        )}
-        <a
-          className="shelf-action shelf-icon"
-          aria-label={`Open collection on ${collectionSource(collection.provider || "goodreads")}`}
-          title={`Open collection on ${collectionSource(collection.provider || "goodreads")}`}
-          href={collection.source_url}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <BookSourceIcon
-            source={collectionSource(collection.provider || "goodreads")}
-          />
-        </a>
-      </div>
-      {canEdit && (
-        <p className="curation-note">
-          Follow updates without downloading books.
-        </p>
-      )}
-      <Notice error={follow.error} />
-    </div>
   );
 }

@@ -141,7 +141,7 @@ export default function ProviderSearch({
         }}
       >
         <label className="grow">
-          Title, author or identifier
+          {embedded ? "Title, author or identifier" : "Search for a book"}
           <SuggestInput
             suggest={suggestDiscover}
             value={input}
@@ -149,12 +149,7 @@ export default function ProviderSearch({
             required
             maxLength={300}
           />
-          {!embedded && (
-            <small>
-              Local search also includes known series, ISBNs, ASINs, and IDs
-              such as hardcover:42.
-            </small>
-          )}
+          {!embedded && <small>Search by title, author, series or ISBN.</small>}
         </label>
         <label hidden={!embedded}>
           Catalog provider
@@ -174,16 +169,15 @@ export default function ProviderSearch({
             )}
           </select>
         </label>
-        <button
-          className="primary"
-          hidden={!embedded}
-          disabled={!input.trim()}
-        >
+        <button className="primary" hidden={!embedded} disabled={!input.trim()}>
           <Search size={16} />
           Search books
         </button>
       </form>
-      {!embedded && q.trim() && provider === "audible" && local.data?.items.length ? (
+      {!embedded &&
+      q.trim() &&
+      provider === "audible" &&
+      local.data?.items.length ? (
         <section className="search-local" aria-label="Matches in your catalog">
           <div className="section-heading">
             <h2>In your catalog</h2>
@@ -231,7 +225,14 @@ export default function ProviderSearch({
           {query.data.warning}
         </p>
       )}
-      <Notice error={query.error} />
+      {query.error && (
+        <div className="notice error search-failed" role="alert">
+          <span>The search did not get through. Try again in a moment.</span>
+          <button type="button" onClick={() => void query.refetch()}>
+            Retry
+          </button>
+        </div>
+      )}
       {q && query.isFetching && <Loading />}
       {!q && (
         <Empty title="A title is just the beginning">
@@ -261,7 +262,9 @@ export default function ProviderSearch({
                 } as unknown as Shelf
               }
               controls={
-                <span className="count">{providerItems.length} books loaded</span>
+                <span className="count">
+                  {providerItems.length} books loaded
+                </span>
               }
             />
           ) : query.data.items.length ? (

@@ -1,81 +1,38 @@
-# Docker setup
+# Server settings
 
-Start with the [README examples](../README.md#quick-start). A normal install uses two containers: Bookadarr and PostgreSQL. The Bookadarr image includes the web app, background worker, migrations, and health check.
+New here? Start with the [install guide](guide/install.md). This page lists every setting for the container, and covers network drives, HTTPS and an existing database.
 
 ## Settings
 
-Edit these values directly in Compose or pass them with `docker run -e`.
-
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `PUID` | `1000` | User ID that owns your config and media folders. Find it with `id -u`. |
-| `PGID` | `1000` | Group ID for those folders. Find it with `id -g`. |
-| `TZ` | `Etc/UTC` | Your time zone, such as `America/New_York`. |
-| `PUBLIC_URL` | `http://localhost:8000` | The exact browser address, including port. Use your server's hostname or IP for LAN access. |
-| `DB_HOST` | `postgres` | PostgreSQL hostname reachable from the container. |
-| `DB_PORT` | `5432` | PostgreSQL port. |
-| `DB_NAME` | `dewarr` | Database name. |
-| `DB_USER` | `dewarr` | Database user. |
-| `DB_PASSWORD` | Required | The same password configured for PostgreSQL. |
-| `BOOK_DOWNLOAD_DISPATCH_ENABLED` | `true` | Allow downloads after configuring clients, library routes, and policies. Set to `false` to disable downloads server-wide. |
+| `PUID` | `1000` | User ID that owns your config and media folders. Find it with `id -u` |
+| `PGID` | `1000` | Group ID for those folders. Find it with `id -g` |
+| `UMASK` | `002` | Permissions for new files. Use `022` to make them read-only for the group |
+| `TZ` | `Etc/UTC` | Your time zone, such as `Europe/London` |
+| `PUBLIC_URL` | `http://localhost:8000` | The exact address in your browser, including the port |
+| `DB_HOST` | `postgres` | Database address the container can reach |
+| `DB_PORT` | `5432` | Database port |
+| `DB_NAME` | `dewarr` | Database name. The supplied compose file sets `bookadarr` |
+| `DB_USER` | `dewarr` | Database user. The supplied compose file sets `bookadarr` |
+| `DB_PASSWORD` | Required | The same password as `POSTGRES_PASSWORD` |
+| `BOOK_DOWNLOAD_DISPATCH_ENABLED` | `true` | Set to `false` to stop all downloads on this server |
 
-To use another external port, change `8000:8000` to, for example, `8085:8000`, then set `PUBLIC_URL=http://your-server:8085`.
-
-Most configuration belongs in the app: connect libraries, reading accounts, sources, and download clients through **Settings**. Downloads are enabled by default once the required setup is complete; no environment change is needed. If you previously set `BOOK_DOWNLOAD_DISPATCH_ENABLED: "false"`, remove that override or change it to `"true"` and recreate the container.
+To use another port, change `8000:8000` to, for example, `8085:8000`, and set `PUBLIC_URL` to match. Everything else, including API keys, is set inside the app.
 
 ## Folders
 
 | Mount | What it stores |
 | --- | --- |
-| `./config:/config` | Bookadarr's encryption key and protected import journals. Keep it with database backups. |
-| `./data:/data` | Shared downloads and library files. Replace `./data` with your existing media parent folder. |
-| `postgres:/var/lib/postgresql` | PostgreSQL 18 data in a persistent Docker volume. |
+| `./config:/config` | The encryption key and import records. Back it up with the database |
+| `./data:/data` | Downloads and library files |
+| `postgres:/var/lib/postgresql` | The database |
 
-Bookadarr initializes `/config` and runs the app as `PUID:PGID`. Give that user/group read/write access to each library. Download folders can be read-only to Bookadarr for copy imports, while the download client uses its own writable mount. Setup normally creates and removes an owned test file to check hardlinks; if source writes are denied, it checks download readability and library writability and selects copy mode. Individual completed files are still inspected and verified before import. Seeding-rename routes require source write access. Imports in copy and hardlink modes preserve original downloads. `UMASK` defaults to `002`: new media folders use `0775` and copied/generated files use `0664`, subject to the share's ACLs. Set `UMASK=022` for group read-only files. Use a common `PGID` (or Compose `group_add`) and consistent downloader permissions when several services need write access. Bookadarr never recursively changes media ownership or permissions; hardlinks retain the source inode's permissions.
+Bookadarr runs as `PUID:PGID` and needs to read and write your library folders. It never changes the owner or permissions of files you already have. Imports keep the original download, so torrents can carry on seeding.
 
-Bookadarr chooses staging automatically. New Audiobookshelf destinations use the hidden `.book-search-staging` folder inside the selected library, so its parent needs no write access. Grimmory also uses this location when its watcher is disabled; watched libraries and Bookdrop keep staging outside their watched folder. Existing staging locations are preserved. Ebook and audiobook libraries can live on independent NAS shares. Each staging directory must support safe publication into its own library; downloads can be on another filesystem and use copy mode.
+If downloads and books are on the same drive, Bookadarr links the file. If they are on different drives, it makes a copy.
 
-Folder names are arbitrary; the checks use locations, permissions and mount boundaries. Ebooks and audiobooks may share the same library root. Choose **Use the same folder as …** when setting up the second format. Bookadarr labels the shared connection and reuses its staging location. New naming plans add Ebook/Audiobook labels to separate version folders; existing books are not moved or automatically merged. See [Library folder architecture](LIBRARY-FOLDERS.md) for the distinction between sharing a root and combining formats inside one book folder.
-
-New routes store journals and locks in `/config/import-journals`, configurable with `BOOK_IMPORT_JOURNAL_ROOT`. Media staging can use the share's normal permissions. Keep the journal folder private (`0700`) on a persistent filesystem supporting file locks; it must sit outside download, staging and library roots. API and worker processes must share this storage. Native installations default to `.local/import-journals` under the working directory; create its parent or set an absolute path with an existing parent.
-
-Existing routes retain their saved staging and journal locations, including the private `0700` requirement for legacy co-located journals. Folder changes do not move or delete historical records. Finish or cancel unfinished imports before changing their storage. `BOOK_IMPORT_STAGING_ROOT` remains an explicit staging override; without it, the picker selects staging for the chosen library. Old journal locations remain part of backup and recovery evidence.
-
-Audiobookshelf ignores the hidden staging child. For Grimmory, library-only mounts require the library watcher to be disabled and Bookadarr's account to have scan permission: its recursive scanner skips hidden folders, but its watcher does not reliably exclude them. With the watcher enabled, expose a shared parent and keep staging beside the watched library. Apply the same exclusion to any additional service watching that library.
-
-Use the same paths in Bookadarr, qBittorrent, and your library server (Audiobookshelf or Grimmory) when possible. Grimmory's image is `grimmory/grimmory` and listens on port 6060. For example:
-
-```text
-/data/downloads
-/data/audiobooks
-/data/staging
-```
-
-Choose those folders in Settings and verify your library routes. If Audiobookshelf sees `/audiobooks` while Bookadarr sees `/data/audiobooks`, set that mapping in Bookadarr. If qBittorrent sees a different path for the download folder, map that path in **Settings → Download clients**. A shared parent mount allows hardlinks when the filesystem supports them. When the download and library folders are on different filesystems, Bookadarr copies the files into the library instead. A library folder can instead ask qBittorrent to rename the seeding files into that folder, so the seeding file and the library file are the same copy. That option stays off unless you turn it on.
-
-### Choosing folders and path mappings
-
-In **Settings → Libraries**, choose the library folder first. If Bookadarr sees that folder at a different path, choose **Other folder** to browse the volumes mounted inside Bookadarr. The browser shows directories, not files on your computer. Select the corresponding existing folder; this does not move your library. **Save & verify folder** checks readable downloads, writable library/staging folders, and backend library access before activating the route. The write check creates and removes a small file using normal media permissions. Setup does not exercise file locks, journal publication, directory collision behavior, or remote marker visibility.
-
-Setup checks local download/library access and the library server's settings.
-The saved mapping translates between the two services' paths; Bookadarr does not
-require the library server to observe temporary test directories. After import,
-Bookadarr asks the library server to scan when permitted and waits for the actual
-book to be detected before confirming it. If detection stays pending, check the
-saved mapping, the library server's filesystem access, and its scan settings.
-A successful API connection alone does not establish filesystem access.
-
-Each download client keeps its own download folder. Finished books use the destination configured under **Libraries**, separately for ebooks and audiobooks. Bookadarr automatically uses the only configured destination for the selected library and media type, so an additional destination default is unnecessary. If several destinations remain, choose one in **Settings → Download preferences**. Clearing that override returns to automatic folder selection; it does not disable imports. Disabled, deleted, and inaccessible destinations are excluded, and the selected download-to-library connection must still pass verification. Switching download clients does not select a different final library folder.
-
-Being in the same Compose stack does not guarantee matching paths: each service has its own volume configuration. No translation is needed when both containers see the same files at the same path. A path mapping only translates a path; it cannot mount a missing volume or enable hardlinks.
-
-On WSL2 Windows-backed mounts (DrvFs), hardlinks can be unavailable even when both folders are on the same filesystem. Bookadarr automatically uses copy mode when hardlinks are unavailable and the folders are accessible. Original downloads remain available for seeding. A real read/write permission failure still needs to be corrected; the error identifies its path and operation.
-
-### Soulseek / slskd
-
-Soulseek uses one slskd connection for both searching and downloading. Configure it under **Download clients** or **Download sources**; saving tests the connection automatically. Bookadarr reads slskd's completed-download folder and recognizes the same mounted path, including folders already saved through setup. There is no separate “worker import root” to configure for a shared path.
-
-If slskd reports `/media/downloads` but Bookadarr sees those files at `/data/downloads`, open Soulseek's **Advanced · path mappings** under Download clients and browse to the corresponding Bookadarr folder. Then choose and verify your library folder. Downloads are enabled by default, but connection health and folder access must pass their checks. Recovery mode still pauses dispatch.
+If a download client sees a different path from Bookadarr, map it under **Settings, Download clients**. A mapping translates a path. It cannot make a folder appear that is not mounted.
 
 ### Network shares (NFS and SMB)
 
@@ -112,27 +69,9 @@ mode derives directory identities from their paths. Connection checks do not ren
 [mergerfs inode calculation documentation](https://github.com/trapexit/mergerfs/blob/master/mkdocs/docs/config/inodecalc.md)
 for the available policies and their tradeoffs.
 
-## Existing PostgreSQL
-
-Remove the `postgres` service and Bookadarr's `depends_on` section, then set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` to your existing database. Bookadarr waits for the database and applies migrations before starting.
-
-Create the database/user first. The user must be able to create tables and schemas. Use a hostname reachable from the container; `localhost` refers to the container itself.
-
-## Optional .env
-
-Inline settings are sufficient. To keep the database password in one place, put this in a private `.env` file:
-
-```dotenv
-DB_PASSWORD=your-chosen-password
-```
-
-Then use `DB_PASSWORD: ${DB_PASSWORD}` in Bookadarr and `POSTGRES_PASSWORD: ${DB_PASSWORD}` in PostgreSQL. Leave ports, user IDs, and folders inline. `.env` is ignored by Git.
-
-Existing `BOOK_DATABASE_URL`, `BOOK_SECRET_KEY`, and `BOOK_SECRET_KEY_FILE` overrides remain supported for advanced installations. Prefer the simpler settings above for new installations.
-
 ## HTTPS / reverse proxy
 
-Proxy to port 8000 and set `PUBLIC_URL=https://books.example.com`. Secure cookies are enabled automatically for HTTPS. Keep the browser's original Host header. A proxy on the Compose network can use `http://dewarr:8000` as its upstream.
+Proxy to port 8000 and set `PUBLIC_URL=https://books.example.com`. Secure cookies are enabled automatically for HTTPS. Keep the browser's original Host header. A proxy on the Compose network can use `http://bookadarr:8000` as its upstream.
 
 Form submissions accept the request's own origin (scheme, hostname and port) or the configured `PUBLIC_URL`. Origin validation also accepts direct LAN addresses. However, an HTTPS public URL enables Secure cookies, so use HTTPS for sign-in: ordinary HTTP LAN access cannot retain those cookies. For a proxy that terminates HTTPS or rewrites the Host header, set `PUBLIC_URL` to the external browser address and recreate the container. Forwarded host/protocol headers do not authorize additional origins. `PUBLIC_URL` also remains the canonical address for identity-provider redirects and automatic secure-cookie configuration.
 
@@ -155,9 +94,6 @@ this also applies to native installations using the options below.
 Without trusted client-IP configuration, everyone behind the same proxy shares
 its 15-attempt/10-minute password sign-in budget. Successful attempts also count.
 A 429 response includes `Retry-After`; a 403 origin rejection is a different problem.
-
-The proxy-token setup is supported from v0.3.2. The following IP/CIDR option
-and diagnostic command are available from v0.3.3.
 
 If your proxy cannot inject `X-Bookadarr-Proxy-Token`, explicitly trust only its
 connection address (or a dedicated proxy network):
@@ -189,17 +125,17 @@ including in Docker. A host `.env` entry has no effect unless Compose passes it
 to the container. After changing settings:
 
 ```sh
-docker compose up -d --no-deps --force-recreate dewarr
+docker compose up -d --no-deps --force-recreate bookadarr
 ```
 
 `docker compose restart` does not apply environment changes. For an image upgrade,
 pull the intended release as well. Native installations require a process restart.
 
-From v0.3.3, this operator-only command applies the same Docker aliases
+This operator-only command applies the same Docker aliases
 as startup and prints selected configuration without passwords, cookies or tokens:
 
 ```sh
-docker compose exec -T dewarr python -m app.diagnostics --container
+docker compose exec -T bookadarr python -m app.diagnostics --container
 ```
 
 Native installations use `uv run python -m app.diagnostics`. A new `docker exec`
@@ -216,50 +152,14 @@ If login succeeds but `/api/auth/me` returns 401, check cookie transport and HTT
 rather than changing the origin allowlist. HTTPS with explicitly disabled Secure
 cookies emits an operator warning.
 
-## Updating
+## Existing PostgreSQL
 
-```sh
-docker compose pull
-docker compose up -d
-```
+Remove the `postgres` service and the `depends_on` section, then point the `DB_` settings at your database. Create the user and database first. The user must be able to create tables and schemas.
 
-The app stops both services together and runs migrations before restarting. If either service fails, the container exits so Docker can restart it. `pull` and `up -d` only recreate Bookadarr, so PostgreSQL keeps its existing network attachment. If you renamed the Compose network or moved Bookadarr into another stack since PostgreSQL was created, recreate both together with `docker compose up -d --force-recreate dewarr postgres`. To share a network between Compose projects, create it once with `docker network create <name>` and declare it `external: true` in each project. For manual `docker run` installations, pull the image, stop/remove only the Bookadarr container, and recreate it using the same command and volumes.
+## Move from an older install
 
-## Backups
+Keep your existing database, database name, user, password and `config` folder. Changing `POSTGRES_PASSWORD` later does not change the password of a database that already exists, and a new encryption key cannot read your saved passwords.
 
-```sh
-mkdir -p backups
-chmod 700 backups
-docker compose stop dewarr
-docker compose exec -T postgres pg_dump -U dewarr -d dewarr -Fc > backups/dewarr.dump
-cp -R config backups/config
-docker compose start dewarr
-```
+## Updates and backups
 
-Use your configured database user/name if different. Also back up library media. The encryption key in `config/app_key` is required to decrypt saved integration credentials. See [Recovery](RECOVERY.md) before restoring an old database.
-
-`docker compose down` keeps the database volume. `docker compose down -v` deletes it.
-
-## Upgrade from the original four-service setup
-
-Preserve your existing database and encryption key. Before replacing the old Compose file:
-
-1. Stop the old API and worker: `docker compose stop api worker`.
-2. Back up PostgreSQL and `.local/secrets/app_key`.
-3. Create `config` and copy `.local/secrets/app_key` to `config/app_key`.
-4. Run `docker compose down` without `-v` to remove the old containers while retaining the database volume.
-5. Replace Compose with the new two-service example. Keep the old project name and PostgreSQL volume, database name, user, and password. Existing installations commonly use `book` for the database/user. Update the database health-check command to match too.
-6. Preserve your public URL and media mounts, then run `docker compose up -d`.
-
-Changing `POSTGRES_PASSWORD` in Compose does not change an existing database password. Reuse the original value. Never replace an existing installation's key with a newly generated one.
-
-## Troubleshooting
-
-- **The request origin is not allowed / cannot sign in:** set `PUBLIC_URL` to the browser's scheme, hostname and port (no path), check for a stale `BOOK_PUBLIC_URL` override, then recreate the container. Confirm the proxy preserves exactly one valid Origin header. Native installations use `BOOK_PUBLIC_URL` and require a restart. This is especially important when an HTTPS proxy forwards requests to Bookadarr over HTTP. Identity provider sign-in uses that same address for its redirect URL; see [OpenID Connect](OIDC.md). Plex sign-in uses it the same way; see [Plex](PLEX.md).
-- **Permission denied:** check `PUID`, `PGID`, and shared-folder ownership.
-- **Database unavailable:** the log names the failed step. If `DB_HOST` does not resolve, Bookadarr and PostgreSQL are not on the same Docker network. Check with `docker network inspect <network>`, then run `docker compose down` followed by `docker compose up -d` to recreate the containers and network. Your data is kept unless you add `-v`. A rejected password means the value differs from the one the database was created with.
-- **Existing database / missing key:** restore the original key to `config/app_key`.
-- **Migrations waiting:** stop any old API/worker containers using the same database.
-- **Inspect startup:** run `docker compose logs --tail=100 dewarr`.
-
-For a local source build, see [Contributing](DEVELOPMENT.md).
+See [update and back up](guide/updating.md), and [recovery](RECOVERY.md) before you restore an old database.

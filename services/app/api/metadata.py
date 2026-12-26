@@ -586,6 +586,74 @@ async def google_preview(
     return {"volume_id": volume}
 
 
+_AUDIO_SAMPLE_CACHE: dict[str, tuple[float, dict[str, str] | None]] = {}
+
+
+def _plain(value: str) -> str:
+    """Lower-case words only, without bracketed notes such as "(Unabridged)"."""
+    import re
+
+    return re.sub(r"\W+", " ", re.sub(r"[(\[].*?[)\]]", " ", value).casefold()).strip()
+
+
+def match_audio_sample(results: list, title: str, author: str) -> dict[str, str] | None:
+    """The first audiobook whose title and author both match, never a near miss."""
+    wanted, surname = _plain(title.split(":")[0]), _plain(author.split(",")[0]).split()[-1:]
+    if not wanted or not surname:
+        return None
+    for entry in results:
+        url = str(entry.get("previewUrl") or "")
+        names = _plain(str(entry.get("artistName") or "")).split()
+        name = str(entry.get("collectionName") or "")
+        if (
+            _plain(name.split(":")[0]) in {wanted, _plain(title)}
+            and surname[0] in names
+            and is_apple_audio(url)
+        ):
+            return {"url": url, "link": str(entry.get("collectionViewUrl") or "")}
+    return None
+
+
+def is_apple_audio(url: str) -> bool:
+    return url.startswith("https://audio-ssl.itunes.apple.com/")
+
+
+@router.get("/audio-sample", include_in_schema=False)
+async def audio_sample(
+    user: CurrentUser,
+    title: str = Query(min_length=1, max_length=300),
+    author: str = Query(default="", max_length=200),
+) -> dict[str, str | None]:
+    """Find a short audiobook sample in Apple's public catalogue. No key is needed."""
+    import time
+
+    empty = {"url": None, "link": None}
+    key = f"{_plain(title)}|{_plain(author)}"
+    hit = _AUDIO_SAMPLE_CACHE.get(key)
+    if hit and time.time() - hit[0] < 86400:
+        return hit[1] or empty
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            response = await client.get(
+                "https://itunes.apple.com/search",
+                params={
+                    "term": f"{title.split(':')[0]} {author.split(',')[0]}".strip(),
+                    "media": "audiobook",
+                    "country": "GB",
+                    "limit": 15,
+                },
+            )
+        response.raise_for_status()
+        found = match_audio_sample(response.json().get("results", []), title, author)
+    except (httpx.HTTPError, ValueError):
+        # Network trouble must not be remembered as "no sample".
+        return empty
+    if len(_AUDIO_SAMPLE_CACHE) > 2000:
+        _AUDIO_SAMPLE_CACHE.clear()
+    _AUDIO_SAMPLE_CACHE[key] = (time.time(), found)
+    return found or empty
+
+
 @router.get("/search", response_model=MetadataSearchPage)
 async def search(
     user: CurrentUser,

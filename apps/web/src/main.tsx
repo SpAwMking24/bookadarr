@@ -7,12 +7,15 @@ import {
   ErrorBoundary,
   reloadOnceForStaleChunk,
 } from "./components/ErrorBoundary";
+import OpeningLogo from "./components/OpeningLogo";
 import SelectMenu from "./components/SelectMenu";
 import "./app.css";
 import "./premium.css";
 import "./mobile.css";
 import "./top-pills.css";
 import "./cover-styles.css";
+import "./setup.css";
+import "./layouts.css";
 
 window.addEventListener("vite:preloadError", (event) => {
   if (reloadOnceForStaleChunk()) {
@@ -33,6 +36,7 @@ createRoot(document.getElementById("root")!).render(
         <BrowserRouter>
           <App />
           <SelectMenu />
+          <OpeningLogo />
         </BrowserRouter>
       </QueryClientProvider>
     </ErrorBoundary>

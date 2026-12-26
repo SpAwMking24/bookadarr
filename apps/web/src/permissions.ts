@@ -1,4 +1,4 @@
-export type RequestMedium = "ebook" | "audio";
+type RequestMedium = "ebook" | "audio";
 
 export function canRequestMedium(
   permissions: string[] = [],

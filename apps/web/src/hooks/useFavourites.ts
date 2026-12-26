@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, result } from "../api/client";
 
-export const FAVOURITES_NAME = "Favourites";
+const FAVOURITES_NAME = "Favourites";
 
 /** The signed-in user's own "Favourites" list, if it exists yet. */
-export function useFavouritesList() {
+function useFavouritesList() {
   return useQuery({
     queryKey: ["lists", "favourites-list"],
     queryFn: async ({ signal }) => {

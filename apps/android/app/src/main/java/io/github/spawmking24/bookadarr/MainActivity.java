@@ -21,6 +21,7 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
@@ -269,6 +270,7 @@ public class MainActivity extends Activity {
         title.setText(problem == null ? "Connect to your Bookadarr" : "Not connected");
         title.setTextColor(INK);
         title.setTextSize(24);
+        title.setGravity(Gravity.CENTER);
         box.addView(title);
 
         TextView help = new TextView(this);
@@ -341,6 +343,9 @@ public class MainActivity extends Activity {
         getPreferences(MODE_PRIVATE).edit().putString("server", address).apply();
         hidePanel();
         web.clearHistory();
+        // The page chooses when it needs the keyboard.
+        getSystemService(InputMethodManager.class)
+            .hideSoftInputFromWindow(root.getWindowToken(), 0);
         web.loadUrl(address);
     }
 

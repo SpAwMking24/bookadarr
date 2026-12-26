@@ -200,9 +200,7 @@ async def start_search(db, user, operation, intent, pending, held, payload):
     only = [order[0]] if plan["strategy"] == "priority" and order else None
     payload["routes"] = routes.model_dump(mode="json")
     payload["source_plan"] = plan
-    operation.message = (
-        f"Searching {SOURCE_NAMES[order[0]]}" if only else "Searching connected sources"
-    )
+    operation.message = "Searching"
     search = await book_sources.start(
         db,
         user,
@@ -422,7 +420,7 @@ async def run(identifier):
                             continue
                         progress.pop("operation_id", None)
                         progress.pop("wants_next", None)
-                        progress["message"] = f"Searching {SOURCE_NAMES.get(nxt, nxt)}"
+                        progress["message"] = "Searching"
                 complete = all(p.get("done") for p in payload["slots"].values())
                 operation.status = (
                     (
@@ -445,7 +443,7 @@ async def run(identifier):
                     current = plan["order"][int(plan.get("index") or 0)]
                 operation.status, operation.message = (
                     "running",
-                    f"Searching {SOURCE_NAMES[current]}" if current else search.message,
+                    "Searching" if current else search.message,
                 )
         except HTTPException as error:
             operation.status, operation.message = "held", str(error.detail)

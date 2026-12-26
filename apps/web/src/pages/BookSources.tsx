@@ -377,13 +377,9 @@ function Results({
       ? 100
       : Math.round((completedSources / totalSources) * 100)
     : 0;
-  const searchingNow = [
-    ...new Set(
-      data.sources
-        .filter((source) => source.state === "running")
-        .map((source) => source.name),
-    ),
-  ];
+  const searchingNow = data.sources.some(
+    (source) => source.state === "running",
+  );
   const needsRefresh =
     expired || data.items.some((item) => unavailableReason(item));
   const pageIndex = Math.max(
@@ -541,9 +537,9 @@ function Results({
               )}
               {data.status === "completed"
                 ? "Search complete"
-                : searchingNow.length
-                  ? `Searching ${searchingNow.join(", ")}…`
-                  : "Waiting for a source…"}
+                : searchingNow || completedSources
+                  ? "Searching…"
+                  : "Waiting to start…"}
             </strong>
             <span>{progress}%</span>
           </div>

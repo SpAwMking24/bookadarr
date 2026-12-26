@@ -91,10 +91,10 @@ test("release search shows it is working and renews results after 25 minutes", a
   });
   await page.clock.install();
   await page.goto("/books/work-1?tab=sources");
-  await expect(page.getByText("Waiting for a source…")).toBeVisible();
+  await expect(page.getByText("Waiting to start…")).toBeVisible();
   show("running", "running");
   await page.clock.runFor(2000);
-  await expect(page.getByText("Searching MAM…")).toBeVisible();
+  await expect(page.getByText("Searching…")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("searching.png") });
   show("completed", "completed");
   await page.clock.runFor(2000);
@@ -105,7 +105,7 @@ test("release search shows it is working and renews results after 25 minutes", a
   expect(polls).toBeLessThan(settled + 3);
   await page.clock.runFor(2 * 60_000);
   await expect.poll(() => searches).toBe(2);
-  await expect(page.getByText("Waiting for a source…")).toBeVisible();
+  await expect(page.getByText("Waiting to start…")).toBeVisible();
 });
 
 test("downloads show one status column and a bar only while transferring", async ({

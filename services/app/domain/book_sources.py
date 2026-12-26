@@ -600,7 +600,7 @@ async def run(identifier, source):
                     source,
                     token,
                     source,
-                    {"state": "running", "message": "Searching Soulseek"},
+                    {"state": "running", "message": "Searching"},
                 ):
                     return
 
@@ -665,7 +665,7 @@ async def run(identifier, source):
                         source,
                         token,
                         unit,
-                        {"state": "running", "message": "Searching " + SOURCE_NAMES[source]},
+                        {"state": "running", "message": "Searching"},
                     ):
                         return
                     if source == "audiobookbay" and payload["medium"] == "ebook":

@@ -310,6 +310,9 @@ async def run():
                 count += await merge_one(db, actor_id, source_id, target_id)
         except HTTPException as error:
             log.info("Duplicate book left separate for now: %s", error.detail)
+        except Exception:
+            # One broken record must not stop every later pair from merging.
+            log.exception("Could not merge duplicate book %s into %s", source_id, target_id)
     if count:
         log.info("Merged %s duplicate library books", count)
     return count

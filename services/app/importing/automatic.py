@@ -506,7 +506,12 @@ def content_reason(group, files, release, *, omitted_audio_paths=None):
     # A verified complete transfer can establish the track set even if the
     # uploader omitted ID3 totals. Only one flat, gapless numbered sequence is
     # accepted; conflicting tags and multi-disc folders still require review.
-    from app.importing.audio_order import numbered_sequence
+    from app.importing.audio_order import numbered_sequence, sectioned_sequence
+
+    if sectioned_sequence(
+        [file["path"] for file in selected], title=getattr(group, "title", None)
+    ):
+        return None
 
     numbered = numbered_sequence(
         (file["path"] for file in selected), title=getattr(group, "title", None)

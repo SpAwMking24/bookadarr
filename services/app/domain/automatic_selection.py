@@ -699,6 +699,18 @@ def eligible_candidates(ranked, payload):
     ]
 
 
+def paused_last(possible, payload, now):
+    """Try results from responsive sources before one that asked us to wait."""
+    paused = payload.get("paused_sources", {})
+    return sorted(
+        possible,
+        key=lambda item: (
+            item[1].source_key in paused
+            and datetime.fromisoformat(paused[item[1].source_key]) > now
+        ),
+    )
+
+
 async def has_match(db, user, body):
     """True when results so far contain a release the automatic picker would accept."""
     _, work, _, profile, rule, version = await context(db, user.id, body)
@@ -811,7 +823,9 @@ async def run(identifier):
             return
         ranked = await candidates(db, operation, work, profile, rule, version)
         inspected = set(operation.payload["inspected"])
-        possible = eligible_candidates(ranked, operation.payload)
+        possible = paused_last(
+            eligible_candidates(ranked, operation.payload), operation.payload, datetime.now(UTC)
+        )
         payload = deepcopy(operation.payload)
         previous_decisions = {v["result_id"]: v for v in payload["decisions"] if v.get("inspected")}
         payload["decisions"] = [
@@ -930,6 +944,20 @@ async def run(identifier):
                     ],
                 )
                 return
+            retry_after = getattr(error, "retry_after", None) or 60
+            if retry:
+                now = datetime.now(UTC)
+                paused = {
+                    **operation.payload.get("paused_sources", {}),
+                    row.source_key: (now + timedelta(seconds=retry_after)).isoformat(),
+                }
+                operation.payload = {**operation.payload, "paused_sources": paused}
+                # One busy source must not hold back a usable result from another.
+                following = paused_last(possible, operation.payload, now)[0][1].source_key
+                if datetime.fromisoformat(paused.get(following, now.isoformat())) <= now:
+                    finish(operation, "queued", "A source is busy; checking the next result")
+                    operation.job_id = await enqueue(db, KIND, operation_id=str(identifier))
+                    return
             finish(
                 operation,
                 "queued" if retry else "held",
@@ -940,7 +968,7 @@ async def run(identifier):
                 else "Release inspection needs review; inspect the source result manually",
             )
         if retry:
-            raise SourceSearchRetry(getattr(error, "retry_after", None) or 60) from None
+            raise SourceSearchRetry(retry_after) from None
         return
     soulseek_batch = None
     soulseek_route = None

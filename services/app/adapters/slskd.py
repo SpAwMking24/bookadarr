@@ -25,6 +25,7 @@ from app.adapters.contracts import (
 )
 from app.adapters.http import configured_url
 from app.adapters.torrent_descriptor import TorrentDescriptor, TorrentFile
+from app.domain.audio_manifest import ROMAN, numbered_positions, part_number
 
 SEARCH_TIMEOUT_MS = 15000
 SEARCH_BUDGET_SECONDS = 20
@@ -32,6 +33,7 @@ SEARCH_CALL_TIMEOUT = 30
 AUDIO = {".m4b", ".mp3", ".flac", ".ogg", ".m4a", ".aac", ".wav", ".wma", ".opus"}
 EBOOK = {".epub", ".pdf", ".cbz", ".mobi", ".azw", ".azw3"}
 MEDIA = AUDIO | EBOOK
+PART_FOLDER = re.compile(rf"(?:^|[\s_(\[-])(?:cd|disc|disk|part)\s*(\d{{1,3}}|{ROMAN})\b", re.I)
 COMPLETE = {"succeeded", "completed"}
 FAILED = {"errored", "cancelled", "canceled", "timedout", "rejected", "aborted"}
 
@@ -144,6 +146,59 @@ def folder_medium(files: list[SlskdFile]) -> str | None:
     return None
 
 
+def _split_book(parent: str, folders: dict[str, list[SlskdFile]], title: str) -> list[str]:
+    """Folders under one parent that together hold a single, gapless recording."""
+    parts: dict[str, int] = {}
+    for directory in folders:
+        match = PART_FOLDER.search(leaf_name(directory))
+        if match and directory != parent and shared_directory(directory) == parent:
+            parts[directory] = part_number(match[1])
+    if len(parts) < 2 or sorted(parts.values()) != list(range(1, len(parts) + 1)):
+        return []
+    members = list(parts)
+    # Prologues are often left beside the part folders. An ebook there is separate.
+    if parent in folders and folder_medium(folders[parent]) != "ebook":
+        members.insert(0, parent)
+    names = [leaf_name(file.filename) for member in members for file in folders[member]]
+    formats = {extension(name) for name in names}
+    # Every file is saved into one folder, so names have to be distinct.
+    distinct = {name.casefold() for name in names}
+    if len(formats) != 1 or not formats <= AUDIO or len(distinct) != len(names):
+        return []
+    positions = numbered_positions([name.rsplit(".", 1)[0] for name in names], title)
+    if sorted(positions) != [(1, number) for number in range(1, len(names) + 1)]:
+        return []
+    return members
+
+
+def _join_split_books(grouped, meta, withheld, title: str) -> set[tuple[str, str]]:
+    """Replace the part folders of one book with a single entry for their parent."""
+    peers: dict[str, dict[str, list[SlskdFile]]] = {}
+    for (username, directory), files in grouped.items():
+        peers.setdefault(username, {})[directory] = files
+    joined = set()
+    for username, folders in peers.items():
+        for parent in {shared_directory(directory) for directory in folders} - {""}:
+            # A locked or cut-off folder means part of the book cannot be fetched.
+            if any(
+                directory == parent or directory.startswith(parent + "/")
+                for directory in withheld.get(username, ())
+            ):
+                continue
+            members = _split_book(parent, folders, title)
+            files = [file for member in members for file in folders[member]]
+            if not members or len(files) > 400:
+                continue
+            record = meta[(username, members[0])]
+            for member in members:
+                del grouped[(username, member)]
+            # An ebook beside the parts keeps its own result.
+            key = (username, parent + "/" if (username, parent) in grouped else parent)
+            grouped[key], meta[key] = files, record
+            joined.add(key)
+    return joined
+
+
 def group_responses(
     responses: list[dict[str, Any]],
     *,
@@ -152,7 +207,8 @@ def group_responses(
     title: str,
     authors: list[str],
 ) -> list[SlskdRelease]:
-    """Turn peer file lists into one release per shared folder."""
+    """Turn peer file lists into one release per shared folder or split book."""
+    withheld: dict[str, set[str]] = {}
     grouped: dict[tuple[str, str], list[SlskdFile]] = {}
     meta: dict[tuple[str, str], dict[str, Any]] = {}
     for response in responses[:200]:
@@ -172,6 +228,7 @@ def group_responses(
             for item in (response.get("lockedFiles") or [])
             if extension(str(item.get("filename") or "")) in MEDIA
         }
+        withheld.setdefault(username, set()).update(incomplete | locked_dirs)
         for item in raw_files[:500]:
             remote_name = str(item.get("filename") or "")
             normalized = remote_name.replace("\\", "/")
@@ -205,10 +262,15 @@ def group_responses(
                 },
             )
             record["locked"] = record["locked"] or directory in locked_dirs
+    joined = _join_split_books(grouped, meta, withheld, title)
     releases: list[SlskdRelease] = []
     for (username, directory), files in grouped.items():
         if len(files) > 400:
             continue
+        # A joined book is a different file list from its parent folder alone.
+        identifier = f"{username}\n{directory}" + (
+            "\njoined" if (username, directory) in joined else ""
+        )
         shown = directory or leaf_name(files[0].filename)
         path_text = f"{directory} {' '.join(file.filename for file in files)}"
         matched_title = _matched([title], path_text)
@@ -216,7 +278,7 @@ def group_responses(
         identity = leaf_name(shown) or username
         releases.append(
             SlskdRelease(
-                source_id=hashlib.sha256(f"{username}\n{directory}".encode()).hexdigest()[:40],
+                source_id=hashlib.sha256(identifier.encode()).hexdigest()[:40],
                 raw_title=identity,
                 title=title if matched_title else identity,
                 authors=matched_authors,

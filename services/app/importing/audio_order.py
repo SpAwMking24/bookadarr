@@ -3,7 +3,7 @@
 import re
 from pathlib import PurePosixPath
 
-from app.domain.audio_manifest import numbered_positions
+from app.domain.audio_manifest import numbered_positions, sectioned_tracks
 
 
 def numbered_sequence(paths, *, title=None):
@@ -33,7 +33,21 @@ def numbered_sequence(paths, *, title=None):
     return numbers if sorted(numbers) == list(range(1, len(paths) + 1)) else []
 
 
+def sectioned_sequence(paths, *, title=None):
+    """Return the order of one flat folder whose names spell out parts and chapters."""
+    paths = [PurePosixPath(path) for path in paths]
+    if len({path.parent for path in paths}) != 1:
+        return []
+    return sectioned_tracks([path.stem for path in paths], title or "")
+
+
 def inferred_tracks(files, *, title=None):
+    # Track tags often restart in each part. Gapless chapter names are stronger.
+    if sections := sectioned_sequence([file["path"] for file in files], title=title):
+        return [
+            {**file, "disc": None, "track": position}
+            for file, position in zip(files, sections, strict=True)
+        ]
     positions = numbered_sequence((file["path"] for file in files), title=title)
     if positions and all(
         file.get("disc") in (None, 1) and file.get("track") in (None, position)

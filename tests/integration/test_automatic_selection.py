@@ -7,6 +7,7 @@ from uuid import UUID
 
 import pytest
 from sqlalchemy import event, func, select
+from sqlalchemy.orm import make_transient
 
 from app.adapters.contracts import AdapterError, FailureKind
 from app.adapters.mam import MAMRelease
@@ -727,3 +728,34 @@ async def test_non_vip_policy_skips_vip_results_before_any_inspection(
             assert "VIP releases are excluded in MAM settings" in decision["reasons"]
     if not eligible:
         assert "VIP releases are excluded" in result["message"]
+
+
+async def test_busy_source_yields_to_a_usable_result_from_another_source(
+    client, database, source, monkeypatch
+):
+    second, _, _ = await additional_candidate(database, source, source_id="502", seeders=2)
+    ranked_candidates = automatic.candidates
+
+    async def two_sources(*args, **kwargs):
+        ranked = await ranked_candidates(*args, **kwargs)
+        for _, row, *_ in ranked:
+            make_transient(row)
+            row.source_key = "busy" if row.id == source["result"] else "mam"
+        return ranked
+
+    calls = []
+
+    async def resolve(owner, row, use_wedge=False):
+        calls.append(row.id)
+        raise AdapterError(FailureKind.RATE_LIMIT, "Slow down", retry_after=300)
+
+    monkeypatch.setattr(automatic, "candidates", two_sources)
+    monkeypatch.setattr(automatic, "resolve_candidate", resolve)
+    operation = await start(client, source)
+    await automatic.run(UUID(operation["id"]))
+    assert (await detail(client, operation["id"]))["status"] == "queued"
+    # With every source busy, wait instead of cycling between them.
+    with pytest.raises(SourceSearchRetry) as wait:
+        await automatic.run(UUID(operation["id"]))
+    assert wait.value.retry_after == 300
+    assert calls == [source["result"], second]

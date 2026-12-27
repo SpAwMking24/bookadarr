@@ -17,11 +17,12 @@ def numbered_positions(stems, title=""):
     Accept equivalent title spellings, not other book titles or arbitrary suffixes.
     Completeness still requires inspection of the downloaded recording.
     """
-    prefix = exact_title_key(title) + " "
+    key = exact_title_key(title)
     positions, seen = [], set()
     for stem in stems:
-        name = exact_title_key(stem).removeprefix(prefix)
-        match = TRACK.fullmatch(name)
+        name = exact_title_key(stem).removeprefix(key + " ")
+        # "01 Shock Wave" numbers a track as clearly as "Shock Wave 01".
+        match = TRACK.fullmatch(name) or TRACK.fullmatch(name.removesuffix(" " + key))
         if not match:
             return []
         position = (int(match[1] or 1), int(match[2]))

@@ -18,6 +18,7 @@ from app.adapters.slskd import (
     search_settled,
     soulseek_connected,
 )
+from app.domain.audio_manifest import distinct_numbered_tracks
 from app.domain.automatic_eligibility import eligibility
 from app.domain.download_attempts import transfer_stage
 from app.domain.downloaders import mapped_path
@@ -150,6 +151,20 @@ def test_opus_folders_are_classified_as_audio_and_eligible():
         descriptor=descriptor,
     )
     assert not reasons, reasons
+
+
+@pytest.mark.parametrize(
+    ("names", "accepted"),
+    [
+        (["01 Shock Wave", "02 Shock Wave"], True),
+        (["01 - Shock Wave", "02 - Shock Wave"], True),
+        (["Shock Wave 01", "Shock Wave 02"], True),
+        (["01 Shock Wave", "01 - Shock Wave"], False),
+        (["01 Shock Wave", "02 Flood Tide"], False),
+    ],
+)
+def test_track_numbers_count_before_or_after_the_book_title(names, accepted):
+    assert distinct_numbered_tracks(names, "Shock Wave") is accepted
 
 
 def test_a_cut_off_or_locked_folder_is_not_an_automatic_grab():

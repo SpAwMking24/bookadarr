@@ -473,46 +473,49 @@
   padding: 12px 14px;
 }
 .book-dialog.release-dialog {
-  width: min(1080px, calc(100vw - 40px));
-  max-height: 90dvh;
+  width: min(720px, calc(100vw - 32px));
+  max-height: 85dvh;
 }
 .release-dialog .book-dialog-content {
-  padding: 24px 30px 30px;
+  padding: 24px;
+}
+.release-dialog .book-dialog-heading {
+  padding: 12px 24px;
 }
 .release-detail {
-  gap: 14px;
+  gap: 0;
+}
+.release-detail-actions .wedge-choice {
+  padding-left: 0;
+}
+.release-detail-source {
+  color: var(--muted);
+  font-size: 13px;
 }
 .release-detail h2 {
-  font-size: clamp(23px, 3vw, 32px);
-  letter-spacing: -0.025em;
-  margin: 0;
+  font-size: 24px;
+  letter-spacing: -0.01em;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
 }
 .release-detail > p {
-  margin: 0;
+  margin: 4px 0 0;
+}
+.release-detail > .release-tags,
+.release-detail > .notice {
+  margin: 16px 0 0;
 }
 .release-detail-actions {
-  padding-block: 6px 12px;
+  margin-top: 20px;
 }
 .release-tabs {
   display: flex;
   gap: 24px;
+  margin-top: 24px;
   border-bottom: 1px solid var(--line);
 }
-.release-tabs button {
-  padding: 12px 0;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13px;
-}
-.release-tabs button[aria-selected="true"] {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-}
 .release-tab-panel {
-  min-height: 280px;
+  padding-top: 16px;
 }
 .release-prose {
   max-width: 80ch;
@@ -564,9 +567,9 @@
   overflow-wrap: anywhere;
 }
 .release-facts {
-  margin: 0 0 18px;
-  border-top: 0;
-  padding-top: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
 }
 @media (max-width: 640px) {
   .book-sources .compact-source-search {
@@ -583,7 +586,10 @@
     max-height: 94dvh;
   }
   .release-dialog .book-dialog-content {
-    padding: 18px;
+    padding: 16px;
+  }
+  .release-dialog .book-dialog-heading {
+    padding: 12px 16px;
   }
   .release-media-sections {
     grid-template-columns: 1fr;

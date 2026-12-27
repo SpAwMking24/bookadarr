@@ -8,6 +8,14 @@ import type { components } from "../api/schema";
 import SourceReleaseDownload from "./SourceReleaseDownload";
 import { transferSize } from "../pages/DownloadConstraints";
 import BookDialog from "./BookDialog";
+import { languageName } from "./LanguageSelect";
+
+const SOURCE_LABELS: Record<string, string> = {
+  mam: "MAM",
+  slskd: "Soulseek",
+  audiobookbay: "AudiobookBay",
+  prowlarr: "Prowlarr",
+};
 
 type Item = components["schemas"]["BookSearchView"]["items"][number];
 export function ReleaseTags({ release }: { release: Item["release"] }) {
@@ -42,10 +50,9 @@ export default function SourceReleaseDetails({
   canAcquire: boolean;
   reviewContext?: string;
 }) {
-  const [tab, setTab] = useState("Description");
+  const [selectedTab, setTab] = useState("");
   const [downloader, setDownloader] = useState("");
   const tabsId = useId();
-  const tabs = ["Description", "Media info", "Details"];
   const original = item.release;
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -95,6 +102,53 @@ export default function SourceReleaseDetails({
   });
   const release = detail.data || original;
   const mam = release.source === "mam" ? release : null;
+  const facts = [
+    [
+      "Format",
+      [
+        release.formats?.join(", ").toUpperCase(),
+        release.medium === "audio"
+          ? "Audiobook"
+          : release.medium === "ebook"
+            ? "Ebook"
+            : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    ],
+    [
+      "Size",
+      release.size_bytes == null ? null : transferSize(release.size_bytes),
+    ],
+    [
+      "Availability",
+      release.protocol === "soulseek"
+        ? "Peer online"
+        : release.seeders == null
+          ? null
+          : `${release.seeders.toLocaleString()} ${release.seeders === 1 ? "seeder" : "seeders"}`,
+    ],
+    ["Narrator", release.narrators?.join(", ")],
+  ].filter((fact): fact is [string, string] => !!fact[1]);
+  const moreFacts = Object.entries({
+    Language: languageName(release.language),
+    Seeds: mam?.seeders?.toLocaleString(),
+    Leechers: mam?.leechers?.toLocaleString(),
+    "Completed downloads": mam?.snatches?.toLocaleString(),
+    Uploaded: mam?.uploaded_at,
+    Category: mam?.category,
+    ISBN: mam?.isbn,
+    Series: (mam?.series || [])
+      .map((s) => `${s.name}${s.position ? ` · ${s.position}` : ""}`)
+      .join(", "),
+  }).filter((fact): fact is [string, string] => !!fact[1]);
+  // Only offer sections that have something to show.
+  const tabs = [
+    ...(release.description?.trim() ? ["Description"] : []),
+    ...(mam?.media_info ? ["Media info"] : []),
+    ...(moreFacts.length ? ["Details"] : []),
+  ];
+  const tab = tabs.includes(selectedTab) ? selectedTab : tabs[0];
   return (
     <BookDialog
       title="Release details"
@@ -103,9 +157,8 @@ export default function SourceReleaseDetails({
     >
       <article className="release-detail">
         <div className="release-detail-title">
-          <span className="eyebrow">
-            {release.source === "mam" ? "MAM" : release.source} · Rank{" "}
-            {rank + 1}
+          <span className="release-detail-source">
+            {SOURCE_LABELS[release.source] || release.source} · Rank {rank + 1}
           </span>
           <ReleaseTags release={release} />
         </div>
@@ -114,30 +167,12 @@ export default function SourceReleaseDetails({
           {release.authors?.join(", ") || "Author not supplied"}
         </p>
         <dl className="release-decision-facts">
-          <div>
-            <dt>Format</dt>
-            <dd>{release.formats?.join(", ").toUpperCase() || "Unknown"}</dd>
-          </div>
-          <div>
-            <dt>Size</dt>
-            <dd>
-              {release.size_bytes == null
-                ? "Unknown"
-                : transferSize(release.size_bytes)}
-            </dd>
-          </div>
-          <div>
-            <dt>Availability</dt>
-            <dd>
-              {release.protocol === "soulseek"
-                ? "Peer online"
-                : `${release.seeders ?? "Unknown"} seeders`}
-            </dd>
-          </div>
-          <div>
-            <dt>Narrator</dt>
-            <dd>{release.narrators?.join(", ") || "Not supplied"}</dd>
-          </div>
+          {facts.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
         </dl>
         {!!item.assessment.blocked.length && (
           <p className="notice error">{item.assessment.blocked.join(" · ")}</p>
@@ -237,104 +272,70 @@ export default function SourceReleaseDetails({
             ))}
           </div>
         )}
-        <div
-          className="release-tabs"
-          role="tablist"
-          aria-label="Release information"
-        >
-          {tabs.map((name, index) => (
-            <button
-              key={name}
-              id={`${tabsId}-tab-${index}`}
-              role="tab"
-              aria-selected={tab === name}
-              aria-controls={`${tabsId}-panel-${index}`}
-              tabIndex={tab === name ? 0 : -1}
-              onClick={() => setTab(name)}
-              onKeyDown={(event) => {
-                const next =
-                  event.key === "ArrowRight"
-                    ? (index + 1) % tabs.length
-                    : event.key === "ArrowLeft"
-                      ? (index + tabs.length - 1) % tabs.length
-                      : event.key === "Home"
-                        ? 0
-                        : event.key === "End"
-                          ? tabs.length - 1
-                          : null;
-                if (next !== null) {
-                  event.preventDefault();
-                  setTab(tabs[next]);
-                  document.getElementById(`${tabsId}-tab-${next}`)?.focus();
-                }
-              }}
+        {tabs.length > 0 && (
+          <>
+            <div
+              className="release-tabs"
+              role="tablist"
+              aria-label="Release information"
             >
-              {name}
-            </button>
-          ))}
-        </div>
-        <section
-          className="release-tab-panel"
-          role="tabpanel"
-          tabIndex={0}
-          id={`${tabsId}-panel-${tabs.indexOf(tab)}`}
-          aria-labelledby={`${tabsId}-tab-${tabs.indexOf(tab)}`}
-        >
-          {tab === "Description" && (
-            <ReleaseDescription text={release.description} />
-          )}
-          {tab === "Media info" && <ReleaseMediaInfo text={mam?.media_info} />}
-          {tab === "Details" && (
-            <>
-              <dl className="release-facts">
-                {Object.entries({
-                  Format:
-                    release.formats?.join(", ").toUpperCase() || "Unknown",
-                  Medium:
-                    release.medium === "audio"
-                      ? "Audiobook"
-                      : release.medium === "ebook"
-                        ? "Ebook"
-                        : "Unknown",
-                  Size:
-                    release.size_bytes == null
-                      ? "Unknown"
-                      : transferSize(release.size_bytes),
-                  Seeds: release.seeders?.toLocaleString() ?? "Unknown",
-                  Narrators: release.narrators?.join(", ") || "Not supplied",
-                  Language: release.language || "Not supplied",
-                  ...(mam
-                    ? {
-                        Leechers: mam.leechers?.toLocaleString() ?? "Unknown",
-                        "Completed downloads":
-                          mam.snatches?.toLocaleString() ?? "Unknown",
-                        Uploaded: mam.uploaded_at || "Not supplied",
-                        Category: mam.category || "Not supplied",
-                        ISBN: mam.isbn || "Not supplied",
-                        Series:
-                          (mam.series || [])
-                            .map(
-                              (s) =>
-                                `${s.name}${s.position ? ` · ${s.position}` : ""}`,
-                            )
-                            .join(", ") || "Not supplied",
-                      }
-                    : {}),
-                }).map(([label, value]) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </>
-          )}
-        </section>
-        {item.assessment.blocked.map((message) => (
-          <p className="notice error" key={message}>
-            {message}
-          </p>
-        ))}
+              {tabs.map((name, index) => (
+                <button
+                  key={name}
+                  id={`${tabsId}-tab-${index}`}
+                  role="tab"
+                  aria-selected={tab === name}
+                  aria-controls={`${tabsId}-panel-${index}`}
+                  tabIndex={tab === name ? 0 : -1}
+                  onClick={() => setTab(name)}
+                  onKeyDown={(event) => {
+                    const next =
+                      event.key === "ArrowRight"
+                        ? (index + 1) % tabs.length
+                        : event.key === "ArrowLeft"
+                          ? (index + tabs.length - 1) % tabs.length
+                          : event.key === "Home"
+                            ? 0
+                            : event.key === "End"
+                              ? tabs.length - 1
+                              : null;
+                    if (next !== null) {
+                      event.preventDefault();
+                      setTab(tabs[next]);
+                      document.getElementById(`${tabsId}-tab-${next}`)?.focus();
+                    }
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <section
+              className="release-tab-panel"
+              role="tabpanel"
+              tabIndex={0}
+              id={`${tabsId}-panel-${tabs.indexOf(tab)}`}
+              aria-labelledby={`${tabsId}-tab-${tabs.indexOf(tab)}`}
+            >
+              {tab === "Description" && (
+                <ReleaseDescription text={release.description} />
+              )}
+              {tab === "Media info" && (
+                <ReleaseMediaInfo text={mam?.media_info} />
+              )}
+              {tab === "Details" && (
+                <dl className="release-facts">
+                  {moreFacts.map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </section>
+          </>
+        )}
         {!item.current_connection && (
           <p className="notice">
             This result expired or its source changed. Refresh the search.

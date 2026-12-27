@@ -264,6 +264,24 @@ button.primary {
   font-weight: 700;
   box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 24%, transparent);
 }
+/* Tabs are navigation, so they opt out of the pill button look above. */
+.release-tabs button,
+.release-tabs button:hover {
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+}
+.release-tabs button:hover {
+  color: var(--text);
+}
+.release-tabs button[aria-selected="true"] {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
 button.primary:hover {
   background: var(--sand-100);
   color: var(--accent-ink);

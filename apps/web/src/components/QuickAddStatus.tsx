@@ -43,11 +43,11 @@ export default function QuickAddStatus({
       ? "Finding the best match using your saved preferences."
       : routeProblem
         ? "Check your download client and library folder settings, then try again."
-        : held
-          ? "Open downloads to see what needs attention."
-          : receipt?.message;
-  // The release search on the same page already says when nothing was found.
-  if (noMatch && !routeProblem) return null;
+        : noMatch
+          ? "No release passed the automatic checks. You can choose one yourself, or leave it for a later search."
+          : held
+            ? "Open downloads to see what needs attention."
+            : receipt?.message;
   const Icon = active ? LoaderCircle : held ? CircleAlert : CircleCheck;
   return (
     <section
@@ -70,13 +70,15 @@ export default function QuickAddStatus({
             ? starting
             : active
               ? "Finding your download"
-              : held
-                ? "Download paused"
-                : owned
-                  ? "In library"
-                  : queued
-                    ? "Downloading"
-                    : "Queued"}
+              : noMatch && !routeProblem
+                ? "Nothing downloaded"
+                : held
+                  ? "Download paused"
+                  : owned
+                    ? "In library"
+                    : queued
+                      ? "Downloading"
+                      : "Queued"}
         </strong>
       </div>
       <p>{message}</p>

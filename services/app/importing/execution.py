@@ -71,6 +71,10 @@ class AlreadyOwned(PublicationError):
     pass
 
 
+# Keep trying a library server that is down for this long before asking for help.
+UNREACHABLE_WINDOW = timedelta(hours=24)
+
+
 async def context(db, entry, token, *, lock=False):
     run = await db.get(ImportRun, entry.run_id)
     plan = await db.get(FrozenImportPlan, run.plan_id)
@@ -1115,7 +1119,19 @@ async def execute(operation_id: UUID, *, client_factory=None, checkpoint=lambda 
                 and current.published_at
                 and datetime.now(UTC) - current.published_at < timedelta(minutes=30)
             )
-        await finish_state(entry_id, token, "awaiting-library" if waiting else "held", message)
+            # Nothing is in the library yet, so a server that is down can simply come back.
+            unreachable = (
+                transient
+                and error.kind != FailureKind.UNCERTAIN
+                and not current.published_at
+                and datetime.now(UTC) - current.created_at < UNREACHABLE_WINDOW
+            )
+        await finish_state(
+            entry_id,
+            token,
+            "awaiting-library" if waiting else "queued" if unreachable else "held",
+            f"{message} This import will retry." if unreachable else message,
+        )
 
 
 async def _optimize_confirmed_item(spec, asset_id) -> None:
@@ -1160,5 +1176,6 @@ async def _optimize_confirmed_item(spec, asset_id) -> None:
                 updated_files.append(file_copy)
             asset.files = updated_files
     except Exception:
-        logger.warning("Failed to refresh asset metadata after optimization for %s", asset_id, exc_info=True)
-
+        logger.warning(
+            "Failed to refresh asset metadata after optimization for %s", asset_id, exc_info=True
+        )

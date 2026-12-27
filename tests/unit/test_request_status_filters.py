@@ -47,7 +47,7 @@ def test_filter_page_stops_at_the_page_or_the_scan_budget():
 
 def test_committed_release_without_a_transfer_matches_downloading():
     card = _card(state="wanted", next_action="downloads")
-    assert _chip(card, card.targets[0]) == "downloading"
+    assert _chip(card, card.targets[0]) == "preparing-download"
     assert _matches_card(card, "downloading")
 
 

@@ -63,13 +63,13 @@ test("uncertain and held transfers need attention rather than claiming to downlo
   }
 });
 
-test("a committed selection with no transfer yet is Downloading", () => {
+test("a chosen release with no transfer is not Downloading", () => {
   assert.equal(
     statusLabel(active, {
       state: "wanted",
       next_action: "downloads",
     }),
-    "Downloading",
+    "Queued",
   );
 });
 

@@ -61,6 +61,9 @@ def hashes(selection):
     return {value for value in (descriptor.infohash_v1, descriptor.infohash_v2) if value}
 
 
+CONFLICT = "An existing transfer conflicts with this new attempt; it was not adopted"
+
+
 def identities(selection):
     descriptor = selection.frozen["descriptor"]
     if descriptor.get("parser") == "slskd-file-list" or descriptor.get("protocol") == "nzb":
@@ -897,7 +900,7 @@ async def run(identifier):
                 if states:
                     raise AdapterError(
                         FailureKind.UNCERTAIN,
-                        "An existing transfer conflicts with this new attempt; it was not adopted",
+                        CONFLICT,
                     )
                 storage = await capacity.observe_download(frozen)
                 async with session_factory()() as db, db.begin():

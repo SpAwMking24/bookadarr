@@ -280,9 +280,11 @@ async def evaluate_acquisition(operation_id: str) -> None:
 @tasks.periodic(cron="*/5 * * * *")
 @tasks.task(name="acquisition.reconcile", queue="acquisition", retry=3)
 async def reconcile_acquisition(timestamp: int) -> None:
+    from app.domain import stranded_downloads
     from app.domain.acquisition import reconcile_requests
 
     await reconcile_requests()
+    await stranded_downloads.run()
 
 
 @tasks.periodic(cron="*/5 * * * *")

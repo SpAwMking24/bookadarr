@@ -62,7 +62,7 @@ export function statusLabel(request: StatusRequest, target: StatusTarget) {
     target.next_action === "downloads" &&
     target.attempt_state !== "cancelled"
   )
-    return "Downloading";
+    return "Queued";
   if (target.selection_status === "searching") return "Searching sources";
   if (target.selection_status === "waiting") return "Waiting for source";
   if (target.selection_status === "scheduled") return "Request queued";

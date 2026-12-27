@@ -481,7 +481,7 @@ def _status_filters(status: RequestStatus):
 
 
 def _committed_selection():
-    """A committed release is Downloading on the card before any transfer exists."""
+    """A committed release stays under Downloading before any transfer exists."""
     return exists(
         select(AcquisitionSelection.id).where(
             AcquisitionSelection.intent_id == AcquisitionIntent.id,
@@ -569,7 +569,7 @@ def _chip(card, target) -> str:
     if target.state == "satisfied":
         return "in-library"
     if target.next_action == "downloads" and target.attempt_state != "cancelled":
-        return "downloading"
+        return "preparing-download"
     if getattr(target, "selection_status", None) == "held":
         return "needs-review"
     if getattr(target, "selection_status", None) == "failed":
@@ -618,7 +618,13 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
     selection_id = await db.scalar(
         select(AcquisitionSelection.id)
         .where(
-            AcquisitionSelection.target_id == row.id,
+            or_(
+                AcquisitionSelection.target_id == row.id,
+                # Two requests for one book share a download, so both show its progress.
+                (AcquisitionSelection.reservation_id == row.reservation_id)
+                & (AcquisitionSelection.state == "committed")
+                & (AcquisitionSelection.owner_id == intent.owner_id),
+            ),
             or_(
                 AcquisitionSelection.state.in_(["prepared", "committed", "fulfilled"]),
                 exists().where(DownloadRecovery.selection_id == AcquisitionSelection.id),

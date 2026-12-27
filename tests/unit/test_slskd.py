@@ -20,6 +20,7 @@ from app.adapters.slskd import (
 )
 from app.domain.audio_manifest import distinct_numbered_tracks
 from app.domain.automatic_eligibility import eligibility
+from app.domain.automatic_selection import same_saved_release
 from app.domain.download_attempts import transfer_stage
 from app.domain.downloaders import mapped_path
 from app.domain.release_profiles import ReleasePreferences
@@ -165,6 +166,28 @@ def test_opus_folders_are_classified_as_audio_and_eligible():
 )
 def test_track_numbers_count_before_or_after_the_book_title(names, accepted):
     assert distinct_numbered_tracks(names, "Shock Wave") is accepted
+
+
+def test_a_folder_found_again_by_a_later_search_is_the_same_release():
+    def found(search_id, size=20, **peer):
+        return group_responses(
+            [
+                {
+                    "username": "reader",
+                    "files": [{"filename": "Harbor/Harbor.m4b", "size": size}],
+                    **peer,
+                }
+            ],
+            search_id=search_id,
+            observed_at=datetime.now(UTC),
+            title="Harbor",
+            authors=["Writer"],
+        )[0]
+
+    first = found("search-1", queueLength=0, uploadSpeed=10, hasFreeUploadSlot=True)
+    later = found("search-2", queueLength=7, uploadSpeed=99, hasFreeUploadSlot=False)
+    assert same_saved_release(first, later)
+    assert not same_saved_release(first, found("search-2", size=21))
 
 
 def test_a_cut_off_or_locked_folder_is_not_an_automatic_grab():

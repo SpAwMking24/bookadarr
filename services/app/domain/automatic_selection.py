@@ -106,6 +106,29 @@ class AutomaticSelectionInput(BaseModel):
         return self
 
 
+# Counts, timestamps and Soulseek's per-search peer state change between searches of
+# the same release. They say nothing about which book it is.
+VOLATILE_RELEASE_FIELDS = {
+    "observed_at",
+    "seeders",
+    "leechers",
+    "snatches",
+    "uploaded_at",
+    "description",
+    "media_info",
+    "search_id",
+    "queue_length",
+    "upload_speed",
+    "free_upload_slot",
+}
+
+
+def same_saved_release(saved, fresh):
+    return saved.model_dump(exclude=VOLATILE_RELEASE_FIELDS) == fresh.model_dump(
+        exclude=VOLATILE_RELEASE_FIELDS
+    )
+
+
 def release_value(row):
     return parse_release(row.source_key, row.release_snapshot)
 
@@ -1060,18 +1083,7 @@ async def run(identifier):
                     )
                 # Existing artifact snapshots are immutable. Metadata changes require
                 # review; fluctuating counts/timestamps cannot change book identity.
-                excluded = {
-                    "observed_at",
-                    "seeders",
-                    "leechers",
-                    "snatches",
-                    "uploaded_at",
-                    "description",
-                    "media_info",
-                }
-                if release_value(artifact).model_dump(exclude=excluded) != fresh.model_dump(
-                    exclude=excluded
-                ):
+                if not same_saved_release(release_value(artifact), fresh):
                     reasons.append(
                         "Source metadata differs from the saved artifact; review this release"
                     )

@@ -1,0 +1,98 @@
+.app-shell .release-calendar {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.release-calendar .explore-view-heading {
+  margin: 0;
+}
+.release-calendar .calendar-filters {
+  margin: 0;
+}
+.release-calendar .calendar-watch {
+  margin: 0;
+  padding: 4px 0 12px;
+}
+.release-calendar .release-day-card {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 6px 0;
+}
+.release-calendar .release-day-card-actions,
+.release-calendar .release-day-card .quick-add {
+  align-items: flex-start;
+  max-width: 100%;
+}
+.release-calendar .release-day-card .quick-add-formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.release-calendar .release-agenda h2 {
+  margin: 8px 0;
+}
+.release-calendar .release-day-card-main:hover .release-day-card-title {
+  color: var(--accent);
+}
+.app-shell .release-calendar .calendar-filters button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.calendar-filters,
+.calendar-watch form,
+.watch-rules {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0;
+}
+.calendar-filters button,
+.watch-rules button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: 8px 12px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.calendar-filters button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.calendar-watch {
+  padding: 10px 0 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 12px;
+}
+.calendar-watch summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+.calendar-watch form input {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.calendar-watch form select {
+  width: auto;
+  max-width: 100%;
+}
+.release-agenda h2 {
+  font-size: 16px;
+  margin: 22px 0 8px;
+}
+.release-agenda .release-day-card {
+  max-width: 760px;
+}
+@media (max-width: 540px) {
+  .calendar-watch form input {
+    flex-basis: 100%;
+  }
+  .calendar-filters button {
+    padding: 7px 9px;
+  }
+}

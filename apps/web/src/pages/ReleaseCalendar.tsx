@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { FilterSearch } from "../components/SectionSearch";
+import "./calendar.css";
 import { api, result } from "../api/client";
 import type { components } from "../api/schema";
 import { Loading, Notice } from "../components";
@@ -13,6 +15,121 @@ import BookLink from "../components/BookLink";
 
 type Entry = components["schemas"]["ReleaseEntry"];
 type Month = components["schemas"]["ReleaseMonth"];
+type Rule = components["schemas"]["WatchRule"];
+const formats = {
+  ebook: "Ebook",
+  audio: "Audiobook",
+  podcast: "Podcast",
+  work: "Publication",
+};
+const fields = {
+  author: "Author",
+  title: "Book title",
+  genre: "Genre",
+  podcast: "Podcast show",
+  keyword: "Keyword",
+};
+const normal = (s: string) =>
+  s
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[-_]+/g, " ")
+    .trim();
+function matches(entry: Entry, rule: Rule) {
+  const podcast = entry.medium === "podcast";
+  const values = {
+    author: podcast ? [] : entry.authors,
+    title: podcast ? [] : [entry.title],
+    genre: entry.genres || [],
+    podcast: podcast ? entry.authors : [],
+    keyword: [entry.title, ...entry.authors, ...(entry.genres || [])],
+  };
+  return values[rule.field].some((v) => normal(v).includes(normal(rule.value)));
+}
+
+function WatchEditor({
+  rules,
+  save,
+  busy,
+}: {
+  rules: Rule[];
+  save: (rules: Rule[]) => void;
+  busy: boolean;
+}) {
+  const [field, setField] = useState<Rule["field"]>("author");
+  const [value, setValue] = useState("");
+  const duplicate = rules.some(
+    (r) => r.field === field && normal(r.value) === normal(value),
+  );
+  const allowed = !!normal(value) && !duplicate && !busy && rules.length < 100;
+  return (
+    <details className="calendar-watch">
+      <summary>Manage watchlist ({rules.length})</summary>
+      <p className="muted">
+        Match any rule in the book catalogue or your followed podcasts. Watching
+        does not request downloads.
+      </p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (allowed) {
+            save([...rules, { field, value: value.trim() }]);
+            setValue("");
+          }
+        }}
+      >
+        <select
+          aria-label="Watch by"
+          value={field}
+          onChange={(e) => setField(e.target.value as Rule["field"])}
+        >
+          {Object.entries(fields).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <input
+          aria-label="Watch value"
+          placeholder={
+            {
+              author: "Clive Cussler",
+              title: "Shock Wave",
+              genre: "Thriller",
+              podcast: "Show name",
+              keyword: "Deep sea",
+            }[field]
+          }
+          maxLength={120}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <button className="primary" disabled={!allowed}>
+          Add watch
+        </button>
+      </form>
+      {duplicate && <small>Already on your watchlist.</small>}
+      {rules.length >= 100 && (
+        <small>Remove a rule before adding another.</small>
+      )}
+      <div className="watch-rules">
+        {rules.map((r, i) => (
+          <button
+            key={i}
+            type="button"
+            disabled={busy}
+            aria-label={"Remove " + r.value}
+            onClick={() => save(rules.filter((_, j) => i !== j))}
+          >
+            {fields[r.field]}: {r.value}
+            <X size={14} />
+          </button>
+        ))}
+      </div>
+    </details>
+  );
+}
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAY_TITLES = 4;
@@ -35,7 +152,12 @@ function monthTitle(month: string) {
 }
 
 function entryKey(entry: Entry) {
-  return entry.work_id || `${entry.provider}:${entry.external_id}`;
+  return [
+    entry.medium,
+    entry.work_id || entry.provider,
+    entry.external_id,
+    entry.release_date,
+  ].join(":");
 }
 
 function sameGenres(left: string[], right: string[]) {
@@ -61,7 +183,7 @@ function GenreMenu({
   const labels = selected.map(genreLabel);
   const summary =
     labels.length === 0
-      ? "None selected"
+      ? "All genres"
       : labels.length <= 2
         ? labels.join(", ")
         : `${labels.length} selected`;
@@ -128,6 +250,7 @@ function dayTitle(day: string) {
 }
 
 function entryHref(entry: Entry) {
+  if (entry.podcast_id) return "/podcasts/" + entry.podcast_id;
   if (entry.work_id) return `/books/${entry.work_id}`;
   if (entry.external_id)
     return `/discover/books/hardcover/${encodeURIComponent(entry.external_id)}`;
@@ -225,7 +348,11 @@ function ReleaseCard({
       <span className="release-day-card-copy">
         <span className="release-day-card-title">{entry.title}</span>
         <span>{entry.authors.join(", ") || "Author unknown"}</span>
-        <span className="muted">{basisLabel(entry.basis)}</span>
+        <span className="muted">
+          {entry.medium && entry.medium !== "work"
+            ? formats[entry.medium]
+            : basisLabel(entry.basis)}
+        </span>
         {note && <span className="muted">{note}</span>}
         {status && <span className="muted">{status}</span>}
       </span>
@@ -244,39 +371,41 @@ function ReleaseCard({
       ) : (
         <div className="release-day-card-main">{summary}</div>
       )}
-      {canEdit && (upcoming || entry.followed || canRequest) && (
-        <div className="release-day-card-actions">
-          {(upcoming || entry.followed) && (
-            <FollowRelease
-              canEdit={canEdit}
-              following={entry.followed}
-              workId={entry.work_id}
-              idleLabel={upcoming ? "Request on release day" : "Follow"}
-              activeLabel={upcoming ? "Waiting for release" : "Following"}
-              body={{
-                work_id: entry.work_id,
-                provider: entry.provider === "hardcover" ? "hardcover" : null,
-                external_id: entry.external_id,
-                title: entry.title,
-                authors: entry.authors,
-                cover_url: entry.cover_url,
-                release_date: entry.release_date,
-                basis: entry.basis,
-              }}
-            />
-          )}
-          {canRequest && !upcoming && (
-            <QuickAdd
-              workId={entry.work_id || undefined}
-              resolveWork={
-                entry.provider === "hardcover" && entry.external_id
-                  ? () => importHardcover(entry.external_id!)
-                  : undefined
-              }
-            />
-          )}
-        </div>
-      )}
+      {canEdit &&
+        entry.medium !== "podcast" &&
+        (upcoming || entry.followed || canRequest) && (
+          <div className="release-day-card-actions">
+            {entry.medium !== "ebook" && (upcoming || entry.followed) && (
+              <FollowRelease
+                canEdit={canEdit}
+                following={entry.followed}
+                workId={entry.work_id}
+                idleLabel={upcoming ? "Request on release day" : "Follow"}
+                activeLabel={upcoming ? "Waiting for release" : "Following"}
+                body={{
+                  work_id: entry.work_id,
+                  provider: entry.provider === "hardcover" ? "hardcover" : null,
+                  external_id: entry.external_id,
+                  title: entry.title,
+                  authors: entry.authors,
+                  cover_url: entry.cover_url,
+                  release_date: entry.release_date,
+                  basis: entry.basis,
+                }}
+              />
+            )}
+            {canRequest && !upcoming && (
+              <QuickAdd
+                workId={entry.work_id || undefined}
+                resolveWork={
+                  entry.provider === "hardcover" && entry.external_id
+                    ? () => importHardcover(entry.external_id!)
+                    : undefined
+                }
+              />
+            )}
+          </div>
+        )}
     </article>
   );
 }
@@ -328,12 +457,14 @@ function DayPanel({
           <X size={16} aria-hidden="true" />
         </button>
       </header>
-      {canEdit && upcoming && entries.length > 0 && (
-        <p className="muted release-drawer-note">
-          Request on release day waits until the book is out, then starts
-          searching.
-        </p>
-      )}
+      {canEdit &&
+        upcoming &&
+        entries.some((e) => e.medium !== "podcast" && e.medium !== "ebook") && (
+          <p className="muted release-drawer-note">
+            Request on release day waits until the book is out, then starts
+            searching.
+          </p>
+        )}
       {entries.length === 0 ? (
         <p className="muted">Nothing is scheduled this day.</p>
       ) : (
@@ -452,6 +583,21 @@ export function UpcomingShelf({ canEdit }: { canEdit: boolean }) {
 
 export default function ReleaseCalendar({ canEdit }: { canEdit: boolean }) {
   const cache = useQueryClient();
+  const [params] = useSearchParams();
+  const agenda = params.get("layout") === "agenda";
+  const [search, setSearch] = useState("");
+  const [medium, setMedium] = useState("all");
+  const [only, setOnly] = useState(false);
+  const saveRules = useMutation({
+    mutationFn: async (rules: Rule[]) =>
+      result(await api.PUT("/api/releases/watchlist", { body: { rules } })),
+    onSuccess: async (saved) => {
+      cache.setQueriesData<Month>({ queryKey: ["release-calendar"] }, (old) =>
+        old ? { ...old, rules: saved.rules } : old,
+      );
+      await cache.invalidateQueries({ queryKey: ["release-calendar"] });
+    },
+  });
   const section = useRef<HTMLElement>(null);
   const heldScroll = useRef<number | null>(null);
   const writing = useRef(false);
@@ -483,8 +629,25 @@ export default function ReleaseCalendar({ canEdit }: { canEdit: boolean }) {
   if (data) remembered.current = data;
   const settled = data?.month === month;
   const genreSource = settled ? data : remembered.current;
-  const items = settled ? data?.items || [] : [];
-  const undated = settled ? data?.undated || [] : [];
+  const rules = genreSource?.rules || [];
+  const visible = (entry: Entry) => {
+    if (medium !== "all" && medium !== entry.medium) return false;
+    if (search.trim() && !matches(entry, { field: "keyword", value: search }))
+      return false;
+    const watched = entry.followed || rules.some((r) => matches(entry, r));
+    if (only) return watched;
+    return (
+      !data?.genres?.length ||
+      watched ||
+      entry.medium === "podcast" ||
+      entry.in_library ||
+      entry.provider === "local" ||
+      entry.state ||
+      entry.genres?.some((g) => data?.genres?.includes(g))
+    );
+  };
+  const items = settled ? (data?.items || []).filter(visible) : [];
+  const undated = settled ? (data?.undated || []).filter(visible) : [];
   const byDay = useMemo(() => {
     const grouped = new Map<string, Entry[]>();
     for (const item of items) {
@@ -584,12 +747,20 @@ export default function ReleaseCalendar({ canEdit }: { canEdit: boolean }) {
       aria-label="Upcoming releases"
       aria-busy={!settled && !query.isError}
     >
+      <FilterSearch
+        label="Search releases"
+        value={search}
+        change={(value) => {
+          setSearch(value);
+          setSelectedDay(null);
+        }}
+      />
       <div className="explore-view-heading">
         <div>
           <h1>Calendar</h1>
           <p className="muted">
-            Audiobook release days for the genres you follow. A work date is
-            labeled when the audiobook day is still unknown.
+            Edition dates and episodes from followed podcasts. Publication dates
+            are shown separately when the format is unknown.
           </p>
         </div>
         <div className="release-toolbar">
@@ -626,7 +797,40 @@ export default function ReleaseCalendar({ canEdit }: { canEdit: boolean }) {
           </div>
         </div>
       </div>
-      <Notice error={query.error || saveGenres.error} />
+      <div className="calendar-filters">
+        {Object.entries({
+          all: "All formats",
+          ebook: "Ebooks",
+          audio: "Audiobooks",
+          podcast: "Podcasts",
+        }).map(([key, label]) => (
+          <button
+            key={key}
+            aria-pressed={medium === key}
+            onClick={() => {
+              setMedium(key);
+              setSelectedDay(null);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+        <button
+          aria-pressed={only}
+          onClick={() => {
+            setOnly(!only);
+            setSelectedDay(null);
+          }}
+        >
+          Watchlist only
+        </button>
+      </div>
+      <WatchEditor
+        rules={rules}
+        busy={!settled || saveRules.isPending}
+        save={saveRules.mutate}
+      />
+      <Notice error={query.error || saveGenres.error || saveRules.error} />
       {settled && data?.warning && (
         <p className="notice" role="status">
           {data.warning}
@@ -638,60 +842,82 @@ export default function ReleaseCalendar({ canEdit }: { canEdit: boolean }) {
         </p>
       )}
       {settled && !items.length && !undated.length && (
-        <p className="muted">Nothing is scheduled this month.</p>
+        <p className="muted">No matching releases this month.</p>
       )}
-      <div className="release-weekdays" aria-hidden="true">
-        {WEEKDAYS.map((day) => (
-          <span key={day}>{day}</span>
-        ))}
-      </div>
-      <div className="release-month">
-        {cells.map((cell, index) => {
-          if (!cell)
-            return <div key={`pad-${index}`} className="release-pad" />;
-          const entries = byDay.get(cell.key) || [];
-          const visible =
-            entries.length > DAY_TITLES ? DAY_TITLES - 1 : entries.length;
-          const shown = entries.slice(0, visible);
-          const extra = entries.length - shown.length;
-          const open = selectedDay === cell.key;
-          if (!entries.length) {
-            return (
-              <div key={cell.key} className="release-day">
-                <span className="release-day-number">{cell.day}</span>
-              </div>
-            );
-          }
-          return (
-            <button
-              key={cell.key}
-              id={`release-day-${cell.key}`}
-              type="button"
-              className="release-day"
-              aria-expanded={open}
-              aria-controls="release-day-panel"
-              aria-label={`${dayTitle(cell.key)}, ${entries.length} ${entries.length === 1 ? "release" : "releases"}`}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() =>
-                setSelectedDay((current) =>
-                  current === cell.key ? null : cell.key,
-                )
+      {agenda ? (
+        <div className="release-agenda">
+          {[...byDay.keys()].sort().map((day) => (
+            <section key={day}>
+              <h2>{dayTitle(day)}</h2>
+              {byDay.get(day)!.map((entry) => (
+                <ReleaseCard
+                  key={entryKey(entry)}
+                  entry={entry}
+                  canEdit={false}
+                  upcoming={releaseIsAhead(day)}
+                />
+              ))}
+            </section>
+          ))}
+        </div>
+      ) : (
+        <>
+          <div className="release-weekdays" aria-hidden="true">
+            {WEEKDAYS.map((day) => (
+              <span key={day}>{day}</span>
+            ))}
+          </div>
+          <div className="release-month">
+            {cells.map((cell, index) => {
+              if (!cell)
+                return <div key={`pad-${index}`} className="release-pad" />;
+              const entries = byDay.get(cell.key) || [];
+              const visible =
+                entries.length > DAY_TITLES ? DAY_TITLES - 1 : entries.length;
+              const shown = entries.slice(0, visible);
+              const extra = entries.length - shown.length;
+              const open = selectedDay === cell.key;
+              if (!entries.length) {
+                return (
+                  <div key={cell.key} className="release-day">
+                    <span className="release-day-number">{cell.day}</span>
+                  </div>
+                );
               }
-            >
-              <span className="release-day-number">{cell.day}</span>
-              <span className="release-count">{entries.length}</span>
-              <span className="release-marks">
-                {shown.map((entry) => (
-                  <span key={entryKey(entry)}>{entry.title}</span>
-                ))}
-                {extra > 0 && (
-                  <span className="release-more">+{extra} more</span>
-                )}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+              return (
+                <button
+                  key={cell.key}
+                  id={`release-day-${cell.key}`}
+                  type="button"
+                  className="release-day"
+                  aria-expanded={open}
+                  aria-controls="release-day-panel"
+                  aria-label={`${dayTitle(cell.key)}, ${entries.length} ${entries.length === 1 ? "release" : "releases"}`}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() =>
+                    setSelectedDay((current) =>
+                      current === cell.key ? null : cell.key,
+                    )
+                  }
+                >
+                  <span className="release-day-number">{cell.day}</span>
+                  <span className="release-count">{entries.length}</span>
+                  <span className="release-marks">
+                    {shown.map((entry) => (
+                      <span key={entryKey(entry)}>
+                        {formats[entry.medium] || "Book"} · {entry.title}
+                      </span>
+                    ))}
+                    {extra > 0 && (
+                      <span className="release-more">+{extra} more</span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
       {undated.length > 0 && (
         <button
           id="release-day-undated"

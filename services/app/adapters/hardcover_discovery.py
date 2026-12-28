@@ -48,6 +48,7 @@ class AuthorSummary(BaseModel):
 
 
 class DiscoveryBook(BookData):
+    ebook_edition: bool = False
     release_date: date | None = None
     genres: list[str] = []
     date_basis: Literal["audiobook", "work", "unknown"] = "unknown"
@@ -119,9 +120,7 @@ def book(row, *, release_date=None, genres=None, date_basis="unknown"):
         authors=contributors(row.get("cached_contributors"), "Author"),
         author_profiles=[
             AuthorSummary.model_validate(profile)
-            for profile in author_profiles(
-                row.get("cached_contributors"), row.get("contributions")
-            )
+            for profile in author_profiles(row.get("cached_contributors"), row.get("contributions"))
         ],
         publication_year=year(row.get("release_year")),
         release_date=row.get("release_date") if release_date is None else release_date,
@@ -179,7 +178,19 @@ async def browse(query, shelf, page, today):
 
 
 def _month_query(limit):
-    return HC_UPCOMING.replace("limit: 21", f"limit: {limit}")
+    return (
+        HC_UPCOMING.replace("limit: 21", f"limit: {limit}")
+        .replace("UpcomingAudio", "CalendarEditions")
+        .replace(
+            "reading_format_id: {_eq: 2}",
+            """_or: [
+            {reading_format_id: {_eq: 2}},
+            {reading_format: {format: {_ilike: "ebook"}}},
+            {reading_format: {format: {_ilike: "e-book"}}}
+        ]""",
+        )
+        .replace("id release_date\n  book", "id release_date reading_format { format }\n  book")
+    )
 
 
 async def _edition_page(query, statement, start, end, offset, limit):
@@ -212,17 +223,22 @@ async def _edition_page(query, statement, start, end, offset, limit):
         if parent.get("canonical_id"):
             continue
         external = identifier("hardcover", str(parent.get("id")))
-        if external in seen:
+        ebook = ((row.get("reading_format") or {}).get("format") or "").casefold() in {
+            "ebook",
+            "e-book",
+        }
+        if (external, ebook) in seen:
             continue
-        seen.add(external)
+        seen.add((external, ebook))
         books.append(
             book(
                 parent,
                 release_date=edition_day,
                 genres=genres_from_tags(parent.get("cached_tags")),
-                date_basis="audiobook",
+                date_basis="unknown" if ebook else "audiobook",
             )
         )
+        books[-1].ebook_edition = ebook
     return books[:limit], len(rows) > limit
 
 
@@ -236,7 +252,7 @@ async def upcoming(query, start, end, page):
 
 
 async def upcoming_month(query, start, end):
-    """Every audiobook edition in the month, walked in large pages."""
+    """Keep the first date for each work and format independently."""
     items = []
     seen = set()
     offset = 0
@@ -244,9 +260,10 @@ async def upcoming_month(query, start, end):
         for _ in range(20):
             books, has_more = await _edition_page(query, _month_query(101), start, end, offset, 100)
             for value in books:
-                if value.external_id in seen:
+                key = (value.external_id, value.ebook_edition)
+                if key in seen:
                     continue
-                seen.add(value.external_id)
+                seen.add(key)
                 items.append(value)
             if not has_more:
                 return DiscoveryBatch(items=items, has_more=False)

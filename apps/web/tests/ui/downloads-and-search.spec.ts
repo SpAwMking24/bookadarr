@@ -12,6 +12,82 @@ const work = {
 };
 const profile = { id: null, generation: 0, preferences: {} };
 
+test("calendar separates dates and saves personal watch rules", async ({
+  page,
+}, info) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem("bookadarr:opened", "1"),
+  );
+  let rules: unknown[] = [];
+  await page.route("**/api/**", (r) => {
+    const url = new URL(r.request().url());
+    const month = url.searchParams.get("month");
+    if (url.pathname === "/api/releases/watchlist") {
+      rules = r.request().postDataJSON().rules;
+      return r.fulfill({ json: { rules } });
+    }
+    if (url.pathname === "/api/releases/calendar") {
+      const base = {
+        title: "Blue Gold",
+        authors: ["Clive Cussler"],
+        external_id: "1",
+        provider: "hardcover",
+        genres: ["thriller"],
+        basis: "unknown",
+      };
+      return r.fulfill({
+        json: {
+          month,
+          genres: ["thriller"],
+          choices: ["thriller"],
+          rules,
+          undated: [],
+          items: [
+            { ...base, release_date: month + "-05", medium: "ebook" },
+            {
+              ...base,
+              release_date: month + "-14",
+              medium: "audio",
+              basis: "audiobook",
+            },
+            {
+              ...base,
+              release_date: month + "-19",
+              medium: "podcast",
+              podcast_id: "show",
+              title: "Diving deep",
+              authors: ["Ocean radio"],
+            },
+          ],
+        },
+      });
+    }
+    return r.fulfill({ json: common(url.pathname) });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/discover?view=calendar&layout=agenda");
+  await expect(page.locator(".release-day-card")).toHaveCount(3);
+  await page.getByText("Manage watchlist", { exact: false }).click();
+  await page.getByLabel("Watch value").fill("Cussler");
+  await page.getByRole("button", { name: "Add watch" }).click();
+  await expect(page.getByLabel("Remove Cussler")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Watchlist only" }).click();
+  await expect(page.locator(".release-day-card")).toHaveCount(2);
+  await page.getByRole("button", { name: "Ebooks", exact: true }).click();
+  await expect(page.locator(".release-day-card")).toHaveCount(1);
+  await expect(page.locator(".release-day-card")).toContainText("Ebook");
+  await page.screenshot({ path: info.outputPath("calendar.png") });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.getByText("Manage watchlist", { exact: false }).click();
+  await page.getByLabel("Remove Cussler").click();
+  await expect(page.locator(".release-day-card")).toHaveCount(0);
+});
+
 test("section toolbar fits phones and desktop", async ({ page }, info) => {
   test.setTimeout(90000);
   await page.addInitScript(() =>

@@ -4973,6 +4973,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/releases/watchlist": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Save Watchlist */
+    put: operations["save_watchlist_api_releases_watchlist_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/releases/genres": {
     parameters: {
       query?: never;
@@ -12752,6 +12769,14 @@ export interface components {
     };
     /** ReleaseEntry */
     ReleaseEntry: {
+      /**
+       * Medium
+       * @default work
+       * @enum {string}
+       */
+      medium: "ebook" | "audio" | "podcast" | "work";
+      /** Podcast Id */
+      podcast_id?: string | null;
       /** Work Id */
       work_id?: string | null;
       /**
@@ -12791,6 +12816,8 @@ export interface components {
     };
     /** ReleaseMonth */
     ReleaseMonth: {
+      /** Rules */
+      rules?: components["schemas"]["WatchRule"][];
       /** Month */
       month: string;
       /** Genres */
@@ -14951,6 +14978,21 @@ export interface components {
       owned: boolean;
       /** Needs Review */
       needs_review: boolean;
+    };
+    /** WatchRule */
+    WatchRule: {
+      /**
+       * Field
+       * @enum {string}
+       */
+      field: "author" | "title" | "genre" | "podcast" | "keyword";
+      /** Value */
+      value: string;
+    };
+    /** Watchlist */
+    Watchlist: {
+      /** Rules */
+      rules: components["schemas"]["WatchRule"][];
     };
     /** Window */
     Window: {
@@ -25667,6 +25709,39 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ProfileSnapshot"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  save_watchlist_api_releases_watchlist_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Watchlist"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Watchlist"];
         };
       };
       /** @description Validation Error */

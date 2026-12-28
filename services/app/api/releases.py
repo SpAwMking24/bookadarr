@@ -1,6 +1,6 @@
 """Upcoming releases, the month calendar, and monitored requests."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from typing import Literal
 from uuid import UUID
 
@@ -14,7 +14,16 @@ from app.adapters.librofm import LibroHit
 from app.api.dependencies import CurrentUser, Database, Member
 from app.api.discovery import DiscoveryShelf, project
 from app.api.metadata import accessible_work, adapter_http_error, current_actor, provider_call
-from app.db.models import MonitoredRelease, Operation, Work, WorkMetadataSource
+from app.db.models import (
+    DiscoveryLayout,
+    MonitoredRelease,
+    Operation,
+    Podcast,
+    PodcastEpisode,
+    PodcastFollow,
+    Work,
+    WorkMetadataSource,
+)
 from app.domain.acquisition import RequestOptions
 from app.domain.availability import availability_for
 from app.domain.catalog_bindings import displayed_provider_works
@@ -56,6 +65,8 @@ class GenreInput(BaseModel):
 
 
 class ReleaseEntry(BaseModel):
+    medium: Literal["ebook", "audio", "podcast", "work"] = "work"
+    podcast_id: UUID | None = None
     work_id: UUID | None = None
     provider: Literal["hardcover", "local", "librofm"]
     external_id: str | None = None
@@ -70,7 +81,29 @@ class ReleaseEntry(BaseModel):
     state: str | None = None
 
 
+class WatchRule(BaseModel):
+    field: Literal["author", "title", "genre", "podcast", "keyword"]
+    value: str = Field(min_length=1, max_length=120, pattern=r"\S")
+
+
+class Watchlist(BaseModel):
+    rules: list[WatchRule] = Field(max_length=100)
+
+
+@router.put("/watchlist", response_model=Watchlist)
+async def save_watchlist(body: Watchlist, user: CurrentUser, db: Database):
+    await transaction_lock(db, f"discovery-layout:{user.id}")
+    row = await db.get(DiscoveryLayout, user.id)
+    if not row:
+        row = DiscoveryLayout(user_id=user.id)
+        db.add(row)
+    row.preferences = {**(row.preferences or {}), "release_watch": body.model_dump()["rules"]}
+    await db.commit()
+    return body
+
+
 class ReleaseMonth(BaseModel):
+    rules: list[WatchRule] = Field(default_factory=list)
     month: str
     genres: list[str]
     choices: list[str]
@@ -138,6 +171,7 @@ def _month(value: str, today):
 def _entry(item) -> ReleaseEntry:
     day = item.get("release_date")
     return ReleaseEntry(
+        medium=item.get("medium") or ("audio" if item.get("basis") == "audiobook" else "work"),
         work_id=item.get("work_id"),
         provider=item.get("provider") or "local",
         external_id=item.get("external_id"),
@@ -177,6 +211,35 @@ async def update_genres(body: GenreInput, user: Member, db: Database):
     return GenrePreferences(selected=selected, choices=list(GENRES))
 
 
+async def podcast_entries(db, user_id, start, end):
+    rows = await db.execute(
+        select(Podcast, PodcastEpisode)
+        .join(PodcastEpisode, PodcastEpisode.podcast_id == Podcast.id)
+        .join(PodcastFollow, PodcastFollow.podcast_id == Podcast.id)
+        .where(
+            PodcastFollow.user_id == user_id,
+            PodcastEpisode.published_at >= datetime.combine(start, time.min, UTC),
+            PodcastEpisode.published_at < datetime.combine(end + timedelta(days=1), time.min, UTC),
+        )
+        .order_by(PodcastEpisode.published_at)
+    )
+    return [
+        ReleaseEntry(
+            medium="podcast",
+            provider="local",
+            podcast_id=show.id,
+            external_id=str(episode.id),
+            title=episode.title,
+            authors=[show.title],
+            genres=[show.category] if show.category else [],
+            cover_url=episode.artwork_url or show.artwork_url,
+            release_date=episode.published_at.astimezone(UTC).date().isoformat(),
+            basis="unknown",
+        )
+        for show, episode in rows
+    ]
+
+
 @router.get("/calendar", response_model=ReleaseMonth)
 async def calendar(
     user: CurrentUser,
@@ -185,9 +248,11 @@ async def calendar(
 ):
     today = datetime.now(UTC).date()
     start, end = _month(month, today)
+    layout = await db.get(DiscoveryLayout, user.id)
     selected = await saved_genres(db, user.id)
     user_id = user.id
     result = ReleaseMonth(
+        rules=(layout.preferences or {}).get("release_watch", []) if layout else [],
         month=f"{start.year:04d}-{start.month:02d}",
         genres=selected,
         choices=list(GENRES),
@@ -196,56 +261,51 @@ async def calendar(
         page=1,
     )
     discover = []
-    if selected:
-        from app.api.metadata import resolve_catalog_account
+    ebooks = []
+    from app.api.metadata import resolve_catalog_account
 
-        account, _ = await resolve_catalog_account(db, user.id)
-        if not account or not account.enabled:
-            result.status = "not-connected"
-            result.warning = (
-                "Connect Hardcover to browse upcoming releases. Books you follow still show."
-            )
-        else:
-            try:
-                batch, result.stale, result.warning = await provider_call(
-                    db, user_id, "hardcover", "upcoming_month", start, end
-                )
-                user = await current_actor(db, user_id)
-                linked = await displayed_provider_works(db, user, "hardcover", batch.items)
-                owned = await availability_for(
-                    db, user, list({work.id for work in linked.values()})
-                )
-                for book in batch.items:
-                    work = linked.get(("hardcover", book.external_id))
-                    info = owned.get(work.id) if work else None
-                    discover.append(
-                        {
-                            "work_id": work.id if work else None,
-                            "external_id": book.external_id,
-                            "provider": "hardcover",
-                            "title": book.title,
-                            "authors": book.authors,
-                            "cover_url": book.cover_url,
-                            "release_date": book.release_date,
-                            "basis": book.date_basis,
-                            "followed": False,
-                            "in_library": bool(
-                                info
-                                and (info.audio if book.date_basis == "audiobook" else info.owned)
-                            ),
-                            "genres": book.genres,
-                            "state": None,
-                        }
-                    )
-                if batch.warning and not result.warning:
-                    result.warning = batch.warning
-                result.has_more = False
-            except AdapterError as error:
-                result.status = "unavailable"
-                result.warning = str(error)
-                user = await current_actor(db, user_id)
+    account, _ = await resolve_catalog_account(db, user.id)
+    if not account or not account.enabled:
+        result.status = "not-connected"
+        result.warning = (
+            "Connect a book catalogue for new editions. Followed books and podcasts still show."
+        )
     else:
-        result.warning = "Choose genres to see upcoming releases. Books you follow still show."
+        try:
+            batch, result.stale, result.warning = await provider_call(
+                db, user_id, "hardcover", "upcoming_month", start, end
+            )
+            user = await current_actor(db, user_id)
+            linked = await displayed_provider_works(db, user, "hardcover", batch.items)
+            owned = await availability_for(db, user, list({work.id for work in linked.values()}))
+            for book in batch.items:
+                work = linked.get(("hardcover", book.external_id))
+                info = owned.get(work.id) if work else None
+                ebook = book.ebook_edition
+                (ebooks if ebook else discover).append(
+                    {
+                        "medium": "ebook" if ebook else "audio",
+                        "work_id": work.id if work else None,
+                        "external_id": book.external_id,
+                        "provider": "hardcover",
+                        "title": book.title,
+                        "authors": book.authors,
+                        "cover_url": book.cover_url,
+                        "release_date": book.release_date,
+                        "basis": book.date_basis,
+                        "followed": False,
+                        "in_library": bool(info and (info.ebook if ebook else info.audio)),
+                        "genres": book.genres,
+                        "state": None,
+                    }
+                )
+            if batch.warning and not result.warning:
+                result.warning = batch.warning
+            result.has_more = False
+        except AdapterError as error:
+            result.status = "unavailable"
+            result.warning = str(error)
+            user = await current_actor(db, user_id)
     if result.status != "unavailable":
         user = await current_actor(db, user_id)
     personal = await personal_entries(db, user, start, end)
@@ -253,8 +313,10 @@ async def calendar(
         await db.commit()
         user = await current_actor(db, user_id)
         personal = await personal_entries(db, user, start, end)
-    merged = merge_month(personal, discover, selected)
+    # Edition dates must never replace a different format's monitoring date.
+    merged = merge_month([*personal, *discover], [], []) + ebooks
     result.items = [_entry(item) for item in merged if item.get("release_date")]
+    result.items.extend(await podcast_entries(db, user_id, start, end))
     result.undated = [_entry(item) for item in merged if not item.get("release_date")]
     return result
 

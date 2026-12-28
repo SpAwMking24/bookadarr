@@ -6,6 +6,8 @@ This update brings podcasts into your library and makes it easier to follow an a
 
 ### Discover and follow
 
+- See separate ebook and audiobook dates and episodes from followed podcast feeds in Calendar. Switch between month and agenda views, or save a personal watchlist by author, title, genre, podcast show or keyword.
+
 - Search for podcasts, follow shows, resume playback and save episodes for offline listening.
 - Preview books as you type. Check the cover, synopsis, series and available formats before adding anything.
 - Follow an author in three steps: choose books, set download preferences and review the list. Skip formats already in your library and keep watching for new books.

@@ -209,6 +209,21 @@ async def test_upcoming_rejects_a_date_outside_the_month_and_an_unknown_tag_shap
         await unknown.upcoming(date(2026, 10, 1), date(2026, 10, 31), 1)
 
 
+async def test_calendar_keeps_ebook_and_audio_for_the_same_book():
+    async def request(method, path, *, json):
+        return {
+            "data": {
+                "editions": [
+                    {**edition(1, "2026-10-02"), "reading_format": {"format": "E-Book"}},
+                    {**edition(1, "2026-10-04"), "reading_format": {"format": "Audiobook"}},
+                ]
+            }
+        }
+
+    batch = await Hardcover(request).upcoming_month(date(2026, 10, 1), date(2026, 10, 31))
+    assert [(b.ebook_edition, b.release_date.day) for b in batch.items] == [(True, 2), (False, 4)]
+
+
 async def test_upcoming_month_walks_every_page_and_keeps_the_first_edition():
     calls = []
 

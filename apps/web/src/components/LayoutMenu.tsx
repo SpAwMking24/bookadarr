@@ -19,6 +19,8 @@ export default function LayoutMenu({
   const menu = useRef<HTMLDetailsElement>(null);
   const { pathname } = useLocation();
   const [params, setParams] = useSearchParams();
+  const calendar =
+    pathname === "/discover" && params.get("view") === "calendar";
   const update = (name: string, value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(name, value);
@@ -52,7 +54,19 @@ export default function LayoutMenu({
       </summary>
       <div className="layout-menu-panel">
         <strong>Customise view</strong>
-        {area && <LayoutChoice area={area} />}
+        {area && !calendar && <LayoutChoice area={area} />}
+        {calendar && (
+          <label>
+            Calendar layout
+            <select
+              value={params.get("layout") || "month"}
+              onChange={(e) => update("layout", e.target.value)}
+            >
+              <option value="month">Month</option>
+              <option value="agenda">Agenda</option>
+            </select>
+          </label>
+        )}
         {pathname === "/requests" && (
           <>
             <label>

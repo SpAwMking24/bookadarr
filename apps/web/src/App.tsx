@@ -520,7 +520,13 @@ function Shell({ auth }: { auth: Auth }) {
                 (location.pathname === "/discover" &&
                   !new URLSearchParams(location.search).has("list") &&
                   !new URLSearchParams(location.search).has("shelf") &&
-                  ["home", "collections", "awards", "podcasts"].includes(
+                  [
+                    "home",
+                    "collections",
+                    "awards",
+                    "podcasts",
+                    "calendar",
+                  ].includes(
                     new URLSearchParams(location.search).get("view") || "home",
                   )) ||
                 location.pathname === "/podcasts" ||

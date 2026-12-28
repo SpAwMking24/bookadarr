@@ -1,5 +1,7 @@
 import { expect, test } from "../fixtures";
 
+test.use({ serviceWorkers: "block" });
+
 test("library browsing searches books and preserves filters through navigation", async ({
   page,
 }, testInfo) => {
@@ -9,13 +11,14 @@ test("library browsing searches books and preserves filters through navigation",
   const first = {
     id: "book-1",
     title: "A Wizard of Earthsea",
+    versions: [],
     authors: ["Ursula Le Guin"],
     library_id: "11111111-1111-4111-8111-111111111111",
     availability: { owned: true, ebook: true, audio: false, stale: false },
   };
   await page.route("**/api/**", (route) => {
     const url = new URL(route.request().url());
-    let data: unknown = {};
+    let data: unknown = { items: [], total: 0, groups: [], members: [] };
     if (url.pathname === "/api/auth/me")
       data = {
         user: {
@@ -63,10 +66,10 @@ test("library browsing searches books and preserves filters through navigation",
   await expect(page).not.toHaveURL(/offset=/);
   await expect(copies.locator(".book-card").first()).toBeVisible();
   await page
-    .getByRole("searchbox", { name: "Search your library" })
+    .getByRole("combobox", { name: "Search your library" })
     .fill(first.title);
   await page
-    .getByRole("searchbox", { name: "Search your library" })
+    .getByRole("combobox", { name: "Search your library" })
     .press("Enter");
   await expect(page).toHaveURL(/q=/);
   await expect(copies.locator(".book-card")).toHaveCount(1);
@@ -81,7 +84,7 @@ test("library browsing searches books and preserves filters through navigation",
     .selectOption(first.library_id);
   await expect(page).toHaveURL(new RegExp(`library=${first.library_id}`));
   await expect(
-    page.getByRole("searchbox", { name: "Search your library" }),
+    page.getByRole("combobox", { name: "Search your library" }),
   ).toHaveValue(first.title);
   await expect(
     page.getByRole("button", { name: "Ebooks", exact: true }),

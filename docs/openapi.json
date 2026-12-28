@@ -16257,6 +16257,47 @@
         }
       }
     },
+    "/api/releases/watchlist": {
+      "put": {
+        "tags": [
+          "releases"
+        ],
+        "summary": "Save Watchlist",
+        "operationId": "save_watchlist_api_releases_watchlist_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Watchlist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Watchlist"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/releases/genres": {
       "get": {
         "tags": [
@@ -36885,6 +36926,29 @@
       },
       "ReleaseEntry": {
         "properties": {
+          "medium": {
+            "type": "string",
+            "enum": [
+              "ebook",
+              "audio",
+              "podcast",
+              "work"
+            ],
+            "title": "Medium",
+            "default": "work"
+          },
+          "podcast_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Podcast Id"
+          },
           "work_id": {
             "anyOf": [
               {
@@ -36999,6 +37063,13 @@
       },
       "ReleaseMonth": {
         "properties": {
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/WatchRule"
+            },
+            "type": "array",
+            "title": "Rules"
+          },
           "month": {
             "type": "string",
             "title": "Month"
@@ -42732,6 +42803,51 @@
           "needs_review"
         ],
         "title": "VersionView"
+      },
+      "WatchRule": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "author",
+              "title",
+              "genre",
+              "podcast",
+              "keyword"
+            ],
+            "title": "Field"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "value"
+        ],
+        "title": "WatchRule"
+      },
+      "Watchlist": {
+        "properties": {
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/WatchRule"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Rules"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rules"
+        ],
+        "title": "Watchlist"
       },
       "Window": {
         "properties": {

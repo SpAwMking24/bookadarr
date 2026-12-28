@@ -14,9 +14,9 @@
 
 Search for a title, choose ebook or audio, and Bookadarr finds a matching release, downloads it and adds it to your library. Read, listen or save a copy for a journey. Each person in the household has their own shelves and progress.
 
-## What's new in 1.1.0 development
+## What's new in 1.1.0
 
-These features are available on the `main` image. The [latest stable release](https://github.com/SpAwMking24/bookadarr/releases/latest) is still 1.0.
+See the [1.1.0 release](https://github.com/SpAwMking24/bookadarr/releases/tag/v1.1.0) for the Android APK and release notes. For Docker or TrueNAS, use `ghcr.io/spawmking24/bookadarr:v1.1.0` to stay on this version.
 
 - **Release calendar:** Open **Discover → Calendar** for separate ebook and audiobook dates and episodes from followed podcasts. Choose **Customise view → Agenda** for a chronological list.
 - **Personal watchlists:** Choose **Manage watchlist**, select author, book title, genre, podcast show or keyword, then **Add watch**. Turn on **Watchlist only** to see matches. Watching a release does not request a download.

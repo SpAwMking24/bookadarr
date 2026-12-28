@@ -1,8 +1,8 @@
 # Bookadarr build notes
 
-## 1.1.0 · Development build · 28 December 2026
+## 1.1.0 · 28 December 2026
 
-This development build adds a release calendar, personal watchlists and guided author downloads. The calendar tracks releases without requesting them, while author lists can automatically download the formats you choose.
+Bookadarr 1.1.0 adds a release calendar, personal watchlists and guided author downloads. The calendar tracks releases without requesting them, while author lists can automatically download the formats you choose.
 
 ### Discover and follow
 

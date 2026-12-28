@@ -443,26 +443,16 @@ function PolicyEditor({
     },
   });
   const autoActivate = useRef(downloadAll);
-  const autoEmptyReported = useRef(false);
   useEffect(() => {
     // Download all: once the missing books are previewed, queue them without
     // another confirmation. Requests then show every book's progress.
     const data = receipt.data;
-    if (
-      headless &&
-      data &&
-      data.selected === 0 &&
-      !autoEmptyReported.current
-    ) {
-      autoEmptyReported.current = true;
-      onActivated?.(0);
-      return;
-    }
+    // A guided follow also authorizes future matches when the backlog is empty.
     if (
       autoActivate.current &&
       data &&
       data.configuration.mode === "automatic" &&
-      data.selected > 0 &&
+      (data.selected > 0 || (headless && follow && data.selected === 0)) &&
       !activate.isPending &&
       !activate.isSuccess
     ) {

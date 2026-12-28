@@ -1,0 +1,146 @@
+.book-dialog.author-guide {
+  width: min(480px, calc(100vw - 24px));
+  max-height: 92dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.author-guide .book-dialog-content {
+  padding: 20px;
+}
+.author-guide ol,
+.author-guide li,
+.author-guide li span,
+.author-guide .ag-footer,
+.author-guide .ag-options label,
+.author-guide .ag-language {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+.author-guide ol {
+  margin: 0 0 22px;
+  padding: 0;
+  gap: 12px;
+  list-style: none;
+  justify-content: space-between;
+}
+.author-guide li {
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.author-guide li span {
+  width: 23px;
+  height: 23px;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.author-guide li[aria-current] {
+  color: var(--text);
+}
+.author-guide li[aria-current] span,
+.author-guide li[data-complete="true"] span {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+}
+.author-guide h2 {
+  font-size: 20px;
+  margin: 0 0 10px;
+  outline: none;
+  line-height: 1.25;
+}
+.author-guide form {
+  display: grid;
+  gap: 14px;
+}
+.author-guide form p {
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 0;
+  color: var(--muted);
+}
+.author-guide form p[role="alert"] {
+  color: var(--text);
+}
+.author-guide .ag-options {
+  display: grid;
+  gap: 5px;
+}
+.author-guide .ag-options label {
+  padding: 9px 12px;
+  gap: 11px;
+  font-size: 14px;
+  min-height: 42px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  color: var(--text);
+}
+.author-guide .ag-options label:has(input:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+.author-guide .ag-options input {
+  margin: 0;
+  min-height: 0;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+.author-guide .ag-options input[type="radio"] {
+  margin-left: auto;
+}
+.author-guide .ag-language,
+.author-guide .ag-footer {
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+.author-guide .ag-language input {
+  width: 84px;
+  text-align: center;
+}
+.author-guide dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px 20px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.author-guide dt {
+  color: var(--muted);
+}
+.author-guide dd {
+  margin: 0;
+  font-weight: 600;
+}
+.author-guide .ag-footer {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.author-guide .ag-footer button {
+  min-height: 42px;
+  padding-inline: 18px;
+  font-size: 14px;
+}
+@media (max-width: 400px) {
+  .author-guide .book-dialog-content {
+    padding: 14px;
+  }
+  .author-guide ol {
+    gap: 4px;
+    margin-bottom: 16px;
+  }
+  .author-guide li {
+    gap: 4px;
+    font-size: 12px;
+  }
+  .author-guide li span {
+    width: 19px;
+    height: 19px;
+  }
+}

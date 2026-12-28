@@ -6,13 +6,13 @@ import {
 } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
-import ListPolicy from "../pages/ListPolicy";
-import { BookOpen, Check, Download, Headphones, Plus } from "lucide-react";
+import { Check, Download, Plus } from "lucide-react";
+import AuthorGuide from "./AuthorGuide";
 import { api, ApiError, result } from "../api/client";
 import type { components } from "../api/schema";
 
 type CatalogFollow = components["schemas"]["CatalogFollowView"];
-const followDefaults: components["schemas"]["FollowFilters"] = {
+export const followDefaults: components["schemas"]["FollowFilters"] = {
   compilations: false,
   box_sets: false,
   anthologies: false,
@@ -43,6 +43,7 @@ export default function FollowCatalog({
   iconOnly?: boolean;
 }) {
   const followedButton = useRef<HTMLButtonElement>(null);
+  const [guide, setGuide] = useState(false);
   const cache = useQueryClient();
   const query = useFollowing();
   const mutationKey = ["follow-catalog", kind, externalId];
@@ -100,6 +101,19 @@ export default function FollowCatalog({
   const error = follow.error || unfollow.error || query.error;
   return (
     <span className="catalog-follow-control">
+      {guide && (
+        <AuthorGuide
+          name={name}
+          externalId={externalId}
+          initial={followDefaults}
+          close={() => {
+            setGuide(false);
+            requestAnimationFrame(() =>
+              followedButton.current?.focus({ preventScroll: true }),
+            );
+          }}
+        />
+      )}
       {existing && iconOnly ? (
         <button
           ref={followedButton}
@@ -135,7 +149,7 @@ export default function FollowCatalog({
           type="button"
           className={iconOnly ? "primary follow-icon-only" : "primary"}
           disabled={query.isPending || !!query.error || saving}
-          onClick={() => follow.mutate()}
+          onClick={() => (kind === "author" ? setGuide(true) : follow.mutate())}
           aria-label={iconOnly ? "Follow " + name : undefined}
           title={iconOnly ? "Follow " + name : undefined}
         >
@@ -180,139 +194,33 @@ export function DownloadAllChoice({
   externalId: string;
   name: string;
 }) {
-  const cache = useQueryClient();
   const query = useFollowing();
   const follow = query.data?.find(
     (f) => f.source_kind === "author" && f.external_id === externalId,
   );
-  const create = useMutation({
-    mutationKey: ["follow-catalog", "author", externalId],
-    mutationFn: async () =>
-      result(
-        await api.POST("/api/following", {
-          body: {
-            source_kind: "author",
-            external_id: Number(externalId),
-            name: name.slice(0, 200),
-            filters: followDefaults,
-          },
-        }),
-      ),
-    onSuccess: (value) => {
-      cache.setQueryData<CatalogFollow[]>(["following"], (old) => [
-        ...(old || []).filter((f) => f.list_id !== value.list_id),
-        value,
-      ]);
-      void cache.invalidateQueries({ queryKey: ["following"] });
-    },
-  });
-  const [medium, setMedium] = useState<"ebook" | "audio" | "both" | null>(null);
-  const [listId, setListId] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [doneCount, setDoneCount] = useState<number | null>(null);
-  const live = useQuery({
-    queryKey: ["following"],
-    queryFn: async () => result(await api.GET("/api/following")),
-    enabled: !!listId && medium !== null,
-    refetchInterval: 1500,
-  });
-  const current = live.data?.find((f) => f.list_id === (listId || ""));
-  const ready =
-    !!current &&
-    current.subscription.enabled &&
-    current.subscription.completeness === "verified-observation";
-  const busy = medium !== null;
-  const disabled = query.isPending || !!query.error || create.isPending || busy;
-  const start = async (value: "ebook" | "audio" | "both") => {
-    setErrorMessage(null);
-    setDoneCount(null);
-    setMedium(value);
-    try {
-      setListId(follow?.list_id || (await create.mutateAsync()).list_id);
-    } catch {
-      setMedium(null);
-      setErrorMessage("Could not start. Try again.");
-    }
-  };
+  const [open, setOpen] = useState(false);
   return (
-    <div
-      className="download-all-bar"
-      role="group"
-      aria-label={"Download all books by " + name}
-    >
-      <span className="download-all-label">
-        <Download size={14} aria-hidden="true" />
-        Download all
-      </span>
-      <div className="download-all-buttons">
-        <button
-          type="button"
-          className="download-all-btn"
-          disabled={disabled}
-          onClick={() => void start("ebook")}
-        >
-          <BookOpen size={13} aria-hidden="true" />
-          Ebooks
-        </button>
-        <button
-          type="button"
-          className="download-all-btn"
-          disabled={disabled}
-          onClick={() => void start("audio")}
-        >
-          <Headphones size={13} aria-hidden="true" />
-          Audiobooks
-        </button>
-        <button
-          type="button"
-          className="download-all-btn download-all-btn-both"
-          disabled={disabled}
-          onClick={() => void start("both")}
-        >
-          Both
-        </button>
-      </div>
-      {busy && (
-        <span className="download-all-status" role="status">
-          Starting…
-        </span>
-      )}
-      {busy && ready && listId && (
-        <ListPolicy
-          key={listId + medium}
-          listId={listId}
-          follow
-          downloadAll
-          medium={medium}
-          headless
-          onActivated={(count) => {
-            setMedium(null);
-            setDoneCount(count ?? 1);
-          }}
-          onError={(message) => {
-            setMedium(null);
-            setErrorMessage(message);
-          }}
+    <>
+      <button
+        type="button"
+        className="reader-action-link"
+        disabled={!query.isSuccess}
+        onClick={() => setOpen(true)}
+      >
+        <Download size={15} aria-hidden />{" "}
+        {follow ? "Follow settings & downloads" : "Download all"}
+      </button>
+      {open && (
+        <AuthorGuide
+          externalId={externalId}
+          name={name}
+          existing={follow}
+          initial={follow?.filters || followDefaults}
+          download
+          close={() => setOpen(false)}
         />
       )}
-      {!busy && doneCount !== null && (
-        <span className="follow-feedback" role="status">
-          {doneCount === 0 ? (
-            "Already in your library."
-          ) : (
-            <>
-              {doneCount} {doneCount === 1 ? "book" : "books"} queued.{" "}
-              <Link to="/requests">View requests</Link>
-            </>
-          )}
-        </span>
-      )}
-      {errorMessage && (
-        <span className="follow-feedback" role="alert">
-          {errorMessage}
-        </span>
-      )}
-    </div>
+    </>
   );
 }
 

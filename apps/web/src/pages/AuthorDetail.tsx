@@ -9,11 +9,7 @@ import { api, result } from "../api/client";
 import { BookCard, Loading, Notice } from "../components";
 import BookCover from "../components/BookCover";
 
-import FollowCatalog, {
-  DownloadAllChoice,
-  useFollowing,
-} from "../components/FollowCatalog";
-import { FollowFilterEditor } from "../components/FollowFilters";
+import FollowCatalog, { DownloadAllChoice } from "../components/FollowCatalog";
 
 export default function AuthorDetail({ canEdit }: { canEdit: boolean }) {
   const { externalId = "" } = useParams();
@@ -51,10 +47,6 @@ function AuthorContent({
     retry: false,
   });
   const author = query.data?.author;
-  const following = useFollowing();
-  const existingFollow = following.data?.find(
-    (f) => f.source_kind === "author" && f.external_id === externalId,
-  );
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, [author?.external_id]);
@@ -138,16 +130,6 @@ function AuthorContent({
                 />
               )}
             </div>
-          )}
-          {canEdit && existingFollow && (
-            <FollowFilterEditor
-              key={
-                existingFollow.list_id +
-                ":" +
-                existingFollow.subscription.generation
-              }
-              follow={existingFollow}
-            />
           )}
         </div>
       </header>

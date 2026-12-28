@@ -337,6 +337,16 @@ async function fixture(page: Page, initiallyFollowing = false) {
   };
 }
 
+async function reviewFollow(page: Page) {
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Next" }).click();
+  await expect(
+    dialog.getByRole("radio", { name: "Follow only" }),
+  ).toBeChecked();
+  await dialog.getByRole("button", { name: "Review" }).click();
+  await dialog.getByRole("button", { name: "Follow author" }).click();
+}
+
 test("author follow verifies catalog, defaults to future only, and keeps exclusions", async ({
   page,
 }, testInfo) => {
@@ -346,24 +356,25 @@ test("author follow verifies catalog, defaults to future only, and keeps exclusi
     .getByRole("button", { name: "Follow author", exact: true })
     .click();
   await expect(page).toHaveURL(/authors\/hardcover\/9$/);
-  const downloadAll = page.locator(".author-books-heading").getByRole("group", {
-    name: "Download all books by Ursula K. Le Guin",
-  });
-  for (const label of ["Ebooks", "Audiobooks", "Both"])
-    await expect(
-      downloadAll.getByRole("button", { name: label, exact: true }),
-    ).toBeVisible();
   const portraitBefore = await page.locator(".author-portrait").boundingBox();
-  await page.getByText("Edit follow filters", { exact: true }).click();
+  expect(state.created).toEqual([]);
   await expect(
-    page.getByRole("checkbox", { name: "Include compilations" }),
+    page.getByRole("checkbox", { name: "Compilations" }),
   ).not.toBeChecked();
   await expect(
-    page.getByRole("checkbox", { name: "Include box sets" }),
+    page.getByRole("checkbox", { name: "Box sets" }),
   ).not.toBeChecked();
   await expect(
-    page.getByRole("checkbox", { name: "Include anthologies" }),
+    page.getByRole("checkbox", { name: "Anthologies" }),
   ).not.toBeChecked();
+  await page
+    .getByRole("dialog")
+    .screenshot({ path: testInfo.outputPath("criteria.png") });
+  await reviewFollow(page);
+  await expect(
+    page.getByRole("button", { name: "Follow settings & downloads" }),
+  ).toBeVisible();
+  expect(state.created).toEqual([9]);
   const portraitAfter = await page.locator(".author-portrait").boundingBox();
   expect(portraitAfter?.y).toBe(portraitBefore?.y);
 
@@ -382,6 +393,105 @@ test("author follow verifies catalog, defaults to future only, and keeps exclusi
     page.getByRole("heading", { name: "Manage following" }),
   ).toHaveCount(0);
 });
+
+for (const selected of [2, 0])
+  test(
+    "download all reviews author criteria before activation with " +
+      selected +
+      " missing books",
+    async ({ page }, testInfo) => {
+      const state = await fixture(page);
+      const writes: string[] = [];
+      page.on("request", (r) => {
+        if (r.method() === "POST") writes.push(new URL(r.url()).pathname);
+      });
+      await page.route("**/api/acquisition/selections/options", (r) =>
+        r.fulfill({
+          json: {
+            downloaders: [
+              {
+                id: "client",
+                ready: true,
+                generation: 1,
+                source_key: "client",
+              },
+            ],
+            destinations: ["audio", "ebook"].map((medium) => ({
+              id: medium,
+              medium,
+              source_key: "client",
+              ready: true,
+              automatic_import_ready: true,
+              revision: 1,
+            })),
+          },
+        }),
+      );
+      await page.route("**/api/lists/follow-list?*", (r) =>
+        r.fulfill({
+          json: { items: [], matched: 0, content_revision: "a".repeat(64) },
+        }),
+      );
+      await page.route(
+        "**/api/lists/follow-list/acquisition/previews/preview?*",
+        (r) =>
+          r.fulfill({
+            json: {
+              id: "preview",
+              configuration: { mode: "automatic" },
+              records: [],
+              total: 3,
+              selected,
+            },
+          }),
+      );
+      await page.setViewportSize({ width: 360, height: 760 });
+      await page.goto("/authors/hardcover/9");
+      await page
+        .getByRole("button", { name: "Download all", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("checkbox", { name: "Box sets" }).check();
+      await dialog.getByLabel("Edition language").fill("EN");
+      await dialog.screenshot({ path: testInfo.outputPath("books.png") });
+      await dialog.getByRole("button", { name: "Next" }).click();
+      await dialog
+        .getByRole("radio", { name: "Ebooks and audiobooks" })
+        .check();
+      await dialog.screenshot({ path: testInfo.outputPath("formats.png") });
+      await dialog.getByRole("button", { name: "Review" }).click();
+      await expect(dialog).toContainText("box sets");
+      await expect(dialog).toContainText("EN");
+      await dialog.getByRole("button", { name: "Back" }).click();
+      await expect(
+        dialog.getByRole("radio", { name: "Ebooks and audiobooks" }),
+      ).toBeChecked();
+      await dialog.getByRole("button", { name: "Review" }).click();
+      await dialog.screenshot({ path: testInfo.outputPath("review.png") });
+      expect(writes).toEqual([]);
+      expect(
+        await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      const follow = page.waitForRequest(
+        (r) => r.method() === "POST" && r.url().endsWith("/api/following"),
+      );
+      await dialog.getByRole("button", { name: "Download all" }).click();
+      expect((await follow).postDataJSON().filters).toMatchObject({
+        language: "en",
+        box_sets: true,
+      });
+      await expect(dialog).toContainText(
+        selected
+          ? "2 books queued"
+          : "Future matches will be requested automatically",
+      );
+      expect(state.preview()).toMatchObject({
+        select_all_missing: true,
+        specification: { mode: "both" },
+      });
+      expect(writes.filter((p) => p.endsWith("/activate"))).toHaveLength(1);
+    },
+  );
 
 test("Following is usable at a narrow viewport", async ({ page }, testInfo) => {
   await fixture(page, true);
@@ -478,6 +588,7 @@ for (const path of ["/books/work-one", "/discover/books/hardcover/42"]) {
     await first
       .getByRole("button", { name: "Follow author", exact: true })
       .click();
+    await reviewFollow(page);
     await expect(
       first.getByRole("button", { name: "Unfollow Ursula K. Le Guin" }),
     ).toBeVisible();
@@ -515,16 +626,20 @@ test("failed follow stays on the author page and can be retried", async ({
   await page
     .getByRole("button", { name: "Follow author", exact: true })
     .click();
+  await reviewFollow(page);
   await expect(page.getByRole("alert")).toContainText("Connect and enable");
   await expect(
     page.getByRole("link", { name: "Connection settings" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Follow author", exact: true }),
+    page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Follow author", exact: true }),
   ).toBeEnabled();
   expect(new URL(page.url()).pathname).toBe("/authors/hardcover/9");
   disconnected = false;
   await page
+    .getByRole("dialog")
     .getByRole("button", { name: "Follow author", exact: true })
     .click();
   await expect(

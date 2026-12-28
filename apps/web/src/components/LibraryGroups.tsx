@@ -13,7 +13,6 @@ import FollowCatalog, {
   DownloadAllChoice,
   useFollowing,
 } from "./FollowCatalog";
-import { FollowFilterEditor } from "./FollowFilters";
 
 type Kind = "authors" | "series";
 type Library = components["schemas"]["LibraryView"];
@@ -386,10 +385,6 @@ function AuthorTile({
         )}
         {canEdit && follow && (
           <>
-            <FollowFilterEditor
-              key={follow.list_id + ":" + follow.subscription.generation}
-              follow={follow}
-            />
             <DownloadAllChoice externalId={externalId!} name={item.name} />
           </>
         )}

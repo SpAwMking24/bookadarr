@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "../fixtures";
 
+// Keep the offline worker from intercepting the mocked follow and book APIs.
+test.use({ serviceWorkers: "block" });
+
 async function fixture(page: Page, initiallyFollowing = false) {
   let exists = initiallyFollowing;
   const extraFollows = new Set<number>();

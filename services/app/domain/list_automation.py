@@ -34,6 +34,7 @@ from app.jobs.queue import enqueue
 
 KIND = "lists.acquire"
 BLOCK_SIZE = 2  # books worked together
+REQUEST_BATCH = 12  # local request creation does not consume source search slots
 MAX_TRIES = 3  # search rounds per book before the block moves on
 # Rest before each retry (minutes), then before a finished pass starts again. Both are
 # multiplied while Prowlarr or slskd are pushing back (see search_pressure).
@@ -411,7 +412,7 @@ async def advance_target(db, user, policy, book, target, progress, now, *, serie
     )
 
 
-async def advance_book(db, user, policy, book, now):
+async def advance_book(db, user, policy, book, now, *, queue_only=False):
     from app.domain.follows import source, wait_for_release
 
     if await wait_for_release(db, user, policy, book, now):
@@ -465,6 +466,9 @@ async def advance_book(db, user, policy, book, now):
         await db.flush()
     if planned and planned["state"] == "ready":
         await list_series.advance(db, user, policy, book, planned, now)
+        return
+    if queue_only:
+        book.state, book.message, book.next_check_at = "wanted", "Queued for automatic search", now
         return
     outcomes = []
     progress = deepcopy(book.progress)
@@ -561,10 +565,8 @@ async def run(identifier):
             ListAcquisitionBook.state.not_in(["baseline", "removed"]),
         )
 
-        # Work in blocks: the first BLOCK_SIZE unfinished books are searched together,
-        # each retried up to MAX_TRIES times. A book that is downloading or has used
-        # its tries gives way to the next book in line. When every book has had its
-        # turn, the pass starts again after a short rest.
+        # Only due books can occupy a search slot. A delayed retry must not
+        # keep the rest of a bulk selection out of Downloads.
         all_books = list(
             await db.scalars(base.order_by(ListAcquisitionBook.created_at, ListAcquisitionBook.id))
         )
@@ -596,8 +598,9 @@ async def run(identifier):
             queue = parked
         from app.domain import search_pressure
 
-        block = queue[: search_pressure.block_size(BLOCK_SIZE, await search_pressure.factor())]
-        books = [item for item in block if item.next_check_at is None or item.next_check_at <= now]
+        due = [item for item in queue if item.next_check_at is None or item.next_check_at <= now]
+        due.sort(key=lambda item: item.state not in {"searching", "selecting"})
+        books = due[: search_pressure.block_size(BLOCK_SIZE, await search_pressure.factor())]
         # Revisit a due dual-format request from earlier versions without taking
         # a new book's search slot. Existing reservations prevent resubmission.
         if policy.configuration["specification"]["mode"] == "both":
@@ -614,11 +617,26 @@ async def run(identifier):
             # Prowlarr is resting after a rate limit: finish what is running, open nothing new.
             books = [item for item in books if item.state in {"searching", "selecting"}]
 
+        # Prepare plain requests through the same approval, release-date and
+        # reservation checks. Series plans still run only in the normal worker.
+        from app.domain.release_profiles import ProfileSnapshot
+
+        batch = []
+        scope = ProfileSnapshot.model_validate(policy.configuration["profile"]).preferences
+        if scope.effective_series_scope != "complete_series":
+            batch = [
+                item
+                for item in due
+                if item not in books
+                and item.state == "wanted"
+                and not item.intent_id
+                and not item.progress.get("series_request_id")
+            ][:REQUEST_BATCH]
         checked = 0
-        for book in books:
+        for book in books + batch:
             try:
                 async with db.begin_nested():
-                    await advance_book(db, user, policy, book, now)
+                    await advance_book(db, user, policy, book, now, queue_only=book in batch)
             except HTTPException as error:
                 await db.refresh(book)
                 book.state, book.message, book.next_check_at = "held", str(error.detail), None

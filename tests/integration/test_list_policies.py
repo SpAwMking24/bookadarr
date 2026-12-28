@@ -108,6 +108,47 @@ async def tick(database, policy, *, worker=True, force_books=False):
         await list_automation.run(row.operation_id)
 
 
+async def test_bulk_requests_queue_during_cooldown_and_skip_future_retries(
+    client, database, policy_fixture, monkeypatch
+):
+    from app.domain import prowlarr_network
+
+    f = policy_fixture
+    async with database() as db, db.begin():
+        works = [Work(title=f"Bulk book {i}", authors=["Writer"]) for i in range(5)]
+        db.add_all(works)
+        await db.flush()
+        ids = [str(work.id) for work in works]
+    for work_id in ids:
+        await add(client, f, work_id)
+    saved = await activate(client, f, await preview(client, f, include_work_ids=ids))
+
+    async def cooling():
+        return datetime.now(UTC) + timedelta(minutes=30)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(prowlarr_network, "cooling_until", cooling)
+        await tick(database, saved)
+    assert not f["calls"]
+    async with database() as db, db.begin():
+        books = list(
+            await db.scalars(
+                select(ListAcquisitionBook).order_by(
+                    ListAcquisitionBook.created_at, ListAcquisitionBook.id
+                )
+            )
+        )
+        assert len(books) == 5
+        assert all(book.intent_id and book.state == "wanted" for book in books)
+        for book in books[:2]:
+            book.next_check_at = datetime.now(UTC) + timedelta(minutes=30)
+    await tick(database, saved, worker=False)
+    async with database() as db:
+        rows = list(await db.scalars(select(ListAcquisitionBook)))
+        assert sum(row.state == "searching" for row in rows) == 2
+        assert len({row.intent_id for row in rows}) == 5
+
+
 async def test_list_waiting_for_source_budget_matches_without_manual_selection(
     client, database, policy_fixture, monkeypatch
 ):

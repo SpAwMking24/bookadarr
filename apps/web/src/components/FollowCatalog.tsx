@@ -140,13 +140,15 @@ export default function FollowCatalog({
           title={iconOnly ? "Follow " + name : undefined}
         >
           <Plus size={iconOnly ? 11 : 14} aria-hidden="true" />
-          {iconOnly ? null : saving
-            ? "Following…"
-            : kind === "author"
-              ? compact
-                ? "Follow"
-                : "Follow author"
-              : "Follow future additions"}
+          {iconOnly
+            ? null
+            : saving
+              ? "Following…"
+              : kind === "author"
+                ? compact
+                  ? "Follow"
+                  : "Follow author"
+                : "Follow future additions"}
         </button>
       )}
       {follow.isSuccess && existing && !iconOnly && (
@@ -299,7 +301,8 @@ export function DownloadAllChoice({
             "Already in your library."
           ) : (
             <>
-              Added to your requests. <Link to="/requests">View requests</Link>
+              {doneCount} {doneCount === 1 ? "book" : "books"} queued.{" "}
+              <Link to="/requests">View requests</Link>
             </>
           )}
         </span>

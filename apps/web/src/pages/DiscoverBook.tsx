@@ -8,6 +8,7 @@ import BookPagination from "../components/BookPagination";
 import { browseCache, refreshPending } from "../queryPolicies";
 import DetailTabs from "../components/DetailTabs";
 import QuickAdd from "../components/QuickAdd";
+import type { CardPreview } from "../components/BookLink";
 import GoodreadsBook from "../components/GoodreadsDiscoveryBook";
 import { languageName } from "../components/LanguageSelect";
 import { BookHero, releaseIsAhead } from "../components/BookPresentation";
@@ -98,7 +99,7 @@ function BookPage({
   const preview = useQuery({
     queryKey: ["provider-book", provider, externalId],
     ...browseCache,
-    staleTime: 60_000,
+    staleTime: 300_000,
     refetchInterval: refreshPending,
     queryFn: async () =>
       result(
@@ -193,12 +194,11 @@ function BookPage({
       cache.invalidateQueries({ queryKey: ["lists"] });
     },
   });
-  const sourceName = {
-    hardcover: "Hardcover",
-    openlibrary: "Open Library",
-    audible: "Audible",
-    custom: "Custom metadata",
-  }[provider];
+  const card = cache.getQueryData<CardPreview>([
+    "provider-card",
+    provider,
+    externalId,
+  ]);
   const externalUrl =
     book?.source_url ||
     (provider === "hardcover"
@@ -228,9 +228,19 @@ function BookPage({
   return (
     <article className="reader-page">
       <Notice error={preview.error} />
-      {preview.isPending && (
-        <Loading label={`Finding book details on ${sourceName}…`} />
-      )}
+      {preview.isPending &&
+        (card ? (
+          <BookHero
+            title={card.title}
+            authors={card.authors || []}
+            cover={card.cover_url}
+            description={card.description}
+          >
+            <span role="status">Loading book details…</span>
+          </BookHero>
+        ) : (
+          <Loading label="Loading book details…" />
+        ))}
       {preview.error && (
         <button onClick={() => preview.refetch()} disabled={preview.isFetching}>
           Retry book details
@@ -566,7 +576,7 @@ function BookPage({
                     Only the first {editions.length} editions are loaded. More
                     formats may be available.{" "}
                     <a href={externalUrl} target="_blank" rel="noreferrer">
-                      Explore all editions on {sourceName} →
+                      Explore all editions →
                     </a>
                   </p>
                 )}

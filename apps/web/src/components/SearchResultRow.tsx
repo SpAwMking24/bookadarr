@@ -13,7 +13,6 @@ type Book = components["schemas"]["BookData"];
 type Work = components["schemas"]["WorkView"];
 
 const sourceNames: Record<string, string> = {
-  hardcover: "Hardcover",
   openlibrary: "Open Library",
   audible: "Audible",
   custom: "Custom catalogue",
@@ -94,6 +93,8 @@ export default function SearchResultRow({
   ].filter(Boolean);
   return (
     <BookLink
+      work={known}
+      preview={book}
       aria-label={`View ${book.title}`}
       className="result-row"
       to={to}
@@ -117,7 +118,9 @@ export default function SearchResultRow({
             {format === "audio" ? "Audiobook" : "E-book"}
           </span>
           {quality.length > 0 && <span>{quality.join(" · ")}</span>}
-          <span>{sourceNames[book.provider] || book.provider}</span>
+          {book.provider !== "hardcover" && (
+            <span>{sourceNames[book.provider] || book.provider}</span>
+          )}
         </small>
         {add.error && (
           <small className="result-error" role="alert">

@@ -412,7 +412,7 @@ function SeriesContent({
               target="_blank"
               rel="noreferrer"
             >
-              View on Hardcover <ExternalLink size={13} />
+              View online <ExternalLink size={13} />
             </a>
           </div>
         </div>
@@ -500,9 +500,7 @@ function SeriesContent({
               </div>
             </dl>
             {!data.description && (
-              <p className="muted">
-                Hardcover has not provided a series synopsis.
-              </p>
+              <p className="muted">No series synopsis is available yet.</p>
             )}
             {!!data.incomplete_entries && (
               <p className="muted">
@@ -697,8 +695,7 @@ function SeriesContent({
                         </p>
                         <p className="muted">
                           {[
-                            entry.metadata_incomplete &&
-                              "Incomplete record",
+                            entry.metadata_incomplete && "Incomplete record",
                             entry.category === "collection" && "Compilation",
                             entry.partial && "Partial book",
                             entry.merged_record && "Merged provider record",

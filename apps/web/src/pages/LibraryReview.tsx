@@ -46,7 +46,7 @@ const isKind = (value: string | null): value is Kind =>
 
 const SOURCES = [
   ["dewarr", "In your catalog"],
-  ["hardcover", "On Hardcover"],
+  ["hardcover", "Online catalogue"],
 ] as const;
 
 const REASONS: Record<string, string> = {
@@ -591,7 +591,7 @@ function AssetReview({
             </p>
             {(item.auto_match.candidates ?? []).length > 0 && (
               <p className="muted">
-                {`Closest Hardcover books: ${(item.auto_match.candidates ?? [])
+                {`Closest matches: ${(item.auto_match.candidates ?? [])
                   .map(
                     (book) =>
                       book.title +

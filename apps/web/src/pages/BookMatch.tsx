@@ -228,7 +228,7 @@ function PreRelease({
     <div className="book-match-prerelease">
       <h3>Pre-release audiobook</h3>
       <p className="muted">
-        Search when Hardcover does not know this audiobook. A unique ISBN match
+        Search when this audiobook has no catalogue match. A unique ISBN match
         is applied. A title match waits until you confirm it.
       </p>
       {view?.release_date && (

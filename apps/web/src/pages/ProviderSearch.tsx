@@ -173,7 +173,7 @@ export default function ProviderSearch({
             }}
           >
             <option value="automatic">Automatic</option>
-            <option value="hardcover">Hardcover</option>
+            <option value="hardcover">Online catalogue</option>
             <option value="openlibrary">Open Library</option>
             <option value="audible">Audiobook recordings</option>
             {capabilities.data?.custom_metadata && (
@@ -295,7 +295,11 @@ export default function ProviderSearch({
       {query.data && (embedded || query.data.provider === "audible") && (
         <>
           <div className="section-heading">
-            <h2>{providerName(query.data.provider)} results</h2>
+            <h2>
+              {query.data.provider === "hardcover"
+                ? "Book results"
+                : `${providerName(query.data.provider)} results`}
+            </h2>
             <span className="muted">{providerItems.length} books loaded</span>
           </div>
           {providerItems.length ? (
@@ -482,7 +486,9 @@ export function Preview({
       aria-label="Catalog preview"
     >
       <div className="section-heading">
-        <p className="eyebrow">{providerName(provider)} · PREVIEW</p>
+        <p className="eyebrow">
+          {provider === "hardcover" ? "BOOK" : providerName(provider)} · PREVIEW
+        </p>
         <button onClick={onClose}>Close preview</button>
       </div>
       <Notice error={preview.error || save.error} />

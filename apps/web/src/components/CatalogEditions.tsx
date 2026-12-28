@@ -305,8 +305,7 @@ export default function CatalogEditions({
           />
           {!providerEditions.length && (
             <p className="muted">
-              No editions matching this format are in the loaded Hardcover
-              results.
+              No editions match this format in the current results.
             </p>
           )}
           {readerBook.editions_more && (
@@ -318,7 +317,7 @@ export default function CatalogEditions({
                 target="_blank"
                 rel="noreferrer"
               >
-                Explore all editions on Hardcover →
+                Explore all editions →
               </a>
             </p>
           )}

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import FollowCatalog from "./FollowCatalog";
 import { browseCache, refreshPending } from "../queryPolicies";
-import BookSourceIcon from "./BookSourceIcon";
 import { useQuery } from "@tanstack/react-query";
 import { Star } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -36,9 +35,7 @@ function HardcoverRating({ details }: { details?: Details }) {
     <span className="reader-rating">
       <Star size={20} aria-hidden="true" />
       <strong>{details.rating.toFixed(2)}</strong>
-      <span>
-        / 5 · {details.ratings_count.toLocaleString()} ratings on Hardcover
-      </span>
+      <span>/ 5 · {details.ratings_count.toLocaleString()} ratings</span>
     </span>
   );
 }
@@ -134,7 +131,7 @@ export default function BookReaderDetails({
               target="_blank"
               rel="noreferrer"
             >
-              View online <BookSourceIcon source="Hardcover" />
+              View online ↗
             </a>
           </div>
           <div className="reviews-summary">
@@ -177,9 +174,7 @@ export default function BookReaderDetails({
         </section>
       )}
       {section === "authors" && data && !data.authors?.length && (
-        <p className="muted">
-          No author biography is available from Hardcover yet.
-        </p>
+        <p className="muted">No author biography is available yet.</p>
       )}
     </div>
   );
@@ -252,6 +247,8 @@ function ReaderReview({
 export function useLocalBookMetadata(workId: string) {
   return useQuery({
     queryKey: ["reader-work-metadata", workId, 0],
+    ...browseCache,
+    staleTime: 300_000,
     refetchInterval: (query) =>
       ["queued", "running", "retrying"].includes(
         query.state.data?.enrichment?.status || "",

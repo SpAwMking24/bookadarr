@@ -1,4 +1,11 @@
-import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Download, Headphones } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -9,6 +16,7 @@ import { randomUUID } from "../randomUUID";
 import { setPendingDownload } from "../hooks/useDownloadProgress";
 import BookPreview, { AudioSample, SampleBook } from "./BookPreview";
 import QuickAddStatus from "./QuickAddStatus";
+import { automaticStatus, statusLabel } from "../pages/requestStatus";
 
 type Mode = "both" | "ebook" | "audio" | undefined;
 const MISSING_MEDIA = "Choose media to request or set a default";
@@ -74,6 +82,33 @@ export default function QuickAdd({
   useEffect(() => () => stopWatching.current?.(), []);
   const [resolvedId, setResolvedId] = useState(workId);
   const id = workId || resolvedId;
+  // List and manual requests need not have a Quick Add receipt. Query the
+  // work family directly, not just the first page of the Downloads board.
+  const queue = useQuery({
+    queryKey: ["requests", "book", id],
+    enabled: !!id && !coverFormats && !(owned?.ebook && owned.audio),
+    queryFn: async ({ signal }) =>
+      result(
+        await api.GET("/api/requests", {
+          signal,
+          params: {
+            query: { work_id: id!, active_only: true, status: "open" },
+          },
+        }),
+      ).items,
+    staleTime: 2000,
+    retry: false,
+    refetchInterval: (q) => (q.state.data?.length ? 5000 : 30000),
+  });
+  const previousQueue = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!queue.data || !id) return;
+    if (previousQueue.current === id && !queue.data.length) {
+      void cache.invalidateQueries({ queryKey: ["work", id] });
+      void cache.invalidateQueries({ queryKey: ["provider-book"] });
+    }
+    previousQueue.current = queue.data.length ? id : undefined;
+  }, [cache, id, queue.data]);
   const command = useRef({ mode: undefined as Mode, key: randomUUID() });
   // Nothing to download when both formats are already in the library.
   const bothOwned = !!(coverFormats?.ebook && coverFormats?.audio);
@@ -218,7 +253,10 @@ export default function QuickAdd({
           : preference === "either"
             ? "Either format"
             : "Saved preferences";
-  function openOwned(event: { preventDefault(): void; stopPropagation(): void }) {
+  function openOwned(event: {
+    preventDefault(): void;
+    stopPropagation(): void;
+  }) {
     event.preventDefault();
     event.stopPropagation();
     if (id) navigate(`/books/${id}`);
@@ -304,7 +342,9 @@ export default function QuickAdd({
           </button>
         </div>
         {missingPreference && <PreferencePrompt cover />}
-        {(starting || feedbackError || (engaged && status.data && !bothOwned)) &&
+        {(starting ||
+          feedbackError ||
+          (engaged && status.data && !bothOwned)) &&
           !missingPreference && (
             <span
               className="cover-quick-status"
@@ -331,13 +371,55 @@ export default function QuickAdd({
           )}
       </div>
     );
-  const formats: [Mode, string, boolean][] = [
+  if (id && queue.isError && !queue.data && !(owned?.ebook && owned.audio))
+    return (
+      <button type="button" onClick={() => void queue.refetch()}>
+        Retry download status
+      </button>
+    );
+  const active: Partial<
+    Record<"ebook" | "audio", { label: string; request: string }>
+  > = {};
+  for (const request of queue.data ?? []) {
+    if (
+      request.approval_status === "declined" ||
+      !request.reasons?.some((r) => r.active)
+    )
+      continue;
+    for (const target of request.targets) {
+      const slot = target.slot;
+      if (
+        (slot !== "ebook" && slot !== "audio") ||
+        active[slot] ||
+        target.state === "cancelled"
+      )
+        continue;
+      const statusText =
+        automaticStatus(request, target) ?? statusLabel(request, target);
+      if (["Withdrawn", "Declined"].includes(statusText)) continue;
+      const label =
+        target.client_state === "stalledDL" && statusText === "Downloading"
+          ? "Stalled"
+          : statusText === "Downloading" && typeof target.progress === "number"
+            ? `Downloading ${Math.min(99, Math.max(0, Math.floor(target.progress * 100)))}%`
+            : statusText.split(".")[0];
+      active[slot] = { label, request: request.id };
+    }
+  }
+  const checking = !!id && queue.isLoading;
+  const formats: ["ebook" | "audio" | "both", string, boolean][] = [
     ["ebook", "Add ebook", ebookDownload && !owned?.ebook],
     ["audio", "Add audiobook", audioDownload && !owned?.audio],
     [
       "both",
       "Add both",
-      ebookDownload && audioDownload && !owned?.ebook && !owned?.audio,
+      ebookDownload &&
+        audioDownload &&
+        !owned?.ebook &&
+        !owned?.audio &&
+        !active.ebook &&
+        !active.audio &&
+        !checking,
     ],
   ];
   return (
@@ -349,38 +431,58 @@ export default function QuickAdd({
           actionLabel === "Quick add" ? "Add to library" : actionLabel
         }
       >
-        {formats.map(([mode, name, allowed]) => (
-          <span className="nn-split" key={mode}>
-            {allowed && (
-              <button
-                type="button"
-                className={mode === "both" ? undefined : "primary"}
-                disabled={busy}
-                onClick={() => choose(mode)}
-                title={`${name}. Finds the best match, downloads it and adds it to your library.`}
-              >
-                {mode === "ebook" ? (
-                  <BookOpen size={16} aria-hidden="true" />
-                ) : mode === "audio" ? (
-                  <Headphones size={16} aria-hidden="true" />
-                ) : (
-                  <Download size={16} aria-hidden="true" />
-                )}
-                {busy && add.variables === mode ? "Adding…" : name}
-              </button>
-            )}
-            {sample && mode === "ebook" && !owned?.ebook && (
-              <BookPreview
-                title={sample.title}
-                author={sample.author}
-                isbns={sample.isbns}
-              />
-            )}
-            {sample && mode === "audio" && !owned?.audio && (
-              <AudioSample title={sample.title} author={sample.author} />
-            )}
-          </span>
-        ))}
+        {formats.map(([mode, name, allowed]) => {
+          const current = mode !== "both" ? active[mode] : undefined;
+          const medium = mode === "audio" ? "Audiobook" : "Ebook";
+          return (
+            <span className="nn-split" key={mode}>
+              {allowed && (
+                <button
+                  type="button"
+                  className={mode === "both" ? undefined : "primary"}
+                  disabled={!current && (busy || checking)}
+                  onClick={() =>
+                    current
+                      ? navigate(`/requests#request-${current.request}`)
+                      : choose(mode)
+                  }
+                  title={
+                    current
+                      ? "View in Downloads"
+                      : checking
+                        ? undefined
+                        : `${name}. Finds the best match, downloads it and adds it to your library.`
+                  }
+                >
+                  {mode === "ebook" ? (
+                    <BookOpen size={16} aria-hidden="true" />
+                  ) : mode === "audio" ? (
+                    <Headphones size={16} aria-hidden="true" />
+                  ) : (
+                    <Download size={16} aria-hidden="true" />
+                  )}
+                  {current
+                    ? `${medium} · ${current.label}`
+                    : checking
+                      ? `${medium}…`
+                      : busy && add.variables === mode
+                        ? "Adding…"
+                        : name}
+                </button>
+              )}
+              {sample && mode === "ebook" && !owned?.ebook && (
+                <BookPreview
+                  title={sample.title}
+                  author={sample.author}
+                  isbns={sample.isbns}
+                />
+              )}
+              {sample && mode === "audio" && !owned?.audio && (
+                <AudioSample title={sample.title} author={sample.author} />
+              )}
+            </span>
+          );
+        })}
       </div>
       {missingPreference ? (
         <PreferencePrompt />
@@ -396,10 +498,7 @@ export default function QuickAdd({
         status.data &&
         ["held", "failed", "cancelled"].includes(status.data.status) &&
         !missingPreference && (
-          <QuickAddStatus
-            receipt={status.data}
-            workId={id}
-          />
+          <QuickAddStatus receipt={status.data} workId={id} />
         )}
     </div>
   );

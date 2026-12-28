@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { api, result, type Work } from "../api/client";
 import { browseCache } from "../queryPolicies";
 import BookCover from "./BookCover";
+import { useCardSnapshot, type CardPreview } from "./BookLink";
 
 type CarouselEntry = {
   key: string;
@@ -14,6 +15,7 @@ type CarouselEntry = {
   providerBook?: { provider: string; external_id: string };
   to: string;
   current?: boolean;
+  preview?: CardPreview;
 };
 
 /** NovelNest-style horizontal shelf carousel below a book, with the selected book slightly larger. */
@@ -30,6 +32,7 @@ export default function RelatedCarousel({
   authors?: string[];
   hardcoverId?: string;
 }) {
+  const remember = useCardSnapshot();
   const bookTitle = work?.title ?? title ?? "";
   const bookAuthors = work?.authors ?? authors ?? [];
   const related = useQuery({
@@ -112,6 +115,7 @@ export default function RelatedCarousel({
       title: item.book.title,
       cover: item.book.cover_url,
       work: item.work,
+      preview: item.book,
       providerBook: item.book.external_id
         ? { provider: item.book.provider, external_id: item.book.external_id }
         : undefined,
@@ -188,6 +192,7 @@ export default function RelatedCarousel({
               key={entry.key}
               role="listitem"
               to={entry.to}
+              onClick={() => remember(entry.work, entry.preview)}
               aria-current={entry.current ? "page" : undefined}
               className={`nn-carousel-item${entry.current ? " is-current" : ""}`}
             >

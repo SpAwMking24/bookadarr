@@ -77,6 +77,7 @@ export default function DiscoveryShelf({
                 />
               ) : (
                 <BookLink
+                  preview={item.book}
                   className="book-card discovery-book"
                   to={
                     item.book.provider && item.book.external_id

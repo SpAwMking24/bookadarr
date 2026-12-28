@@ -55,6 +55,7 @@ export function BookCard({
   const authors = Array.isArray(work.authors) ? work.authors : [];
   return (
     <BookLink
+      work={work}
       aria-label={`View ${work.title}`}
       className="book-card"
       to={to || `/books/${work.id}`}

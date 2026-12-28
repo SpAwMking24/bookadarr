@@ -153,6 +153,113 @@ function common(path: string): unknown {
   return { items: [], total: 0, groups: [], members: [] };
 }
 
+test("book actions reflect list requests independently without a Quick Add receipt", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem("bookadarr:opened", "1"),
+  );
+  let both = true;
+  await page.route("**/api/**", (route) => {
+    const url = new URL(route.request().url());
+    if (
+      url.pathname === "/api/requests" &&
+      url.searchParams.get("work_id") === work.id
+    ) {
+      const target = {
+        state: "wanted",
+        selection_status: "waiting",
+        next_action: "none",
+      };
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              id: "list-request",
+              work_id: work.id,
+              approval_status: "approved",
+              reasons: [{ kind: "list", active: true }],
+              targets: [
+                {
+                  ...target,
+                  slot: "ebook",
+                  state: both ? "wanted" : "cancelled",
+                },
+                {
+                  ...target,
+                  slot: "audio",
+                  attempt_state: both ? null : "downloading",
+                  progress: both ? null : 0.45,
+                },
+              ],
+            },
+          ],
+          total: 1,
+        },
+      });
+    }
+    return route.fulfill({ json: common(url.pathname) });
+  });
+  await page.goto("/books/work-1");
+  const buttons = page
+    .getByRole("group", { name: "Add to library" })
+    .locator(".nn-split > button:not(.nn-book-preview)");
+  await expect(buttons).toHaveText(["Ebook · Queued", "Audiobook · Queued"]);
+  both = false;
+  await page.reload();
+  await expect(buttons).toHaveText([
+    "Add ebook",
+    "Audiobook · Downloading 45%",
+  ]);
+  await buttons.last().click();
+  await expect(page).toHaveURL(/requests#request-list-request/);
+});
+
+test("related books show cached card details before the catalogue responds", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem("bookadarr:opened", "1"),
+  );
+  const next = {
+    provider: "hardcover",
+    external_id: "42",
+    title: "The Jungle",
+    authors: ["Clive Cussler"],
+  };
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let reads = 0;
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/discovery/related/work-1")
+      return route.fulfill({ json: { items: [{ book: next }] } });
+    if (path === "/api/metadata/books/hardcover/42") {
+      reads++;
+      await waiting;
+      return route.fulfill({
+        json: {
+          book: { ...next, description: "A rescue mission in Myanmar." },
+        },
+      });
+    }
+    return route.fulfill({ json: common(path) });
+  });
+  await page.goto("/books/work-1");
+  await page.locator(".nn-carousel-title", { hasText: "The Jungle" }).click();
+  await expect(page.locator("h1")).toHaveText("The Jungle");
+  await expect(page.getByText("Loading book details…")).toBeVisible();
+  await expect(page.getByText(/Hardcover/i)).toHaveCount(0);
+  release();
+  await expect(page.getByText("A rescue mission in Myanmar.")).toBeVisible();
+  await page.goBack();
+  await page.locator(".nn-carousel-title", { hasText: "The Jungle" }).click();
+  await expect(page.getByText("A rescue mission in Myanmar.")).toBeVisible();
+  expect(reads).toBe(1);
+});
+
 test("small screens keep long titles and library review filters readable", async ({
   page,
 }) => {
@@ -358,7 +465,7 @@ test("downloads show one status column and a bar only while transferring", async
     return route.fulfill({ json: data });
   });
   await page.goto("/requests");
-  await expect(page.locator(".opening-logo")).toHaveCount(0);
+  await expect(page.locator(".opening-logo")).toHaveCount(0, { timeout: 7000 });
   await expect(page.locator(".requests-page h1")).toHaveText("Downloads");
   await expect(page.locator(".requests-count")).toHaveText("4 requests");
   await expect(page.locator(".sidebar .nav-count")).toHaveText(

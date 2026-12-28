@@ -17,7 +17,7 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { api, result } from "../api/client";
+import { api, result, type Work } from "../api/client";
 import { fetchWorkEbook } from "../api/reader";
 import { useListenableAudio } from "../hooks/useListenableAudio";
 import { BookHero, releaseIsAhead } from "../components/BookPresentation";
@@ -94,9 +94,10 @@ function BookDetailContent({
           params: { path: { work_id: id } },
         }),
       ),
-    staleTime: 0,
+    placeholderData: () => cache.getQueryData<Work>(["work-card", id]),
+    staleTime: 60_000,
     gcTime: 10 * 60_000,
-    refetchInterval: 15_000,
+    refetchInterval: 60_000,
   });
   const metadata = useLocalBookMetadata(id);
   const acceptedHardcover = metadata.data?.sources.find(
@@ -445,7 +446,7 @@ function BookDetailContent({
                   {tab === "authors" ? "About the authors" : "Reader reviews"}
                 </h2>
                 <p className="muted">
-                  Match this book to Hardcover to show{" "}
+                  Match this book to show{" "}
                   {tab === "authors"
                     ? "author biographies"
                     : "ratings and reviews"}{" "}

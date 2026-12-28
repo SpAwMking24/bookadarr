@@ -120,7 +120,7 @@ export default function SeriesContinuation({
         <div>
           <h2 id="series-continuation-title">Missing from your series</h2>
           <p className="muted">
-            Published books from Hardcover series linked to books you own.
+            Published books in series you already own.
             {unseen > 0
               ? ` ${unseen} new ${unseen === 1 ? "book" : "books"}.`
               : ""}
@@ -171,7 +171,6 @@ export default function SeriesContinuation({
       )}
       <InfiniteScroll query={query} />
       <p className="explore-footnote">
-        Series order and covers from your saved Hardcover catalogs.
         Compilations, partial books and merged records are excluded. Uncertain
         order is marked for review.
       </p>

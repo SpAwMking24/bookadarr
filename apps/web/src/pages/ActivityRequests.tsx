@@ -24,7 +24,7 @@ import { useRequestBoard } from "../hooks/useRequestBoard";
 import { randomUUID } from "../randomUUID";
 import DownloadRepair from "./DownloadRepair";
 import { requestCountLabel, type RequestFilter } from "./requestFilters";
-import { statusLabel } from "./requestStatus";
+import { automaticStatus, downloading, statusLabel } from "./requestStatus";
 
 type Request = components["schemas"]["RequestView"];
 type Target = components["schemas"]["TargetView"];
@@ -342,33 +342,6 @@ function RequestCover({
       )}
     </div>
   );
-}
-
-/** A release is with the download client, or its files are being added to the library. */
-function downloading(target: Target) {
-  return (
-    ["queued", "preflight", "submitting", "downloading", "complete"].includes(
-      target.attempt_state || "",
-    ) ||
-    (!target.attempt_state && target.next_action === "downloads")
-  );
-}
-
-/** The server is still choosing a release by itself, so nobody needs to pick one. */
-function automaticStatus(request: Request, target: Target) {
-  if (
-    target.state !== "wanted" ||
-    request.approval_status !== "approved" ||
-    downloading(target)
-  )
-    return undefined;
-  if (["running", "searching"].includes(target.selection_status || ""))
-    return "Searching";
-  if (
-    ["scheduled", "queued", "waiting"].includes(target.selection_status || "")
-  )
-    return "Queued";
-  return undefined;
 }
 
 type TargetPlan = {

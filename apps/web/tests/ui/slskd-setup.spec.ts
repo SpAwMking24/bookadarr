@@ -1,4 +1,5 @@
 import { expect, test } from "../fixtures";
+test.use({ serviceWorkers: "block" });
 
 test("Soulseek saves and tests, appears as a client, and maps through the native folder browser", async ({
   page,
@@ -40,6 +41,8 @@ test("Soulseek saves and tests, appears as a client, and maps through the native
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url()),
       path = url.pathname;
+    if (path === "/api/requests")
+      return route.fulfill({ json: { items: [], total: 0 } });
     if (!path.startsWith("/api/")) return route.fallback();
     let data: unknown = [];
     if (path === "/api/auth/me")
@@ -112,6 +115,7 @@ test("Soulseek saves and tests, appears as a client, and maps through the native
   await expect(
     page.getByText("Downloads are disabled on this server", { exact: true }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Add client" }).click();
   await page
     .getByRole("button", { name: "Connect Soulseek", exact: true })
     .click();

@@ -1,4 +1,5 @@
 import { expect, test } from "../fixtures";
+test.use({ serviceWorkers: "block" });
 import type { components } from "../../src/api/schema";
 type Connection = components["schemas"]["DownloaderView"];
 
@@ -36,6 +37,8 @@ test("save automatically tests, retains failed settings, and retests edits", asy
   });
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/api/requests")
+      return route.fulfill({ json: { items: [], total: 0 } });
     if (!path.startsWith("/api/")) return route.fallback();
     const method = route.request().method();
     let data: unknown = [];
@@ -99,6 +102,7 @@ test("save automatically tests, retains failed settings, and retests edits", asy
     return route.fulfill({ json: data });
   });
   await page.goto("/settings#downloaders");
+  await page.getByRole("button", { name: "Add client" }).click();
   await page
     .getByRole("button", { name: "Connect qBittorrent", exact: true })
     .click();
@@ -163,7 +167,10 @@ test("advanced mappings browse local volumes, save translations, and fit mobile"
         csrf_token: "test",
       };
     else if (url.pathname === "/api/setup/onboarding")
-      data = { status: "pending", step: 3, skipped: [] };
+      data = { status: "pending", step: 1, skipped: [] };
+    else if (url.pathname === "/api/setup/readiness")
+      data = { destinations: [], downloaders: [saved], sources: [] };
+    else if (url.pathname === "/api/requests") data = { items: [], total: 0 };
     else if (url.pathname === "/api/downloaders") data = [saved];
     else if (url.pathname === "/api/downloaders/folders") {
       const path = url.searchParams.get("path");
@@ -255,7 +262,7 @@ test("advanced mappings browse local volumes, save translations, and fit mobile"
   ]);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/onboarding");
-  await expect(page.getByText("STEP 4 OF 7", { exact: true })).toBeVisible();
+  await expect(page.getByText("STEP 2 OF 6", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("article", { name: "qBittorrent" }),
   ).toContainText("Folder mapping configured");
@@ -289,6 +296,8 @@ test("every download client can be disabled and re-enabled without losing settin
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (!path.startsWith("/api/")) return route.fallback();
+    if (path === "/api/requests")
+      return route.fulfill({ json: { items: [], total: 0 } });
     let data: unknown = [];
     if (path === "/api/auth/me")
       data = {

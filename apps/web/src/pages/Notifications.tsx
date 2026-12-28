@@ -1,3 +1,4 @@
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import "./notifications.css";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -168,11 +169,16 @@ export default function Notifications({ admin }: { admin: boolean }) {
   }
   return (
     <section className="notification-settings" aria-label="Notifications">
-      <p className="muted">
-        Send request updates and review alerts to your preferred service.
-        Personal channels only receive your activity; approvers can also receive
-        requests waiting for approval.
-      </p>
+      <div className="settings-action-line">
+        <p className="muted">
+          Get updates on your requests and alerts for items you can approve.
+        </p>
+        {settings.data && !showForm && (
+          <button className="primary" onClick={() => edit(null)}>
+            <Plus size={15} aria-hidden="true" /> Add channel
+          </button>
+        )}
+      </div>
       <Notice
         error={
           settings.error ||
@@ -186,11 +192,6 @@ export default function Notifications({ admin }: { admin: boolean }) {
       {settings.isPending && <Loading />}
       {settings.data && (
         <>
-          {!showForm && (
-            <button className="primary" onClick={() => edit(null)}>
-              Add channel
-            </button>
-          )}
           {showForm && (
             <form
               className="settings-form"

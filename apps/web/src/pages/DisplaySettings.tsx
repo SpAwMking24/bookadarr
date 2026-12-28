@@ -39,9 +39,7 @@ export default function DisplaySettings() {
       )}
       <fieldset className="cover-style-setting">
         <legend>Book cover appearance</legend>
-        <p className="muted">
-          Applies to every book cover in the app. Saved on this device.
-        </p>
+        <p className="muted">Choose how covers look throughout Bookadarr.</p>
         <div className="cover-style-options">
           {coverStyles.map((option) => (
             <label key={option.id} className="cover-style-option">
@@ -68,10 +66,7 @@ export default function DisplaySettings() {
       </fieldset>
       <fieldset className="page-layouts">
         <legend>Page layouts</legend>
-        <p className="muted">
-          Choose how books are shown in each part of the app. Saved on this
-          device.
-        </p>
+        <p className="muted">Set a layout for each page on this device.</p>
         {layoutAreas.map((area) => (
           <div key={area.id} className="page-layout-row">
             <strong>{area.label}</strong>
@@ -93,13 +88,12 @@ export default function DisplaySettings() {
           />
           Animated logo when Bookadarr opens
         </label>
-        <p className="muted">Saved on this device.</p>
       </div>
       <div className="display-onboarding">
         <h3>Setup guide</h3>
         <p className="muted">
-          Go through folders, download client, sources and accounts again. Your
-          saved settings are kept.
+          Review folders, downloads and accounts without resetting your
+          settings.
         </p>
         <button type="button" onClick={() => navigate("/onboarding")}>
           Open setup guide

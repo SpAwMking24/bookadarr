@@ -8,7 +8,25 @@ import { api, result, setCsrf } from "../api/client";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { Loading, Notice } from "../components";
 import "../settings-menu.css";
+import "../settings-refresh.css";
 import { settingsMenu, settingsSections } from "./SettingsSections";
+
+const keywords: Record<string, string> = {
+  display: "theme layout appearance book covers animation setup guide",
+  reading: "shelves lists goodreads sync",
+  "reading-apps": "kindle send email smtp opds feed",
+  notifications: "alerts channels webhooks",
+  libraries: "library folders storage destinations import",
+  catalog: "catalogue book details providers google books",
+  naming: "folder names file format templates",
+  sources: "indexers prowlarr mam audiobookbay soulseek",
+  downloaders:
+    "qbittorrent transmission deluge sabnzbd nzbget soulseek storage reserve recovery",
+  preferences: "automatic downloads formats quality conversion",
+  accounts:
+    "users roles permissions access onboarding plex identity provider sign-in",
+  logs: "activity errors history worker",
+};
 
 export default function Settings({
   role,
@@ -21,11 +39,7 @@ export default function Settings({
   const [filter, setFilter] = useState("");
   const query = filter.trim().toLowerCase();
   const matches = sections.filter((item) =>
-    [
-      item.title,
-      item.id,
-      item.id === "display" ? "theme layout appearance" : "",
-    ]
+    [item.title, item.id, keywords[item.id] ?? ""]
       .join(" ")
       .toLowerCase()
       .includes(query),
@@ -44,9 +58,10 @@ export default function Settings({
   const selected =
     sections.find((section) => section.id === location.hash.slice(1)) ||
     sections[0];
-  // Phones show the menu and each page separately, so start pages at the top.
+  const pictureMatch =
+    !!user && (!query || "profile picture avatar photo icon".includes(query));
   useEffect(() => {
-    if (window.matchMedia("(max-width: 720px)").matches) window.scrollTo(0, 0);
+    window.scrollTo(0, 0);
   }, [location.hash]);
   if (location.hash === "#recovery" || location.hash === "#quotas") {
     const group = location.hash.slice(1);
@@ -78,8 +93,10 @@ export default function Settings({
       <h1 className="sr-only">Settings</h1>
       <FilterSearch label="Search settings" value={filter} change={setFilter} />
       <div className="settings-menu">
-        {user && !query && <ProfilePicture menu user={user} />}
-        {!matches.length && <p role="status">No matching settings.</p>}
+        {user && pictureMatch && <ProfilePicture menu user={user} />}
+        {!matches.length && !pictureMatch && (
+          <p role="status">No matching settings.</p>
+        )}
         <nav aria-label="Settings categories">
           {settingsMenu.map((group) => {
             const items = group.items.flatMap(({ id, icon }) => {

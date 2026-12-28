@@ -104,6 +104,7 @@ export default function Downloaders({
 }) {
   const cache = useQueryClient();
   const [editing, setEditing] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const connections = useQuery({
     queryKey: ["downloaders"],
     refetchInterval: 30_000,
@@ -142,7 +143,12 @@ export default function Downloaders({
   );
   return (
     <div className="downloader-settings">
-      <header className="page-heading">
+      <header className="settings-action-line">
+        {embedded && (
+          <p className="muted">
+            Manage connections and check where downloads are saved.
+          </p>
+        )}
         {!embedded && (
           <div>
             <p className="eyebrow">DOWNLOAD CONNECTIONS</p>
@@ -154,40 +160,64 @@ export default function Downloaders({
             <Link to="/settings#libraries">Library connections</Link>
           </div>
         )}
-        <div className="button-row">
-          {(
-            [
-              "qbittorrent",
-              "transmission",
-              "deluge",
-              "sabnzbd",
-              "nzbget",
-            ] as const
-          ).map((kind) => (
-            <button
-              key={kind}
-              disabled={test.isPending}
-              className={kind === "qbittorrent" ? "primary" : ""}
-              onClick={() =>
-                setEditing(
-                  {
-                    qbittorrent: "qbit",
-                    sabnzbd: "sab",
-                    nzbget: "nzb",
-                    transmission: "transmission",
-                    deluge: "deluge",
-                  }[kind],
-                )
-              }
-            >
-              <Plus size={14} aria-hidden="true" /> Connect {CLIENTS[kind].name}
-            </button>
-          ))}
-          <button disabled={test.isPending} onClick={() => setEditing("slskd")}>
-            <Plus size={14} /> Connect Soulseek
-          </button>
-        </div>
+        <button
+          type="button"
+          className="primary"
+          disabled={test.isPending}
+          onClick={() => setChoosing(true)}
+        >
+          <Plus size={15} aria-hidden="true" /> Add client
+        </button>
       </header>
+      {choosing && (
+        <BookDialog
+          title="Add download client"
+          close={() => setChoosing(false)}
+          className="client-chooser"
+        >
+          <div className="client-options">
+            {(
+              [
+                "qbittorrent",
+                "transmission",
+                "deluge",
+                "sabnzbd",
+                "nzbget",
+              ] as const
+            ).map((kind) => (
+              <button
+                key={kind}
+                disabled={test.isPending}
+                aria-label={`Connect ${CLIENTS[kind].name}`}
+                onClick={() => {
+                  setChoosing(false);
+                  setEditing(
+                    {
+                      qbittorrent: "qbit",
+                      sabnzbd: "sab",
+                      nzbget: "nzb",
+                      transmission: "transmission",
+                      deluge: "deluge",
+                    }[kind],
+                  );
+                }}
+              >
+                {CLIENTS[kind].name}
+              </button>
+            ))}
+            <button
+              aria-label="Connect Soulseek"
+              disabled={test.isPending}
+              onClick={() => {
+                setChoosing(false);
+                setEditing("slskd");
+              }}
+            >
+              Soulseek
+            </button>
+          </div>
+        </BookDialog>
+      )}
       <DownloadDispatchNotice />
       <Notice error={connections.error} />
       {editing === "slskd" ? (
@@ -499,8 +529,8 @@ function PathMap({
       </p>
       <p className="downloader-example">
         For example: <code>/downloads</code> in {CLIENTS[connection.kind].name}{" "}
-        → <code>/data/torrents</code> in Bookadarr. A mapping translates the path;
-        it does not mount or move files.
+        → <code>/data/torrents</code> in Bookadarr. A mapping translates the
+        path; it does not mount or move files.
       </p>
       <form
         aria-label="Download path mapping"
@@ -806,8 +836,8 @@ function DownloadDispatchNotice() {
       <strong>Downloads are disabled on this server</strong>
       <p>
         You can connect clients and verify folders now. To start downloads, set{" "}
-        <code>BOOK_DOWNLOAD_DISPATCH_ENABLED=true</code> in Bookadarr’s environment
-        and restart the container.
+        <code>BOOK_DOWNLOAD_DISPATCH_ENABLED=true</code> in Bookadarr’s
+        environment and restart the container.
       </p>
     </div>
   );

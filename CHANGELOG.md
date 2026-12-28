@@ -2,6 +2,7 @@
 
 ## 1.1.1 · 28 December 2026
 
+- Settings uses consistent headings, spacing and compact controls on desktop and mobile. Search by terms like Kindle or qBittorrent, or use Add client to choose a downloader.
 - Administrators can delete unused accounts directly from Users & access after confirming the username. Disable accounts with history to preserve their data.
 
 - Choose from 24 profile icons or upload a JPG, PNG or WebP. Preview the square crop before saving. Remove the picture to return to your initial.

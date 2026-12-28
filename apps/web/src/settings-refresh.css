@@ -1,0 +1,345 @@
+/* The settings shell owns spacing and action sizes. Leave specialist controls
+   (cover previews, naming tokens, directory pickers and dialogs) independent. */
+.settings-focused {
+  --settings-gap: 24px;
+  --settings-hit: 36px;
+}
+.settings-focused .settings-menu .profile-menu-button {
+  font-size: 14px;
+  font-weight: 550;
+  padding: 6px 12px;
+  gap: 11px;
+  --portrait-size: 30px;
+}
+.settings-focused .settings-menu-group {
+  margin-bottom: var(--settings-gap);
+}
+.settings-focused .settings-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 20px;
+}
+.settings-focused .settings-section-heading h2 {
+  font-size: clamp(19px, 1.5vw, 22px);
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+}
+.settings-focused .settings-scope {
+  color: var(--muted);
+  font-size: 12px;
+  flex: none;
+}
+.settings-focused .settings-section-body {
+  --control-font-size: 13px;
+  --control-padding: 14px;
+  --control-radius: 999px;
+  min-width: 0;
+}
+.settings-focused
+  .settings-section-body
+  :is(.settings-action-line, .button-row, .actions, .settings-form-footer) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.settings-focused .settings-action-line {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.settings-focused .settings-action-line > p {
+  flex: 1 1 250px;
+  min-width: 0;
+}
+.settings-focused
+  .settings-section-body
+  :is(
+    .settings-action-line,
+    .button-row,
+    .actions,
+    .settings-form-footer,
+    form,
+    .editor,
+    .display-onboarding
+  )
+  > button:not(
+    :is(
+      .icon-button,
+      .settings-icon-button,
+      .help-button,
+      .text-button,
+      .drag-handle,
+      .downloader-remove
+    )
+  ),
+.settings-focused
+  .settings-section-body
+  :is(.primary, .logs-worker-check):not(.icon-button) {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--settings-hit);
+  padding: 7px 14px;
+  font-size: 13px;
+  line-height: 1.35;
+  border-radius: 999px;
+  width: fit-content;
+  max-width: 100%;
+  white-space: normal;
+  box-shadow: none;
+}
+.settings-focused .settings-section-body :is(form, .editor) > button.primary {
+  align-self: flex-start;
+  justify-self: start;
+}
+.settings-focused
+  .settings-section-body
+  :is(
+    .settings-block,
+    .settings-group,
+    .display-settings > fieldset,
+    .display-opening,
+    .display-onboarding
+  ) {
+  min-width: 0;
+}
+.settings-focused .settings-section-body .settings-block + .settings-block {
+  margin-top: var(--settings-gap);
+  padding-top: var(--settings-gap);
+}
+.settings-focused
+  .settings-section-body
+  :is(.setting-subheading, .section-heading) {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.settings-focused
+  .settings-section-body
+  :is(
+    .setting-subheading h3,
+    .settings-group-title,
+    .display-settings legend,
+    .display-onboarding h3,
+    .downloader-identity h2
+  ) {
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 650;
+}
+.settings-focused
+  .settings-section-body
+  :is(
+    .settings-block,
+    .notification-settings,
+    .settings-action-line,
+    .display-settings,
+    .reading-accounts,
+    .download-defaults
+  )
+  p.muted,
+.settings-focused .settings-group-description {
+  font-size: 13px;
+  line-height: 1.5;
+  max-width: 72ch;
+  text-wrap: pretty;
+}
+.settings-focused
+  .settings-section-body
+  :is(
+    input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="file"],
+      [type="range"],
+      [type="color"]
+    ),
+    select,
+    textarea
+  ):not(dialog *) {
+  font-size: 14px;
+  border-radius: 9px;
+  max-width: 100%;
+  min-width: 0;
+}
+.settings-focused
+  .settings-section-body
+  :is(
+    input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="file"],
+      [type="range"],
+      [type="color"]
+    ),
+    select
+  ):not(dialog *) {
+  min-height: 40px;
+}
+.settings-focused
+  :is(button, a, input, textarea, select, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.settings-focused
+  .settings-section-body
+  :is(
+    .settings-group,
+    .source-connection,
+    .reading-connection,
+    .library-server-option,
+    .downloader-details,
+    .metadata-advanced
+  )
+  > summary {
+  min-height: 52px;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+.settings-focused .settings-section-body details > summary:hover::before {
+  border-color: var(--accent);
+}
+.settings-focused .settings-section-body .connection-state {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-transform: none;
+}
+.settings-focused .source-connection > summary > .connection-state {
+  margin-left: auto;
+}
+.settings-focused .settings-section-body .settings-group {
+  margin-top: var(--settings-gap);
+}
+.settings-focused .settings-section-body .settings-group + .settings-group {
+  margin-top: 0;
+}
+.settings-focused .display-settings {
+  display: grid;
+  gap: var(--settings-gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+.settings-focused .display-settings > fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.settings-focused .display-settings legend {
+  margin: 0 0 8px;
+  padding: 0;
+}
+.settings-focused .display-settings .page-layout-row {
+  gap: 10px;
+  padding-block: 12px;
+  font-size: 14px;
+}
+.settings-focused .display-settings .page-layout-row strong {
+  font-weight: 550;
+}
+.settings-focused .display-settings .display-onboarding,
+.settings-focused .display-settings .display-opening {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.settings-focused .display-settings .display-onboarding {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.settings-focused .cover-style-option:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.settings-focused .notification-settings .settings-action-line {
+  margin-bottom: 0;
+}
+.settings-focused .settings-section-body .segmented-control {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+.settings-focused .settings-section-body .segmented-control button {
+  min-height: var(--settings-hit);
+  padding: 0 15px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  font-size: 13px;
+}
+.settings-focused
+  .settings-section-body
+  .segmented-control
+  button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+}
+.book-dialog.client-chooser {
+  width: min(450px, calc(100vw - 28px));
+}
+.client-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.app-shell .client-options button {
+  min-height: 48px;
+  font-size: 14px;
+  border-radius: 12px;
+  min-width: 0;
+  padding: 8px;
+}
+.app-shell .client-options button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+@container (max-width:560px) {
+  .settings-focused .settings-section-body > * {
+    --settings-hit: 42px;
+    --settings-gap: 20px;
+  }
+  .settings-focused .settings-section-body .settings-action-line {
+    gap: 12px;
+  }
+  .settings-focused .settings-section-body .settings-action-line > p {
+    flex-basis: 100%;
+  }
+  .settings-focused .settings-section-body :is(.actions, .button-row) > button {
+    flex-shrink: 1;
+  }
+  .settings-focused .settings-section-body .settings-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-focused
+    .settings-section-body
+    :is(.settings-form-footer, .downloader-heading) {
+    flex-wrap: wrap;
+  }
+  .settings-focused
+    .settings-section-body
+    :is(.break-text, .notice, .settings-group-description, .connection-detail) {
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 720px) {
+  .settings-focused .settings-section-heading {
+    padding-bottom: 16px;
+  }
+  .settings-focused .settings-menu .profile-menu-button {
+    font-size: 16px;
+    min-height: 48px;
+  }
+  .settings-focused .settings-menu-group {
+    margin-bottom: 16px;
+  }
+}

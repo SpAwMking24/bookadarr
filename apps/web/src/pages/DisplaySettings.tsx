@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import LayoutChoice from "../components/LayoutChoice";
+import { ThemePicker } from "../themes";
 import {
   layoutAreas,
   saveDisplayPreferences,
@@ -23,18 +24,7 @@ export default function DisplaySettings() {
     <div className="display-settings">
       <fieldset className="theme-setting">
         <legend>Theme</legend>
-        <div className="segmented-control">
-          {(["dark", "light"] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              aria-pressed={theme === option}
-              onClick={() => setTheme(option)}
-            >
-              {option === "dark" ? "Dark" : "Light"}
-            </button>
-          ))}
-        </div>
+        <ThemePicker value={theme} onChange={setTheme} />
       </fieldset>
       {window.BookadarrAndroid && (
         <fieldset className="theme-setting">

@@ -5,7 +5,13 @@ import { AudioPlayerUI } from "./components/AudioPlayerUI";
 import ContentSkeleton from "./components/ContentSkeleton";
 import ConnectionHealth from "./components/ConnectionHealth";
 import LayoutMenu from "./components/LayoutMenu";
-import { setTheme, showArea, useTheme } from "./displayPreferences";
+import {
+  oppositeTheme,
+  setTheme,
+  showArea,
+  useTheme,
+} from "./displayPreferences";
+import { palettes } from "./themes";
 import { ApplicationRelease } from "./components/ApplicationRelease";
 import { useRefreshReadingLists } from "./hooks/useRefreshReadingLists";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -67,14 +73,15 @@ const Recovery = lazy(() => import("./pages/Recovery"));
 
 function ThemeToggle() {
   const theme = useTheme();
-  const label = theme === "light" ? "Dark theme" : "Light theme";
+  const next = oppositeTheme(theme);
+  const label = palettes[next].label + " theme";
   return (
     <button
       type="button"
       className="nav-theme"
       aria-label={label}
       title={label}
-      onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+      onClick={() => setTheme(next)}
     >
       {label}
     </button>
@@ -477,9 +484,7 @@ function Shell({ auth }: { auth: Auth }) {
           <header
             className="topbar"
             data-hide-phone={
-              location.pathname.startsWith("/discover")
-                ? "true"
-                : undefined
+              location.pathname.startsWith("/discover") ? "true" : undefined
             }
             data-bare={
               !listPath &&

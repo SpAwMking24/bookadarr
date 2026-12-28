@@ -17,28 +17,13 @@
   overflow: hidden;
 }
 
-.ebook-reader[data-theme="light"] {
-  --er-bg: #faf9f6;
-  --er-surface: #ffffff;
-  --er-text: #1c1917;
-  --er-muted: #57534e;
-  --er-line: rgba(28, 25, 23, 0.12);
-}
-
-.ebook-reader[data-theme="sepia"] {
-  --er-bg: #f5eedf;
-  --er-surface: #efe5cf;
-  --er-text: #3b2f1e;
-  --er-muted: #78644a;
-  --er-line: rgba(59, 47, 30, 0.14);
-}
-
-.ebook-reader[data-theme="dark"] {
-  --er-bg: #16171a;
-  --er-surface: #1c1d21;
-  --er-text: #e8e6e1;
-  --er-muted: #a09d97;
-  --er-line: rgba(255, 255, 255, 0.1);
+.ebook-reader[data-theme] {
+  --er-bg: var(--paper);
+  --er-surface: var(--paper-surface);
+  --er-text: var(--paper-ink);
+  --er-muted: color-mix(in srgb, var(--er-text) 74%, var(--er-bg));
+  --er-line: color-mix(in srgb, var(--er-text) 20%, transparent);
+  --er-accent: var(--paper-link);
 }
 
 .ebook-reader-topbar {
@@ -263,6 +248,9 @@
 }
 
 .ebook-reader-popover {
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   position: absolute;
   top: 56px;
   right: 1rem;
@@ -311,7 +299,7 @@
 .ebook-reader-segmented button[aria-pressed="true"] {
   background: var(--er-accent);
   border-color: var(--er-accent);
-  color: #ffffff;
+  color: var(--er-bg);
   font-weight: 600;
 }
 

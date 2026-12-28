@@ -1,5 +1,7 @@
 import { expect, test } from "../fixtures";
 
+test.use({ serviceWorkers: "block" });
+
 function crc32(bytes: Uint8Array): number {
   let crc = 0xffffffff;
   for (let i = 0; i < bytes.length; i++) {
@@ -361,6 +363,21 @@ test("Built-in ebook reader renders EPUB, navigates chapters, applies themes and
 
   // Open Appearance settings and switch to Sepia theme
   await page.getByRole("button", { name: "Appearance settings" }).click();
+  for (const [label, id] of [
+    ["E-Ink", "ink"],
+    ["Sage", "sage"],
+    ["Midnight", "midnight"],
+    ["Kindle", "kindle"],
+  ]) {
+    await page.getByRole("button", { name: label, exact: true }).click();
+    await expect(page.locator(".ebook-reader")).toHaveAttribute(
+      "data-theme",
+      id,
+    );
+  }
+  await page
+    .locator(".ebook-reader-popover")
+    .screenshot({ path: test.info().outputPath("reading-palettes.png") });
   await page.getByRole("button", { name: "Sepia" }).click();
   await expect(page.locator(".ebook-reader")).toHaveAttribute(
     "data-theme",

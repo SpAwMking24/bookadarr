@@ -16,15 +16,13 @@ import "./top-pills.css";
 import "./cover-styles.css";
 import "./setup.css";
 import "./layouts.css";
+import "./themes.css";
 
 window.addEventListener("vite:preloadError", (event) => {
   if (reloadOnceForStaleChunk()) {
     event.preventDefault();
   }
 });
-
-document.documentElement.dataset.theme =
-  localStorage.getItem("dewarr:theme") === "light" ? "light" : "dark";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: false } },

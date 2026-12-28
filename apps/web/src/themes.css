@@ -1,0 +1,106 @@
+:root[data-palette]:not([data-palette="dark"], [data-palette="light"]) {
+  --bg: var(--paper);
+  --bg-2: color-mix(in srgb, var(--paper) 95%, var(--paper-ink));
+  --surface: var(--paper-surface);
+  --surface-2: color-mix(in srgb, var(--surface) 93%, var(--paper-ink));
+  --panel: var(--surface);
+  --text: var(--paper-ink);
+  --muted: color-mix(in srgb, var(--text) 73%, var(--bg));
+  --line: color-mix(in srgb, var(--text) 24%, var(--bg));
+  --line-subtle: color-mix(in srgb, var(--text) 14%, var(--bg));
+  --accent: var(--paper-link);
+  --accent-strong: color-mix(in srgb, var(--accent) 70%, var(--text));
+  --accent-ink: var(--paper);
+  --glass: color-mix(in srgb, var(--surface) 95%, transparent);
+  --glass-strong: var(--surface);
+  --glass-line: var(--line);
+  --sand-700: var(--accent-strong);
+  --sand-600: var(--accent);
+  --sand-500: var(--muted);
+  --sand-400: var(--muted);
+  --sand-300: var(--accent-strong);
+  --sand-200: var(--accent);
+  --sand-100: var(--text);
+}
+:root:is([data-palette="ink"], [data-palette="kindle"]) body {
+  background-image: none;
+}
+:root:is([data-palette="ink"], [data-palette="kindle"]) {
+  --glass-shadow: none;
+  --glass: var(--surface);
+}
+:root[data-palette="kindle"] :is(h1, h2, h3, .book-title),
+.ebook-reader[data-theme="kindle"] .ebook-reader-titles strong {
+  font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+  letter-spacing: normal;
+}
+:root[data-palette="kindle"] :is(button, .panel, .card, .sidebar),
+.ebook-reader[data-theme="kindle"] .ebook-reader-popover {
+  box-shadow: none;
+}
+.paper-picker button[data-paper="kindle"] {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  gap: 10px;
+  font-family: Georgia, serif;
+}
+.paper-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  padding: 4px;
+  max-width: 690px;
+}
+@media (min-width: 1000px) {
+  .display-settings .paper-picker {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .display-settings .paper-picker button[data-paper="kindle"] {
+    grid-column: auto;
+    flex-direction: column;
+    gap: 4px;
+  }
+}
+.paper-picker button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 0;
+  font: 600 13px/1.2 var(--font-sans);
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, currentColor 23%, transparent);
+  cursor: pointer;
+  min-width: 0;
+  box-shadow: none;
+}
+.paper-picker button span {
+  font:
+    25px/1.1 Georgia,
+    serif;
+}
+.paper-picker button svg {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+.paper-picker button[aria-pressed="true"] {
+  outline: 2px solid var(--er-accent, var(--accent));
+  outline-offset: 2px;
+}
+.paper-picker button:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.paper-picker button:hover {
+  border-color: currentColor;
+}
+.ebook-reader .paper-picker button {
+  padding: 8px 0;
+  font-size: 12px;
+}
+.ebook-reader .paper-picker button span {
+  font-size: 21px;
+}

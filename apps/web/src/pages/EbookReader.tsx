@@ -24,7 +24,14 @@ import {
 import { Loading } from "../components";
 import "../reader.css";
 
-type ReaderTheme = "dark" | "light" | "sepia";
+import {
+  isTheme,
+  palettes as THEME_PALETTE,
+  paletteStyle,
+  ThemePicker,
+  type Theme as ReaderTheme,
+} from "../themes";
+import { readTheme } from "../displayPreferences";
 type ReaderFont = "publisher" | "serif" | "sans";
 type ReaderFlow = "paginated" | "scrolled";
 
@@ -38,15 +45,6 @@ interface ReaderPrefs {
 
 const PREFS_KEY = "dewarr:ebook-reader-prefs:v1";
 
-const THEME_PALETTE: Record<
-  ReaderTheme,
-  { bg: string; fg: string; link: string }
-> = {
-  dark: { bg: "#16171a", fg: "#e8e6e1", link: "#ebcda7" },
-  light: { bg: "#faf9f6", fg: "#1c1917", link: "#2563eb" },
-  sepia: { bg: "#f5eedf", fg: "#3b2f1e", link: "#8b4513" },
-};
-
 const FONT_STACK: Record<ReaderFont, string | null> = {
   publisher: null,
   serif: 'Georgia, "Iowan Old Style", "Palatino Linotype", serif',
@@ -59,12 +57,7 @@ function loadPrefs(): ReaderPrefs {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<ReaderPrefs>;
       return {
-        theme:
-          parsed.theme === "light" ||
-          parsed.theme === "sepia" ||
-          parsed.theme === "dark"
-            ? parsed.theme
-            : "dark",
+        theme: isTheme(parsed.theme) ? parsed.theme : readTheme(),
         fontSize:
           typeof parsed.fontSize === "number" &&
           parsed.fontSize >= 80 &&
@@ -88,7 +81,7 @@ function loadPrefs(): ReaderPrefs {
     // ignore storage errors
   }
   return {
-    theme: "dark",
+    theme: readTheme(),
     fontSize: 105,
     font: "publisher",
     flow: "paginated",
@@ -102,7 +95,7 @@ function buildBookCss(prefs: ReaderPrefs): string {
   return `
     @namespace epub "http://www.idpf.org/2007/ops";
     html {
-      color-scheme: ${prefs.theme === "dark" ? "dark" : "light"};
+      color-scheme: ${palette.scheme};
       background: ${palette.bg} !important;
       color: ${palette.fg} !important;
       font-size: ${prefs.fontSize}% !important;
@@ -119,6 +112,17 @@ function buildBookCss(prefs: ReaderPrefs): string {
     }
     p, li, blockquote, dd, dt {
       color: inherit;
+    }
+    ${
+      prefs.theme === "kindle"
+        ? `
+      h1, h2, h3, h4, h5, h6 {
+        font-family: ${FONT_STACK.serif} !important;
+        color: ${palette.fg} !important;
+      }
+      a { text-decoration: underline; }
+    `
+        : ""
     }
   `;
 }
@@ -249,7 +253,9 @@ function PageCurlEdges({
       setCurl(null);
       setPreview(null);
     };
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
     if (!commit) {
       if (reduced) return end();
       return tween(dir, p, 0, end);
@@ -370,8 +376,17 @@ function PageCurlEdges({
             clipPath: `inset(0 ${100 - Math.max(foldReal, fingerReal)}% 0 ${Math.min(foldReal, fingerReal)}%)`,
           }}
         >
-          <div style={{ transformOrigin: `${foldReal}% 50%`, transform: "scaleX(-1)" }}>
-            <CurlPage html={preview.html} win={preview.win} box={preview.here} />
+          <div
+            style={{
+              transformOrigin: `${foldReal}% 50%`,
+              transform: "scaleX(-1)",
+            }}
+          >
+            <CurlPage
+              html={preview.html}
+              win={preview.win}
+              box={preview.here}
+            />
           </div>
         </div>
       )}
@@ -652,6 +667,7 @@ export default function EbookReader() {
       ref={containerRef}
       className="ebook-reader"
       data-theme={prefs.theme}
+      style={paletteStyle(prefs.theme)}
       role="application"
       aria-label="Ebook reader"
     >
@@ -761,8 +777,7 @@ export default function EbookReader() {
               width: box.width,
               height: box.height,
             };
-            const more =
-              dir === 1 ? viewSize - (start + size) > 2 : start > 0;
+            const more = dir === 1 ? viewSize - (start + size) > 2 : start > 0;
             return {
               html: `<!doctype html>${doc.documentElement.outerHTML}`,
               // The page is centred in the stage and clips its neighbours.
@@ -848,18 +863,10 @@ export default function EbookReader() {
           >
             <div className="ebook-reader-setting">
               <span className="ebook-reader-setting-label">Theme</span>
-              <div className="ebook-reader-segmented">
-                {(["light", "sepia", "dark"] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    aria-pressed={prefs.theme === mode}
-                    onClick={() => setPrefs((p) => ({ ...p, theme: mode }))}
-                  >
-                    {mode[0].toUpperCase() + mode.slice(1)}
-                  </button>
-                ))}
-              </div>
+              <ThemePicker
+                value={prefs.theme}
+                onChange={(theme) => setPrefs((p) => ({ ...p, theme }))}
+              />
             </div>
 
             <div className="ebook-reader-setting">

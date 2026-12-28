@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { isTheme, palettes, paletteStyle, type Theme } from "./themes";
 
 type DisplayPreferences = {
   defaultShape: "square" | "portrait";
@@ -114,12 +115,59 @@ export function saveDisplayPreferences(value: DisplayPreferences) {
   listeners.forEach((notify) => notify());
 }
 
-export type Theme = "dark" | "light";
-const readTheme = (): Theme =>
-  document.documentElement.dataset.theme === "light" ? "light" : "dark";
+export type { Theme };
+export function readTheme(): Theme {
+  const id = document.documentElement.dataset.palette;
+  return isTheme(id) ? id : "dark";
+}
+function applyTheme(theme: Theme) {
+  const root = document.documentElement;
+  root.dataset.theme = palettes[theme].scheme;
+  root.dataset.palette = theme;
+  for (const [key, value] of Object.entries(paletteStyle(theme))) {
+    if (key.startsWith("--")) root.style.setProperty(key, String(value));
+  }
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute(
+      "content",
+      theme === "light" ? "#f6f3ed" : palettes[theme].bg,
+    );
+}
+function restoreTheme() {
+  let saved;
+  try {
+    saved = localStorage.getItem("dewarr:theme");
+  } catch {
+    /* Storage disabled */
+  }
+  applyTheme(isTheme(saved) ? saved : "dark");
+}
+restoreTheme();
+window.addEventListener("storage", (event) => {
+  if (event.key === "dewarr:theme" || event.key === null) {
+    restoreTheme();
+    window.dispatchEvent(new Event("bookadarr:theme"));
+  }
+});
+export function oppositeTheme(theme: Theme): Theme {
+  const scheme = palettes[theme].scheme === "light" ? "dark" : "light";
+  try {
+    const saved = localStorage.getItem("dewarr:last-" + scheme);
+    if (isTheme(saved) && palettes[saved].scheme === scheme) return saved;
+  } catch {
+    /* Storage disabled */
+  }
+  return scheme;
+}
 export function setTheme(theme: Theme) {
-  document.documentElement.dataset.theme = theme;
-  localStorage.setItem("dewarr:theme", theme);
+  applyTheme(theme);
+  try {
+    localStorage.setItem("dewarr:theme", theme);
+    localStorage.setItem("dewarr:last-" + palettes[theme].scheme, theme);
+  } catch {
+    /* Still apply the theme to this session. */
+  }
   window.dispatchEvent(new Event("bookadarr:theme"));
 }
 export function useTheme() {

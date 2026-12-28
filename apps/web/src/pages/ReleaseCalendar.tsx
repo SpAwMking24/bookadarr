@@ -833,7 +833,20 @@ export default function ReleaseCalendar({ canEdit }: { canEdit: boolean }) {
       <Notice error={query.error || saveGenres.error || saveRules.error} />
       {settled && data?.warning && (
         <p className="notice" role="status">
-          {data.warning}
+          {data.warning}{" "}
+          {data.status === "unavailable" && (
+            <>
+              <Link to="/settings#catalog">Metadata settings</Link>
+              {" · "}
+              <button
+                className="text-button"
+                disabled={query.isFetching}
+                onClick={() => void query.refetch()}
+              >
+                {query.isFetching ? "Retrying…" : "Retry"}
+              </button>
+            </>
+          )}
         </p>
       )}
       {!settled && !query.isError && (
@@ -841,7 +854,7 @@ export default function ReleaseCalendar({ canEdit }: { canEdit: boolean }) {
           Loading {monthTitle(month)}.
         </p>
       )}
-      {settled && !items.length && !undated.length && (
+      {settled && !data?.warning && !items.length && !undated.length && (
         <p className="muted">No matching releases this month.</p>
       )}
       {agenda ? (

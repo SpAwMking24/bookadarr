@@ -12,6 +12,43 @@ const work = {
 };
 const profile = { id: null, generation: 0, preferences: {} };
 
+test("calendar distinguishes denied access from an empty month and retries", async ({
+  page,
+}) => {
+  let denied = true;
+  await page.addInitScript(() =>
+    sessionStorage.setItem("bookadarr:opened", "1"),
+  );
+  await page.route("**/api/**", (r) => {
+    const url = new URL(r.request().url());
+    if (url.pathname === "/api/releases/calendar")
+      return r.fulfill({
+        json: {
+          month: url.searchParams.get("month"),
+          genres: [],
+          choices: [],
+          items: [],
+          undated: [],
+          status: denied ? "unavailable" : "ready",
+          warning: denied ? "Catalogue denied access." : null,
+        },
+      });
+    return r.fulfill({ json: common(url.pathname) });
+  });
+  await page.goto("/discover?view=calendar");
+  await expect(
+    page.getByText("Catalogue denied access.", { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByText("No matching releases this month.")).toHaveCount(
+    0,
+  );
+  denied = false;
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(
+    page.getByText("No matching releases this month."),
+  ).toBeVisible();
+});
+
 test("calendar separates dates and saves personal watch rules", async ({
   page,
 }, info) => {

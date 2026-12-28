@@ -7,6 +7,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.adapters.catalog_providers import author_profiles, contributors, identifier, parse_failure
 from app.adapters.catalog_types import BookData, cover_url, year
+from app.adapters.contracts import AdapterError, FailureKind
 from app.domain.release_dates import genre_slug
 
 FIELDS = (
@@ -181,15 +182,8 @@ def _month_query(limit):
     return (
         HC_UPCOMING.replace("limit: 21", f"limit: {limit}")
         .replace("UpcomingAudio", "CalendarEditions")
-        .replace(
-            "reading_format_id: {_eq: 2}",
-            """_or: [
-            {reading_format_id: {_eq: 2}},
-            {reading_format: {format: {_ilike: "ebook"}}},
-            {reading_format: {format: {_ilike: "e-book"}}}
-        ]""",
-        )
-        .replace("id release_date\n  book", "id release_date reading_format { format }\n  book")
+        .replace("reading_format_id: {_eq: 2}", "reading_format_id: {_in: [2, 4]}")
+        .replace("id release_date\n  book", "id release_date reading_format_id\n  book")
     )
 
 
@@ -223,10 +217,10 @@ async def _edition_page(query, statement, start, end, offset, limit):
         if parent.get("canonical_id"):
             continue
         external = identifier("hardcover", str(parent.get("id")))
-        ebook = ((row.get("reading_format") or {}).get("format") or "").casefold() in {
-            "ebook",
-            "e-book",
-        }
+        format_id = row.get("reading_format_id", 2 if statement == HC_UPCOMING else None)
+        if format_id not in (2, 4):
+            raise parse_failure()
+        ebook = format_id == 4
         if (external, ebook) in seen:
             continue
         seen.add((external, ebook))
@@ -251,6 +245,45 @@ async def upcoming(query, start, end, page):
         raise parse_failure() from error
 
 
+async def _publication_month(query, start, end):
+    """Use public book dates only, never assign them to a particular format."""
+    statement = (
+        HC_RECENT.replace("DiscoveryRecent", "CalendarPublications")
+        .replace(
+            FIELDS,
+            "id canonical_id title release_date cached_contributors cached_tags cached_image",
+        )
+        .replace("limit: 21", "limit: 101")
+    )
+    items = {}
+    for offset in range(0, 2000, 100):
+        rows = (
+            await query(
+                statement, {"from": start.isoformat(), "to": end.isoformat(), "offset": offset}
+            )
+        )["books"]
+        if not isinstance(rows, list) or len(rows) > 101:
+            raise parse_failure()
+        for row in rows[:100]:
+            value = book(row, genres=genres_from_tags(row.get("cached_tags")), date_basis="work")
+            if (
+                not value.release_date
+                or not start <= value.release_date <= end
+                or value.canonical_id
+            ):
+                raise parse_failure()
+            items[value.external_id] = value
+        if len(rows) <= 100:
+            break
+    return DiscoveryBatch(
+        items=list(items.values()),
+        warning=(
+            "Edition dates are unavailable. Showing general publication dates where available."
+            + (" Some publications could not be loaded." if len(rows) > 100 else "")
+        ),
+    )
+
+
 async def upcoming_month(query, start, end):
     """Keep the first date for each work and format independently."""
     items = []
@@ -258,7 +291,19 @@ async def upcoming_month(query, start, end):
     offset = 0
     try:
         for _ in range(20):
-            books, has_more = await _edition_page(query, _month_query(101), start, end, offset, 100)
+            try:
+                books, has_more = await _edition_page(
+                    query, _month_query(101), start, end, offset, 100
+                )
+            except AdapterError as error:
+                if error.kind not in (FailureKind.PERMISSION, FailureKind.PARSER):
+                    raise
+                if items:
+                    return DiscoveryBatch(
+                        items=items,
+                        warning="Only part of this month's edition dates could be loaded.",
+                    )
+                return await _publication_month(query, start, end)
             for value in books:
                 key = (value.external_id, value.ebook_edition)
                 if key in seen:

@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 
 from app.adapters.catalog_providers import Hardcover
-from app.adapters.contracts import AdapterError
+from app.adapters.contracts import AdapterError, FailureKind
 from app.adapters.hardcover_discovery import (
     HC_DISCOVERY_BOOKS,
     HC_RECENT,
@@ -102,6 +102,7 @@ async def test_invalid_release_date_or_redirect_does_not_claim_new_publication(e
 def edition(key, edition_day, *, work_day=None, tags=None):
     return {
         "id": key + 100,
+        "reading_format_id": 2,
         "release_date": edition_day,
         "book": row(
             key,
@@ -214,14 +215,40 @@ async def test_calendar_keeps_ebook_and_audio_for_the_same_book():
         return {
             "data": {
                 "editions": [
-                    {**edition(1, "2026-10-02"), "reading_format": {"format": "E-Book"}},
-                    {**edition(1, "2026-10-04"), "reading_format": {"format": "Audiobook"}},
+                    {**edition(1, "2026-10-02"), "reading_format_id": 4},
+                    edition(1, "2026-10-04"),
                 ]
             }
         }
 
     batch = await Hardcover(request).upcoming_month(date(2026, 10, 1), date(2026, 10, 31))
     assert [(b.ebook_edition, b.release_date.day) for b in batch.items] == [(True, 2), (False, 4)]
+
+
+async def test_calendar_permission_failure_shows_only_publication_dates():
+    async def request(method, path, *, json):
+        if "CalendarEditions" in json["query"]:
+            assert "reading_format_id: {_in: [2, 4]}" in json["query"]
+            raise AdapterError(FailureKind.PERMISSION, "Denied")
+        assert "CalendarPublications" in json["query"]
+        return {"data": {"books": [row(42, release_date="2026-10-09")]}}
+
+    batch = await Hardcover(request).upcoming_month(date(2026, 10, 1), date(2026, 10, 31))
+    assert batch.warning and batch.items[0].date_basis == "work"
+    assert not batch.items[0].ebook_edition
+
+
+async def test_calendar_does_not_return_an_empty_success_after_two_denials():
+    operations = []
+
+    async def request(method, path, *, json):
+        operations.append(json["query"].split("(")[0])
+        raise AdapterError(FailureKind.PERMISSION, "Denied")
+
+    with pytest.raises(AdapterError) as failure:
+        await Hardcover(request).upcoming_month(date(2026, 10, 1), date(2026, 10, 31))
+    assert failure.value.kind == FailureKind.PERMISSION
+    assert operations == ["query CalendarEditions", "query CalendarPublications"]
 
 
 async def test_upcoming_month_walks_every_page_and_keeps_the_first_edition():

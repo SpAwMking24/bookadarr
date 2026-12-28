@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 
 from app.adapters.catalog_types import catalog_snapshot, cover_url
-from app.adapters.contracts import AdapterError
+from app.adapters.contracts import AdapterError, FailureKind
 from app.adapters.librofm import LibroHit
 from app.api.dependencies import CurrentUser, Database, Member
 from app.api.discovery import DiscoveryShelf, project
@@ -282,9 +282,10 @@ async def calendar(
                 work = linked.get(("hardcover", book.external_id))
                 info = owned.get(work.id) if work else None
                 ebook = book.ebook_edition
+                medium = "ebook" if ebook else "audio" if book.date_basis == "audiobook" else "work"
                 (ebooks if ebook else discover).append(
                     {
-                        "medium": "ebook" if ebook else "audio",
+                        "medium": medium,
                         "work_id": work.id if work else None,
                         "external_id": book.external_id,
                         "provider": "hardcover",
@@ -294,7 +295,16 @@ async def calendar(
                         "release_date": book.release_date,
                         "basis": book.date_basis,
                         "followed": False,
-                        "in_library": bool(info and (info.ebook if ebook else info.audio)),
+                        "in_library": bool(
+                            info
+                            and (
+                                info.owned
+                                if medium == "work"
+                                else info.ebook
+                                if ebook
+                                else info.audio
+                            )
+                        ),
                         "genres": book.genres,
                         "state": None,
                     }
@@ -304,12 +314,19 @@ async def calendar(
             result.has_more = False
         except AdapterError as error:
             result.status = "unavailable"
-            result.warning = str(error)
+            result.warning = (
+                "The book catalogue denied access to release dates. "
+                "Check catalogue read permissions in Settings → Metadata. "
+                "Your local calendar is still available."
+                if error.kind == FailureKind.PERMISSION
+                else str(error)
+            )
             user = await current_actor(db, user_id)
     if result.status != "unavailable":
         user = await current_actor(db, user_id)
     personal = await personal_entries(db, user, start, end)
-    if discover and await adopt_release_days(db, user, discover):
+    editions = [item for item in discover if item["medium"] == "audio"]
+    if editions and await adopt_release_days(db, user, editions):
         await db.commit()
         user = await current_actor(db, user_id)
         personal = await personal_entries(db, user, start, end)

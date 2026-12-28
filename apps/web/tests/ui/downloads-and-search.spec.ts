@@ -12,6 +12,113 @@ const work = {
 };
 const profile = { id: null, generation: 0, preferences: {} };
 
+test("book suggestions preview without adding, preserve focus and honour ownership", async ({
+  page,
+}, testInfo) => {
+  const book = {
+    ...work,
+    provider: "hardcover",
+    external_id: "13",
+    publication_year: 1996,
+    rating: 4.2,
+    cover_url: "/test-cover.svg",
+  };
+  const owned = {
+    ...work,
+    availability: { ...work.availability, ebook: true, owned: true },
+  };
+  const writes: string[] = [];
+  await page.route("**/test-cover.svg", (r) =>
+    r.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300"><rect width="200" height="300" fill="#16394b"/><circle cx="96" cy="172" r="65" fill="#efa454"/><path d="M0 150L200 191V300H0Z" fill="#286479"/><text x="100" y="47" font-family="serif" font-size="20" text-anchor="middle" fill="white">CLIVE CUSSLER</text><text x="100" y="269" font-family="serif" font-size="24" text-anchor="middle" fill="white">SHOCK WAVE</text></svg>',
+    }),
+  );
+  await page.route("**/api/**", (r) => {
+    const path = new URL(r.request().url()).pathname;
+    if (r.request().method() !== "GET") writes.push(path);
+    if (path === "/api/metadata/search")
+      return r.fulfill({
+        json: {
+          items: [
+            book,
+            {
+              ...book,
+              title: "Shock Wave: A Pacific Mystery",
+              external_id: "14",
+              authors: ["A. Writer"],
+              cover_url: null,
+            },
+          ],
+          known_works: { "13": owned },
+          provider: "hardcover",
+          has_more: false,
+        },
+      });
+    if (path === "/api/metadata/books/hardcover/13")
+      return r.fulfill({
+        json: {
+          book: {
+            ...book,
+            description:
+              "A mysterious force in the Pacific leads Dirk Pitt to a remote island and a dangerous discovery.",
+            series: [{ name: "Dirk Pitt", position: "13" }],
+            editions: [
+              {
+                medium: "audio",
+                narrators: ["Test Narrator"],
+                runtime_minutes: 763,
+              },
+            ],
+          },
+          work: owned,
+        },
+      });
+    return r.fulfill({ json: common(path) });
+  });
+  await page.goto("/search");
+  const field = page.getByRole("combobox", { name: "Search books or authors" });
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await field.fill("Shock");
+    await field.click();
+    const list = page.getByRole("listbox", { name: "Book suggestions" });
+    await expect(list).toContainText("In library");
+    const bounds = await list.boundingBox();
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+    await list.screenshot({
+      path: testInfo.outputPath("suggestions-" + width + ".png"),
+    });
+    if (width === 1280) {
+      await field.press("ArrowDown");
+      await field.press("Enter");
+    } else await list.getByRole("option").first().click();
+    const dialog = page.getByRole("dialog", { name: "Book preview" });
+    await expect(dialog).toContainText("Dirk Pitt #13");
+    await expect(dialog).toContainText("12h 43m");
+    await expect(dialog.getByRole("button", { name: "Add ebook" })).toHaveCount(
+      0,
+    );
+    await expect(
+      dialog.getByRole("button", { name: "Add audiobook" }),
+    ).toBeVisible();
+    expect(
+      await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await dialog.screenshot({
+      path: testInfo.outputPath("preview-" + width + ".png"),
+    });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("Shock");
+  }
+  expect(writes).toEqual([]);
+  await field.press("Escape");
+  await field.press("Enter");
+  await expect(page).toHaveURL(/q=Shock/);
+});
+
 function common(path: string): unknown {
   if (path === "/api/requests/counts")
     return { active: 5, pending: 1, review: 0, downloading: 1 };

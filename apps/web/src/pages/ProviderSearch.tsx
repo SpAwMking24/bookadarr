@@ -1,4 +1,5 @@
 import SuggestInput, { suggestDiscover } from "../components/SuggestInput";
+import BookSearchInput from "../components/BookSearchInput";
 import InfiniteScroll from "../components/InfiniteScroll";
 import BookCover from "../components/BookCover";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -142,13 +143,24 @@ export default function ProviderSearch({
       >
         <label className="grow">
           {embedded ? "Title, author or identifier" : "Search for a book"}
-          <SuggestInput
-            suggest={suggestDiscover}
-            value={input}
-            onValue={setInput}
-            required
-            maxLength={300}
-          />
+          {embedded ? (
+            <SuggestInput
+              suggest={suggestDiscover}
+              value={input}
+              onValue={setInput}
+              required
+              maxLength={300}
+            />
+          ) : (
+            <BookSearchInput
+              aria-label="Search books or authors"
+              value={input}
+              onValue={setInput}
+              required
+              maxLength={300}
+              provider={provider}
+            />
+          )}
           {!embedded && <small>Search by title, author, series or ISBN.</small>}
         </label>
         <label hidden={!embedded}>

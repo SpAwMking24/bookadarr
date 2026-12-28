@@ -43,6 +43,7 @@ import type { Auth } from "./api/client";
 import { Loading, Notice } from "./components";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { useRequestBoard } from "./hooks/useRequestBoard";
+import BookSearchInput from "./components/BookSearchInput";
 import { canManageOwnRequests } from "./permissions";
 import Favourites from "./pages/Favourites";
 import { clearOffline, refreshOfflineCovers } from "./offline/offlineStore";
@@ -522,12 +523,12 @@ function Shell({ auth }: { auth: Auth }) {
               ) && (
                 <form className="search" role="search" onSubmit={searchSubmit}>
                   <Search size={18} aria-hidden="true" />
-                  <input
+                  <BookSearchInput
                     aria-label="Search books or authors"
                     placeholder="Search books or authors"
                     maxLength={300}
                     value={search}
-                    onChange={(e) => setSearch(e.target.value)}
+                    onValue={setSearch}
                   />
                   <button type="submit">Search</button>
                 </form>

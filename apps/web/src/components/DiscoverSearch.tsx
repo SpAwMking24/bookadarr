@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search } from "lucide-react";
-import SuggestInput, { suggestDiscover } from "./SuggestInput";
+import BookSearchInput from "./BookSearchInput";
 import { searchUrl } from "./SearchFormatTabs";
 
 export default function DiscoverSearch() {
@@ -17,8 +17,7 @@ export default function DiscoverSearch() {
         }}
       >
         <Search size={22} aria-hidden="true" />
-        <SuggestInput
-          suggest={suggestDiscover}
+        <BookSearchInput
           aria-label="Search books or authors"
           placeholder="Search books or audiobooks by title or author"
           maxLength={300}

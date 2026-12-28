@@ -852,7 +852,9 @@ async def plan_ready(db, row, selection, inspection, approver, destination, curr
                 destination.medium: DestinationChoice(id=destination.id, revision=current.revision)
             },
         ),
-        f"automatic-import:{row.id}",
+        # A download planned again for a changed library needs a run of its own.
+        f"automatic-import:{row.id}"
+        + (f":{row.evidence['reused_at']}" if row.evidence.get("reused_at") else ""),
     )
     row.import_run_id, row.state = imported.id, "importing"
     await enqueue(db, "acquisition.fulfillment", work_id=selection.frozen["origin_work_id"])

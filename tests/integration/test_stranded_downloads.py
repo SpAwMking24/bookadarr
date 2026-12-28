@@ -152,6 +152,37 @@ async def test_download_that_stops_again_frees_the_request_to_search(client, dat
     assert sorted(stranded["route"]["source"].rglob("*.epub")) == before
 
 
+async def test_changed_library_plans_the_finished_files_again(client, database, stranded):
+    """The library moved to another server after the download, so its old plan is void."""
+    async with database() as db, db.begin():
+        entry = await db.get(ImportEntry, stranded["entry"].id)
+        destination = entry.configuration["destination"]
+        entry.configuration = {
+            **entry.configuration,
+            "destination": {
+                **destination,
+                "backend": {**destination["backend"], "base_url": "http://retired.invalid"},
+            },
+        }
+
+    for _ in range(3):
+        await stranded_downloads.run()
+        await work()
+
+    async with database() as db:
+        assert (await db.get(ImportEntry, stranded["entry"].id)).state == "cancelled"
+        entries = list(await db.scalars(select(ImportEntry).order_by(ImportEntry.created_at)))
+        assert [entry.state for entry in entries] == ["cancelled", "confirmed"]
+        assert len(list(await db.scalars(select(DownloadAttempt.id)))) == 1
+        target = await db.scalar(
+            select(AcquisitionTarget).where(
+                AcquisitionTarget.intent_id == UUID(stranded["request_id"])
+            )
+        )
+        assert target.state == "satisfied", target.message
+    assert len(list(stranded["route"]["target"].rglob("*.epub"))) == 1
+
+
 async def test_torrent_already_in_the_client_leads_to_another_release(
     client, database, source, monkeypatch
 ):

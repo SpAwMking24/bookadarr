@@ -1038,6 +1038,9 @@ async def view(db, user, intent, *, related=None):
                     )
                     if quick and quick.status in {"queued", "running", "held"}:
                         target.message = quick.message
+                        if quick.status in {"queued", "running"}:
+                            target.selection_status = quick.status
+                            target.next_action = "none"
                     selected = await db.scalar(
                         select(Operation)
                         .where(

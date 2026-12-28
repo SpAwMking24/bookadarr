@@ -407,6 +407,23 @@ function downloading(target: Target) {
   );
 }
 
+/** The server is still choosing a release by itself, so nobody needs to pick one. */
+function automaticStatus(request: Request, target: Target) {
+  if (
+    target.state !== "wanted" ||
+    request.approval_status !== "approved" ||
+    downloading(target)
+  )
+    return undefined;
+  if (["running", "searching"].includes(target.selection_status || ""))
+    return "Searching";
+  if (
+    ["scheduled", "queued", "waiting"].includes(target.selection_status || "")
+  )
+    return "Queued";
+  return undefined;
+}
+
 type TargetPlan = {
   /** The single thing to do next, shown on the row. */
   primary?: RowAction;
@@ -446,6 +463,7 @@ function targetPlan(
     };
   else if (
     request.can_open_book &&
+    !automaticStatus(request, target) &&
     (target.next_action === "search" ||
       (requester(request) === "You" &&
         request.approval_status === "approved" &&
@@ -672,6 +690,7 @@ function RequestCard({
             ? Math.max(0, Math.min(1, target.progress))
             : null;
         const label = statusLabel(request, target);
+        const automatic = automaticStatus(request, target);
         const inFlight =
           target.state !== "satisfied" &&
           !plan.primary &&
@@ -764,8 +783,13 @@ function RequestCard({
                   ) : (
                     !plan.primary &&
                     !request.can_decide &&
-                    settled.includes(label) && (
-                      <span className="muted">{label}</span>
+                    (automatic || settled.includes(label)) && (
+                      <span
+                        className="muted"
+                        title={target.message || undefined}
+                      >
+                        {automatic || label}
+                      </span>
                     )
                   )}
                   <div className="request-row-tools">

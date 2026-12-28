@@ -7,9 +7,10 @@ reservation, so without this it waits for a transfer that will never move.
 
 import logging
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import exists, or_, select
+from sqlalchemy import String, cast, exists, or_, select
 from sqlalchemy.orm import aliased
 
 from app.config import get_settings
@@ -20,10 +21,12 @@ from app.db.models import (
     AcquisitionTarget,
     AuditEvent,
     AutomaticImport,
+    AutomaticImportPolicy,
     DownloadAttempt,
     DownloadIdentityClaim,
     DownloadMembership,
     DownloadRecovery,
+    ImportDestination,
     ImportEntry,
     Operation,
 )
@@ -32,6 +35,8 @@ from app.domain import download_attempts, download_recovery, release_blocklist
 from app.jobs.queue import enqueue
 
 HANDED_OVER = "handed_over_at"
+REUSED = "reused_at"
+RELEASED = "Finished download could not be imported; searching again"
 SETTLE = timedelta(minutes=10)
 logger = logging.getLogger(__name__)
 
@@ -99,7 +104,7 @@ async def _release(db, attempt, selection, entries):
         operation.status, operation.message = "queued", entry.message
         operation.job_id = await enqueue(db, "organization.publish", operation_id=str(operation.id))
     selection.state = "cancelled"
-    selection.message = "Finished download could not be imported; searching again"
+    selection.message = RELEASED
     (await db.get(AcquisitionReservation, selection.reservation_id)).state = "released"
     if "infohash_v1" in selection.frozen["descriptor"]:
         # The torrent client would refuse the same torrent, so choose another.
@@ -159,6 +164,88 @@ async def _finish(db, attempt_id, selection_id):
     await enqueue(db, "acquisition.fulfillment", work_id=selection.frozen["origin_work_id"])
 
 
+async def _open_target(db, selection):
+    """An open request for the same book and library that has not chosen a release."""
+    destination = await db.get(ImportDestination, selection.destination_id)
+    return await db.scalar(
+        select(AcquisitionTarget)
+        .join(AcquisitionIntent, AcquisitionIntent.id == AcquisitionTarget.intent_id)
+        .join(
+            AcquisitionReservation,
+            AcquisitionReservation.id == AcquisitionTarget.reservation_id,
+        )
+        .where(
+            AcquisitionIntent.work_id == UUID(selection.frozen["origin_work_id"]),
+            AcquisitionIntent.owner_id == selection.owner_id,
+            AcquisitionTarget.slot == selection.frozen["slot"],
+            AcquisitionTarget.state == "wanted",
+            AcquisitionReservation.state == "planned",
+            or_(
+                AcquisitionReservation.destination_id.is_(None),
+                AcquisitionReservation.destination_id == destination.library_id,
+            ),
+            ~exists().where(
+                AcquisitionSelection.reservation_id == AcquisitionReservation.id,
+                AcquisitionSelection.state.in_(["prepared", "committed"]),
+            ),
+        )
+        .order_by(AcquisitionTarget.created_at, AcquisitionTarget.id)
+        .limit(1)
+    )
+
+
+async def _reuse(db, attempt_id, selection_id):
+    """Plan a finished download again for the library as it is set up today.
+
+    The old import froze a server or folder that has since changed, so it could not
+    be resumed. The files are still here, so use them before downloading another copy.
+    """
+    from app.importing import automatic as importer
+
+    attempt, _ = await download_attempts.locked(db, attempt_id)
+    selection = await db.get(AcquisitionSelection, selection_id, populate_existing=True)
+    automatic = await db.scalar(
+        select(AutomaticImport).where(AutomaticImport.attempt_id == attempt_id).with_for_update()
+    )
+    if selection.state != "cancelled" or automatic.evidence.get(REUSED):
+        return
+    entries = await _entries(db, automatic)
+    if any(entry.state != "cancelled" or entry.reserved or entry.published_at for entry in entries):
+        return
+    target = await _open_target(db, selection)
+    policy = await db.scalar(
+        select(AutomaticImportPolicy).where(
+            AutomaticImportPolicy.destination_id == selection.destination_id,
+            AutomaticImportPolicy.enabled.is_(True),
+        )
+    )
+    if not target or not policy:
+        return
+    now = datetime.now(UTC).isoformat()
+    automatic.policy_id, automatic.policy_generation = policy.id, policy.generation
+    automatic.import_run_id, automatic.state = None, "held"
+    automatic.evidence = {**automatic.evidence, HANDED_OVER: now, REUSED: now}
+    selection.target_id, selection.intent_id = target.id, target.intent_id
+    selection.reservation_id, selection.state = target.reservation_id, "committed"
+    selection.message = "Using the files already downloaded"
+    (await db.get(AcquisitionReservation, target.reservation_id)).state = "committed"
+    for claim in await db.scalars(
+        select(DownloadIdentityClaim).where(DownloadIdentityClaim.attempt_id == attempt.id)
+    ):
+        claim.active = True
+    await db.flush()
+    if not await importer.retry_held(db, attempt):
+        raise HTTPException(409, "The downloaded files cannot be planned again")
+    db.add(
+        AuditEvent(
+            actor_id=selection.owner_id,
+            action="acquisition.download.reused",
+            entity_id=attempt.id,
+            detail={"selection_id": str(selection.id), "target_id": str(target.id)},
+        )
+    )
+
+
 async def _replace_conflict(db, attempt_id):
     attempt, _ = await download_attempts.locked(db, attempt_id)
     if (
@@ -212,6 +299,34 @@ async def run():
                 .limit(20)
             )
         ).all()
+        reusable = (
+            await db.execute(
+                select(DownloadAttempt.id, AcquisitionSelection.id)
+                .join(DownloadMembership, DownloadMembership.attempt_id == DownloadAttempt.id)
+                .join(
+                    AcquisitionSelection,
+                    AcquisitionSelection.id == DownloadMembership.selection_id,
+                )
+                .join(AutomaticImport, AutomaticImport.attempt_id == DownloadAttempt.id)
+                .where(
+                    DownloadAttempt.state == "complete",
+                    AcquisitionSelection.state == "cancelled",
+                    AcquisitionSelection.message == RELEASED,
+                    ~AutomaticImport.evidence.has_key(REUSED),
+                    exists().where(
+                        AcquisitionIntent.owner_id == AcquisitionSelection.owner_id,
+                        cast(AcquisitionIntent.work_id, String)
+                        == AcquisitionSelection.frozen["origin_work_id"].astext,
+                        other.intent_id == AcquisitionIntent.id,
+                        other.slot == AcquisitionSelection.frozen["slot"].astext,
+                        other.state == "wanted",
+                    ),
+                    ~exists().where(DownloadRecovery.attempt_id == DownloadAttempt.id),
+                )
+                .order_by(DownloadAttempt.created_at)
+                .limit(20)
+            )
+        ).all()
         conflicts = list(
             await db.scalars(
                 select(DownloadAttempt.id)
@@ -225,9 +340,9 @@ async def run():
                 .limit(20)
             )
         )
-    jobs = [(_finish, pair) for pair in finished] + [
-        (_replace_conflict, (attempt_id,)) for attempt_id in conflicts
-    ]
+    jobs = [(_finish, pair) for pair in finished]
+    jobs += [(_reuse, pair) for pair in reusable]
+    jobs += [(_replace_conflict, (attempt_id,)) for attempt_id in conflicts]
     for action, arguments in jobs:
         try:
             async with factory() as db, db.begin():

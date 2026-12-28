@@ -163,6 +163,20 @@ test("downloads show one status column and a bar only while transferring", async
                 { slot: "ebook", state: "wanted", next_action: "search" },
                 { slot: "audio", state: "wanted", next_action: "search" },
               ]),
+              request("auto", "Shock Wave", [
+                {
+                  slot: "ebook",
+                  state: "wanted",
+                  next_action: "none",
+                  selection_status: "queued",
+                },
+                {
+                  slot: "audio",
+                  state: "wanted",
+                  next_action: "none",
+                  selection_status: "running",
+                },
+              ]),
               request("two", "The Assassin", [
                 { slot: "ebook", ...live, progress: null },
                 {
@@ -205,6 +219,10 @@ test("downloads show one status column and a bar only while transferring", async
   await expect(
     table.getByRole("link", { name: "Manual selection · Audiobook" }),
   ).toBeVisible();
+  const automatic = table.getByRole("rowgroup", { name: "Shock Wave request" });
+  await expect(automatic.getByText("Queued", { exact: true })).toBeVisible();
+  await expect(automatic.getByText("Searching", { exact: true })).toBeVisible();
+  await expect(automatic.getByRole("link", { name: /Manual/ })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("desktop.png") });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(

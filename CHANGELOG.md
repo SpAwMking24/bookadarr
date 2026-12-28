@@ -1,0 +1,32 @@
+# Bookadarr build notes
+
+## 1.1.0 · Development build · 28 December 2026
+
+This update brings podcasts into your library and makes it easier to follow an author, find a book and see what happens after you request it.
+
+### Discover and follow
+
+- Search for podcasts, follow shows, resume playback and save episodes for offline listening.
+- Preview books as you type. Check the cover, synopsis, series and available formats before adding anything.
+- Follow an author in three steps: choose books, set download preferences and review the list. Skip formats already in your library and keep watching for new books.
+
+### Downloads and imports
+
+- Book pages now show the status of each requested format, including requests from followed lists. Select a status to open Downloads.
+- Bulk lists can queue more books while earlier searches wait for a source. A busy source no longer blocks other results.
+- Bookadarr can recognise audiobooks split across Soulseek folders and retry previously seen matches.
+- Completed downloads can be checked again after a library path changes. Stalled transfers are labelled instead of appearing complete.
+
+### Reading and navigation
+
+- Choose Kindle, E-Ink, Sepia, Sage or Midnight colours for the app and EPUB reader.
+- Open books faster with cached card details while the full record loads. Download status refreshes separately.
+- Enjoy a shorter path through search results, clearer confirmation dialogs and a skippable opening animation.
+
+### Build identification
+
+Development images now show the version, build number and short commit ID instead of just `main`. Stable images show the release tag.
+
+## 1.0.0 · 26 December 2026
+
+The first stable release included the Android app, guided setup, book samples and custom library layouts. See the [original release notes](https://github.com/SpAwMking24/bookadarr/releases/tag/v1.0.0).

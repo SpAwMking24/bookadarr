@@ -5,6 +5,7 @@
   <a href="#get-started">Install</a> ·
   <a href="#video-guides">Video guides</a> ·
   <a href="https://github.com/SpAwMking24/bookadarr/wiki">Wiki</a> ·
+  <a href="CHANGELOG.md">Build notes</a> ·
   <a href="https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-android.apk">Android app</a> ·
   <a href="https://github.com/SpAwMking24/bookadarr/releases/latest">Latest release</a>
 </p>
@@ -21,7 +22,7 @@ Search for a title, choose ebook or audio, and Bookadarr finds a matching releas
 | TrueNAS | Use [Install via YAML](https://github.com/SpAwMking24/bookadarr/wiki/TrueNAS) with your own dataset paths and permissions. |
 | Already running Bookadarr? | [Back up and update](https://github.com/SpAwMking24/bookadarr/wiki/Update-and-back-up), or [set up automatic updates](https://github.com/SpAwMking24/bookadarr/wiki/Update-and-back-up#update-automatically). |
 
-**Which image?** The examples use `ghcr.io/spawmking24/bookadarr:latest` for stable releases. The screenshots and videos show `ghcr.io/spawmking24/bookadarr:main`, including the new Discover tabs and offline podcasts.
+**Which image?** Use `ghcr.io/spawmking24/bookadarr:latest` for stable releases or `ghcr.io/spawmking24/bookadarr:main` for the newest development build. See the [build notes](CHANGELOG.md) for changes since the last release.
 
 After installation, [create your first account](https://github.com/SpAwMking24/bookadarr/wiki/First-setup), choose your [library folders](https://github.com/SpAwMking24/bookadarr/wiki/Library-folders), then connect a [download client](https://github.com/SpAwMking24/bookadarr/wiki/Download-clients) and [source](https://github.com/SpAwMking24/bookadarr/wiki/Download-sources). If you only want to read books you already own, you can skip the download connections.
 

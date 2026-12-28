@@ -36,12 +36,26 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Identify the installed build
+        id: build
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$version"
+            build="$GITHUB_REF_NAME"
+          else
+            build="$version-dev.$GITHUB_RUN_NUMBER+${GITHUB_SHA:0:12}"
+          fi
+          echo "version=$build" >> "$GITHUB_OUTPUT"
+
       - name: Generate image tags and labels
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE_NAME }}
           flavor: latest=false
+          labels: |
+            org.opencontainers.image.version=${{ steps.build.outputs.version }}
           tags: |
             type=ref,event=branch
             type=ref,event=tag
@@ -56,4 +70,4 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            BOOK_BUILD_VERSION=${{ github.ref_name }}
+            BOOK_BUILD_VERSION=${{ steps.build.outputs.version }}

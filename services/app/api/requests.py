@@ -1,4 +1,5 @@
 import logging
+import re
 from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
@@ -90,6 +91,8 @@ class TargetView(BaseModel):
     eta_seconds: int | None = None
     client_state: str | None = None
     import_state: str | None = None
+    processing_stage: str | None = None
+    processing_percent: int | None = None
     selection_status: str | None = None
     attempt_state: str | None = None
     attempt_id: UUID | None = None
@@ -612,6 +615,34 @@ def _matches_card(card, status: str) -> bool:
     return True
 
 
+async def _import_progress(db, run_id, work_id, target: TargetView):
+    # A series pack may be converting a different book or format in the same run.
+    query = (
+        select(ImportEntry.state, ImportEntry.message)
+        .join(Version, Version.id == ImportEntry.version_id)
+        .where(
+            ImportEntry.run_id == run_id,
+            Version.work_id.in_(family_ids(work_id)),
+            ImportEntry.state.in_(["publishing", "awaiting-library", "queued"]),
+        )
+    )
+    if target.slot in {"ebook", "audio"}:
+        query = query.where(Version.medium == target.slot)
+    entries = dict((await db.execute(query)).all())
+    if "publishing" in entries:
+        progress = re.fullmatch(
+            r"(Converting|Importing|Verifying|Preparing import)(?: (\d{1,2})%)?",
+            entries["publishing"],
+        )
+        if progress:
+            target.processing_stage = progress[1]
+            target.processing_percent = int(progress[2]) if progress[2] else None
+    elif "awaiting-library" in entries:
+        target.processing_stage = "Confirming library"
+    elif "queued" in entries:
+        target.processing_stage = "Import queued"
+
+
 async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None:
     if not row:
         return
@@ -684,6 +715,8 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
         target.import_state = automatic.state
         if target.state != "satisfied":
             target.message = automatic.message
+            if automatic.state == "importing" and automatic.import_run_id:
+                await _import_progress(db, automatic.import_run_id, intent.work_id, target)
             if automatic.state == "held":
                 target.needs_review = True
                 target.review_message = automatic.message

@@ -59,6 +59,9 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         current = this;
+        // The root owns system and keyboard insets. Do not also let the
+        // decor or the WebView apply them to the bottom navigation.
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.background));
         root.setOnApplyWindowInsetsListener(
@@ -77,7 +80,9 @@ public class MainActivity extends Activity {
                                 insets.getSystemWindowInsetTop(),
                                 insets.getSystemWindowInsetRight(),
                                 insets.getSystemWindowInsetBottom());
-                    return insets;
+                    if (fullscreen != null) return insets;
+                    if (Build.VERSION.SDK_INT >= 30) return WindowInsets.CONSUMED;
+                    return insets.consumeSystemWindowInsets();
                 });
         web = new WebView(this);
         setUpWeb();

@@ -39,18 +39,20 @@ export default function LayoutChoice({ area }: { area: LayoutArea }) {
           </button>
         ))}
       </div>
-      <select
-        aria-label="Cover type"
-        value={current.cover}
-        onChange={(event) =>
-          save({ cover: event.target.value as AreaLayout["cover"] })
-        }
-      >
-        <option value="default">Default covers</option>
-        <option value="flat">Flat</option>
-        <option value="3d">3D</option>
-        <option value="angled">3D angled</option>
-      </select>
+      {area !== "podcasts" && (
+        <select
+          aria-label="Cover type"
+          value={current.cover}
+          onChange={(event) =>
+            save({ cover: event.target.value as AreaLayout["cover"] })
+          }
+        >
+          <option value="default">Default covers</option>
+          <option value="flat">Flat</option>
+          <option value="3d">3D</option>
+          <option value="angled">3D angled</option>
+        </select>
+      )}
     </div>
   );
 }

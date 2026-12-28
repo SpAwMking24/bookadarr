@@ -14694,6 +14694,10 @@ export interface components {
       client_state?: string | null;
       /** Import State */
       import_state?: string | null;
+      /** Processing Stage */
+      processing_stage?: string | null;
+      /** Processing Percent */
+      processing_percent?: number | null;
       /** Selection Status */
       selection_status?: string | null;
       /** Attempt State */

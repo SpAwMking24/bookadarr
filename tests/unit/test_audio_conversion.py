@@ -63,7 +63,10 @@ def test_multi_file_mp3_publishes_one_chapterized_m4b_without_touching_the_downl
         path: (path.read_bytes(), path.stat().st_mtime_ns)
         for path in spec.source_root.rglob("*.mp3")
     }
-    receipt = publish_item(spec)
+    stages = []
+    receipt = publish_item(spec, on_stage=lambda stage, value: stages.append((stage, value)))
+    assert stages[0] == ("Converting", None)
+    assert stages[-1] == ("Verifying", None)
     published = spec.destination_root / spec.folder / "Harbor.m4b"
     assert receipt["state"] == "published"
     assert receipt["derived"]["Harbor.m4b"]["sha256"]

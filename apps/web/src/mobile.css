@@ -1,5 +1,8 @@
 /* Phone layout: slim top bar, bottom tab bar, single-column book card.
    Loaded last and scoped to the app shell so it wins over earlier rules. */
+html[data-android] {
+  --bottom-inset: 0px;
+}
 @media (max-width: 720px) {
   .app-shell .sidebar {
     position: sticky;
@@ -61,11 +64,17 @@
     flex: none;
     flex-direction: row;
     align-items: stretch;
-    justify-content: space-around;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
     gap: 2px;
     margin: 0;
-    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
-    overflow: visible;
+    padding: 6px 6px
+      calc(6px + var(--bottom-inset, env(safe-area-inset-bottom)));
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
     background: var(--bg-2, #16171a);
     border-top: 1px solid var(--line-subtle, rgba(255, 255, 255, 0.1));
     box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.28);
@@ -73,23 +82,31 @@
   .app-shell .sidebar #main-navigation a {
     position: relative;
     display: flex;
-    flex: 1 1 0;
+    flex: 1 0 86px;
+    scroll-snap-align: center;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 3px;
     min-width: 0;
-    min-height: 48px;
+    min-height: 56px;
     padding: 6px 2px;
     border: 0;
     border-radius: 12px;
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.1;
     text-align: center;
     background: none;
     box-shadow: none;
     list-style: none;
     cursor: pointer;
+  }
+  .app-shell .sidebar #main-navigation::-webkit-scrollbar {
+    display: none;
+  }
+  .app-shell .sidebar #main-navigation a svg {
+    width: 23px;
+    height: 23px;
   }
   .app-shell .sidebar #main-navigation a.active {
     border: 0;
@@ -129,7 +146,8 @@
     padding-inline: 10px;
   }
   .app-shell .main-content {
-    padding: 16px 14px calc(88px + env(safe-area-inset-bottom));
+    padding: 16px 14px
+      calc(77px + var(--bottom-inset, env(safe-area-inset-bottom)));
     overflow-x: clip;
   }
 

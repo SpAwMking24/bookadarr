@@ -12,6 +12,68 @@ const work = {
 };
 const profile = { id: null, generation: 0, preferences: {} };
 
+test("section toolbar fits phones and desktop", async ({ page }, info) => {
+  test.setTimeout(90000);
+  await page.addInitScript(() =>
+    sessionStorage.setItem("bookadarr:opened", "1"),
+  );
+  await page.route("**/api/**", (r) => {
+    const path = new URL(r.request().url()).pathname;
+    if (["/api/library/libraries", "/api/lists"].includes(path))
+      return r.fulfill({ json: [] });
+    if (path.includes("/podcasts"))
+      return r.fulfill({
+        json: {
+          following: [],
+          started: [],
+          fresh: [],
+          categories: [],
+          suggested: [],
+          popular: [],
+        },
+      });
+    return r.fulfill({ json: common(path) });
+  });
+  for (const path of [
+    "/requests",
+    "/library",
+    "/favourites",
+    "/search",
+    "/podcasts",
+    "/settings",
+    "/discover",
+    "/discover?view=podcasts",
+  ]) {
+    await page.goto(path);
+    const header = page.locator("header.topbar");
+    const field = header.locator("input:visible");
+    await expect(field, path).toHaveCount(1);
+    for (const width of [320, 390, 1366]) {
+      await page.setViewportSize({ width, height: 800 });
+      const menu = header.locator(".layout-menu summary");
+      await expect(menu).toBeVisible();
+      const rect = await field.boundingBox();
+      const btn = await menu.boundingBox();
+      expect(rect!.width, path).toBeGreaterThan(90);
+      expect(
+        Math.abs(rect!.y + rect!.height / 2 - btn!.y - btn!.height / 2),
+        path,
+      ).toBeLessThan(4);
+      await menu.click();
+      const panel = header.locator(".layout-menu-panel");
+      await expect(panel).toBeVisible();
+      const box = await panel.boundingBox();
+      expect(box!.x, path).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width, path).toBeLessThanOrEqual(width);
+      await page.screenshot({
+        animations: "disabled",
+        path: info.outputPath(path.slice(1) + "-" + width + ".png"),
+      });
+      await page.keyboard.press("Escape");
+    }
+  }
+});
+
 test("book suggestions preview without adding, preserve focus and honour ownership", async ({
   page,
 }, testInfo) => {
@@ -437,7 +499,15 @@ test("downloads show one status column and a bar only while transferring", async
                 },
               ]),
               request("two", "The Assassin", [
-                { slot: "ebook", ...live, progress: null },
+                {
+                  slot: "ebook",
+                  ...live,
+                  progress: 1,
+                  attempt_state: "complete",
+                  import_state: "importing",
+                  processing_stage: "Importing",
+                  processing_percent: 64,
+                },
                 {
                   slot: "audio",
                   ...live,
@@ -447,6 +517,13 @@ test("downloads show one status column and a bar only while transferring", async
                 },
               ]),
               request("three", "Nighthawk", [
+                {
+                  slot: "ebook",
+                  ...live,
+                  progress: 1,
+                  attempt_state: "complete",
+                  import_state: "inspecting",
+                },
                 {
                   slot: "audio",
                   ...live,
@@ -475,22 +552,23 @@ test("downloads show one status column and a bar only while transferring", async
   await expect(table.getByRole("columnheader")).toHaveText([
     "Book",
     "Format",
-    "Requested by",
     "Date added",
     "Status",
   ]);
-  await expect(table.locator(".request-by").first()).toHaveText("You");
+  await expect(table.locator(".request-by")).toHaveCount(0);
   await expect(table.locator(".request-added").first()).toHaveText(/24/);
   await expect(table.locator(".request-row-meta").first()).toHaveText(
     "Clive Cussler",
   );
-  await expect(table.getByRole("progressbar")).toHaveCount(2);
+  await expect(table.getByRole("progressbar")).toHaveCount(3);
   await expect(
     table.getByText("Stalled · 99.92%", { exact: true }),
   ).toBeVisible();
   await expect(table).not.toContainText("Downloading 100%");
-  await expect(table).toContainText("Downloading 42% · 4m left");
-  await expect(table.getByText("Downloading", { exact: true })).toHaveCount(1);
+  await expect(table).toContainText("42% · ETA 4m");
+  await expect(table).toContainText("Importing 64%");
+  await expect(table).toContainText("Inspecting");
+  await expect(table).not.toContainText("Downloading");
   await expect(table).not.toContainText("Wanted");
   await expect(
     table.getByRole("link", { name: "Manual selection · Audiobook" }),
@@ -505,6 +583,19 @@ test("downloads show one status column and a bar only while transferring", async
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
   await page.screenshot({ path: testInfo.outputPath("mobile.png") });
+  const nav = page.locator("#main-navigation");
+  expect(await nav.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+    true,
+  );
+  await expect(nav.getByRole("link", { name: "Downloads" })).toBeInViewport({
+    ratio: 0.99,
+  });
+  await nav.evaluate((el) => {
+    el.scrollLeft = el.scrollWidth;
+  });
+  await expect(nav.getByRole("link", { name: "Settings" })).toBeInViewport({
+    ratio: 0.99,
+  });
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 740 });
     if (width === 390) {

@@ -12,6 +12,7 @@ test("a finished transfer still being imported is Importing", () => {
     statusLabel(active, {
       state: "wanted",
       attempt_state: "complete",
+      import_state: "importing",
       next_action: "downloads",
     }),
     "Importing",

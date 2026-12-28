@@ -1,4 +1,5 @@
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { FilterSearch } from "../components/SectionSearch";
 import { ChevronLeft, ChevronRight, LogOut } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, result, setCsrf } from "../api/client";
@@ -15,6 +16,18 @@ export default function Settings({
   permissions?: string[];
 }) {
   const sections = settingsSections(role, permissions);
+  const [filter, setFilter] = useState("");
+  const query = filter.trim().toLowerCase();
+  const matches = sections.filter((item) =>
+    [
+      item.title,
+      item.id,
+      item.id === "display" ? "theme layout appearance" : "",
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(query),
+  );
   const client = useQueryClient();
   const logout = useMutation({
     mutationFn: async () => result(await api.POST("/api/auth/logout")),
@@ -57,14 +70,16 @@ export default function Settings({
   return (
     <div
       className="settings-page settings-focused"
-      data-open={location.hash ? "true" : undefined}
+      data-open={location.hash && !query ? "true" : undefined}
     >
       <h1 className="sr-only">Settings</h1>
+      <FilterSearch label="Search settings" value={filter} change={setFilter} />
       <div className="settings-menu">
+        {!matches.length && <p role="status">No matching settings.</p>}
         <nav aria-label="Settings categories">
           {settingsMenu.map((group) => {
             const items = group.items.flatMap(({ id, icon }) => {
-              const section = sections.find((item) => item.id === id);
+              const section = matches.find((item) => item.id === id);
               return section ? [{ id, Icon: icon, title: section.title }] : [];
             });
             return items.length ? (
@@ -74,6 +89,7 @@ export default function Settings({
                   <Link
                     key={id}
                     to={`/settings#${id}`}
+                    onClick={() => setFilter("")}
                     aria-current={selected.id === id ? "page" : undefined}
                   >
                     <Icon size={17} aria-hidden="true" />

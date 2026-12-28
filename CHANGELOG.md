@@ -12,6 +12,9 @@ This update brings podcasts into your library and makes it easier to follow an a
 
 ### Downloads and imports
 
+- See percentage and ETA inside the transfer bar, followed by conversion and import progress when measurable. Compact rows omit requester names on desktop and mobile.
+- Use the same search and Customise controls across sections. On phones, swipe the larger navigation buttons sideways to reach Downloads and Settings.
+
 - Book pages now show the status of each requested format, including requests from followed lists. Select a status to open Downloads.
 - Bulk lists can queue more books while earlier searches wait for a source. A busy source no longer blocks other results.
 - Bookadarr can recognise audiobooks split across Soulseek folders and retry previously seen matches.

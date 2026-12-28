@@ -23,6 +23,7 @@ import DiscoverHero from "../components/DiscoverHero";
 import DiscoverHighlights from "../components/DiscoverHighlights";
 import PageTabs from "../components/PageTabs";
 import DiscoverSearch from "../components/DiscoverSearch";
+import SectionSearch from "../components/SectionSearch";
 import DeferredShelf from "../components/DeferredShelf";
 import DiscoveryShelf from "../components/DiscoveryShelf";
 import ShelfPagination from "../components/ShelfPagination";
@@ -564,24 +565,25 @@ function CollectionIndex({ awards }: { awards: boolean }) {
             ))}
           </select>
         </label>
-        <form
-          className="explore-filter-search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            change("q", String(new FormData(e.currentTarget).get("q") || ""));
-          }}
-        >
-          <input
-            name="q"
-            aria-label="Search collections"
-            placeholder="Search collections"
-            defaultValue={q}
-            key={q}
-          />
-          <button aria-label="Search collections">
-            <Search size={17} />
-          </button>
-        </form>
+        <SectionSearch>
+          <form
+            role="search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              change("q", String(new FormData(e.currentTarget).get("q") || ""));
+            }}
+          >
+            <Search size={18} aria-hidden />
+            <input
+              name="q"
+              aria-label="Search collections"
+              placeholder="Search collections"
+              defaultValue={q}
+              key={q}
+            />
+            <button aria-label="Search collections">Search</button>
+          </form>
+        </SectionSearch>
         {(year ||
           category ||
           genre ||

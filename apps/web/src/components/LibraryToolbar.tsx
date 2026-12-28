@@ -1,3 +1,4 @@
+import SectionSearch from "../components/SectionSearch";
 import { Search, SlidersHorizontal } from "lucide-react";
 import { useEffect, useState } from "react";
 import SuggestInput, { suggestLibrary } from "./SuggestInput";
@@ -36,30 +37,32 @@ export default function LibraryToolbar({
   useEffect(() => setDraft(q), [q]);
   return (
     <div className="library-controls">
-      <form
-        className="library-find"
-        role="search"
-        aria-label={label}
-        onSubmit={(event) => {
-          event.preventDefault();
-          onSearch(
-            String(new FormData(event.currentTarget).get("q") || "").trim(),
-          );
-        }}
-      >
-        <Search size={18} aria-hidden="true" />
-        <SuggestInput
-          suggest={suggestLibrary}
-          value={draft}
-          onValue={setDraft}
-          name="q"
+      <SectionSearch>
+        <form
+          className="library-find"
+          role="search"
           aria-label={label}
-          maxLength={300}
-          type="search"
-          enterKeyHint="search"
-          placeholder={placeholder}
-        />
-      </form>
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSearch(
+              String(new FormData(event.currentTarget).get("q") || "").trim(),
+            );
+          }}
+        >
+          <Search size={18} aria-hidden="true" />
+          <SuggestInput
+            suggest={suggestLibrary}
+            value={draft}
+            onValue={setDraft}
+            name="q"
+            aria-label={label}
+            maxLength={300}
+            type="search"
+            enterKeyHint="search"
+            placeholder={placeholder}
+          />
+        </form>
+      </SectionSearch>
       <div className="library-media-chips" role="group" aria-label="Media">
         {onFollowing && (
           <button

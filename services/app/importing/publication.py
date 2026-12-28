@@ -888,6 +888,7 @@ def stage_conversion(
     *,
     should_continue=None,
     on_progress=None,
+    on_stage=None,
     pause_library_lock=nullcontext,
 ):
     plan = spec.conversion
@@ -924,6 +925,8 @@ def stage_conversion(
         receipt.setdefault("partial_files", {})[name] = object_id(output)
         write_receipt(staging, receipt_name, receipt)
         checkpoint("convert-created")
+        if on_stage:
+            on_stage("Converting", None)
         try:
             with pause_library_lock():
                 convert(
@@ -933,6 +936,7 @@ def stage_conversion(
                     deadline,
                     should_continue=should_continue,
                     on_progress=on_progress,
+                    on_stage=on_stage,
                 )
                 os.fsync(output)
                 info = os.fstat(output)
@@ -963,6 +967,7 @@ def stage_files(
     *,
     should_continue=None,
     on_progress=None,
+    on_stage=None,
     reserve_copy=None,
     pause_library_lock=nullcontext,
 ):
@@ -977,8 +982,13 @@ def stage_files(
         checkpoint,
         should_continue=should_continue,
         on_progress=on_progress,
+        on_stage=on_stage,
         pause_library_lock=pause_library_lock,
     )
+    total = sum(file.identity["size"] for file in spec.files)
+    staged = 0
+    if on_stage and total:
+        on_stage("Importing", 0)
     for file in spec.files:
         checkpoint("before-file")
         checked_source(source, file, deadline)
@@ -992,6 +1002,9 @@ def stage_files(
                         current, file.identity
                     ):
                         raise PublicationError("Staged media is not the expected hardlink")
+                    staged += file.identity["size"]
+                    if on_stage and total and staged < total:
+                        on_stage("Importing", staged * 100 // total)
                     continue
                 owned = receipt.get("partial_files", {}).get(file.name)
                 if not owned or not same_object(current, owned) or os.fstat(current).st_nlink != 1:
@@ -1051,6 +1064,7 @@ def stage_files(
                     receipt.setdefault("partial_files", {})[file.name] = object_id(output)
                     write_receipt(staging, receipt_name, receipt)
                     checkpoint("copy-created")
+                    copied = 0
                     while True:
                         if time.monotonic() > deadline:
                             raise PublicationError("Copy exceeded its time budget")
@@ -1058,11 +1072,19 @@ def stage_files(
                         if not block:
                             break
                         write_all(output, block)
+                        copied += len(block)
+                        if on_stage and total and staged + copied < total:
+                            on_stage("Importing", (staged + copied) * 100 // total)
                     os.fsync(output)
                 finally:
                     os.close(output)
         sync_directory(stage)
+        staged += file.identity["size"]
+        if on_stage and total and staged < total:
+            on_stage("Importing", staged * 100 // total)
         checkpoint("file-staged")
+    if on_stage:
+        on_stage("Verifying", None)
     for name, content in generated_files(spec).items():
         try:
             output = os.open(
@@ -1409,6 +1431,7 @@ def publish_item(
     publication_guard: Callable = nullcontext,
     should_continue: Callable[[], None] | None = None,
     on_progress: Callable[[int], None] | None = None,
+    on_stage: Callable[[str, int | None], None] | None = None,
     reserve_copy: Callable[[int, int], None] | None = None,
 ):
     if spec.mode == "rename":
@@ -1489,6 +1512,7 @@ def publish_item(
                         checkpoint,
                         should_continue=should_continue,
                         on_progress=on_progress,
+                        on_stage=on_stage,
                         reserve_copy=reserve_copy,
                         pause_library_lock=pause,
                     )

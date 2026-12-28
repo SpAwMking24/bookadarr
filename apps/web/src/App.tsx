@@ -340,6 +340,24 @@ function Shell({ auth }: { auth: Auth }) {
   const [search, setSearch] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
   useEffect(() => setMobileMenu(false), [location.pathname]);
+  useEffect(() => {
+    const nav = document.getElementById("main-navigation");
+    if (!nav) return;
+    const reveal = () => {
+      const tab = nav.querySelector<HTMLElement>('a[aria-current="page"]');
+      if (!tab || nav.scrollWidth <= nav.clientWidth) return;
+      const left = tab.offsetLeft;
+      if (
+        left < nav.scrollLeft ||
+        left + tab.offsetWidth > nav.scrollLeft + nav.clientWidth
+      )
+        nav.scrollLeft = left - (nav.clientWidth - tab.offsetWidth) / 2;
+    };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(nav);
+    reveal();
+    return () => observer.disconnect();
+  }, [location.pathname]);
   const podcastDiscovery =
     location.pathname === "/discover" &&
     new URLSearchParams(location.search).get("view") === "podcasts";
@@ -348,8 +366,7 @@ function Shell({ auth }: { auth: Auth }) {
     !["view", "list", "shelf"].some((name) =>
       new URLSearchParams(location.search).has(name),
     );
-  // Page layouts are for books, so podcasts leave that button out.
-  const area = podcastDiscovery ? undefined : showArea(location.pathname);
+  const area = showArea(podcastDiscovery ? "/podcasts" : location.pathname);
   const [addingList, setAddingList] = useState(false);
   const listsRefresh = useRefreshReadingLists();
   const bookPath = /^\/(discover\/)?books\//.test(location.pathname);
@@ -482,24 +499,12 @@ function Shell({ auth }: { auth: Auth }) {
               Settings
             </NavLink>
           </nav>
-          {area && <LayoutMenu area={area} phone shelves={discoverHome} />}
           <ThemeToggle />
           <ApplicationRelease />
         </aside>
         <div className="workspace">
-          <header
-            className="topbar"
-            data-hide-phone={
-              location.pathname.startsWith("/discover") ? "true" : undefined
-            }
-            data-bare={
-              !listPath &&
-              (location.pathname === "/library" ||
-                location.pathname === "/favourites")
-                ? "true"
-                : undefined
-            }
-          >
+          <header className="topbar">
+            <div id="section-search" />
             {bookPath && (
               <button
                 type="button"
@@ -513,12 +518,16 @@ function Shell({ auth }: { auth: Auth }) {
             {!bookPath &&
               !(
                 (location.pathname === "/discover" &&
-                  !new URLSearchParams(location.search).get("view")) ||
-                podcastDiscovery ||
+                  !new URLSearchParams(location.search).has("list") &&
+                  !new URLSearchParams(location.search).has("shelf") &&
+                  ["home", "collections", "awards", "podcasts"].includes(
+                    new URLSearchParams(location.search).get("view") || "home",
+                  )) ||
                 location.pathname === "/podcasts" ||
                 location.pathname === "/library" ||
                 location.pathname === "/favourites" ||
                 location.pathname === "/requests" ||
+                location.pathname === "/settings" ||
                 location.pathname === "/search"
               ) && (
                 <form className="search" role="search" onSubmit={searchSubmit}>
@@ -533,9 +542,16 @@ function Shell({ auth }: { auth: Auth }) {
                   <button type="submit">Search</button>
                 </form>
               )}
-            <div className="topbar-tabs" id="topbar-tabs" />
             <div className="topbar-actions">
-              {area && <LayoutMenu area={area} shelves={discoverHome} />}
+              {(area ||
+                location.pathname === "/requests" ||
+                location.pathname === "/settings") && (
+                <LayoutMenu
+                  key={location.pathname + location.search}
+                  area={area}
+                  shelves={discoverHome}
+                />
+              )}
               {online && auth.user.role === "admin" && <ConnectionHealth />}
               <div className="topbar-profile">
                 <div

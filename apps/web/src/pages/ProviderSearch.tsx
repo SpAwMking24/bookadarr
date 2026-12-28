@@ -1,3 +1,4 @@
+import SectionSearch from "../components/SectionSearch";
 import SuggestInput, { suggestDiscover } from "../components/SuggestInput";
 import BookSearchInput from "../components/BookSearchInput";
 import InfiniteScroll from "../components/InfiniteScroll";
@@ -133,17 +134,42 @@ export default function ProviderSearch({
     <>
       {!embedded && <h1 className="sr-only">Search books</h1>}
       {embedded && <h3>Find the correct catalog record</h3>}
-      <form
-        className="panel library-filters catalog-search-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setSelected(null);
-          setParams({ q: input, provider });
-        }}
-      >
-        <label className="grow">
-          {embedded ? "Title, author or identifier" : "Search for a book"}
-          {embedded ? (
+      {!embedded ? (
+        <SectionSearch>
+          <form
+            role="search"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setSelected(null);
+              setParams({ q: input, provider });
+            }}
+          >
+            <Search size={18} aria-hidden />
+            <BookSearchInput
+              aria-label="Search books or authors"
+              placeholder="Search books or authors"
+              value={input}
+              onValue={setInput}
+              required
+              maxLength={300}
+              provider={provider}
+            />
+            <button type="submit" disabled={!input.trim()}>
+              Search
+            </button>
+          </form>
+        </SectionSearch>
+      ) : (
+        <form
+          className="panel library-filters catalog-search-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setSelected(null);
+            setParams({ q: input, provider });
+          }}
+        >
+          <label className="grow">
+            Title, author or identifier
             <SuggestInput
               suggest={suggestDiscover}
               value={input}
@@ -151,41 +177,31 @@ export default function ProviderSearch({
               required
               maxLength={300}
             />
-          ) : (
-            <BookSearchInput
-              aria-label="Search books or authors"
-              value={input}
-              onValue={setInput}
-              required
-              maxLength={300}
-              provider={provider}
-            />
-          )}
-          {!embedded && <small>Search by title, author, series or ISBN.</small>}
-        </label>
-        <label hidden={!embedded}>
-          Catalog provider
-          <select
-            value={provider}
-            onChange={(e) => {
-              setSelected(null);
-              setParams({ q, provider: e.target.value });
-            }}
-          >
-            <option value="automatic">Automatic</option>
-            <option value="hardcover">Online catalogue</option>
-            <option value="openlibrary">Open Library</option>
-            <option value="audible">Audiobook recordings</option>
-            {capabilities.data?.custom_metadata && (
-              <option value="custom">Regional / custom catalog</option>
-            )}
-          </select>
-        </label>
-        <button className="primary" hidden={!embedded} disabled={!input.trim()}>
-          <Search size={16} />
-          Search books
-        </button>
-      </form>
+          </label>
+          <label>
+            Catalog provider
+            <select
+              value={provider}
+              onChange={(e) => {
+                setSelected(null);
+                setParams({ q, provider: e.target.value });
+              }}
+            >
+              <option value="automatic">Automatic</option>
+              <option value="hardcover">Online catalogue</option>
+              <option value="openlibrary">Open Library</option>
+              <option value="audible">Audiobook recordings</option>
+              {capabilities.data?.custom_metadata && (
+                <option value="custom">Regional / custom catalog</option>
+              )}
+            </select>
+          </label>
+          <button className="primary" disabled={!input.trim()}>
+            <Search size={16} />
+            Search books
+          </button>
+        </form>
+      )}
       {!embedded &&
       q.trim() &&
       provider === "audible" &&

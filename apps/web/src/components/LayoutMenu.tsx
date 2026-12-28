@@ -2,6 +2,7 @@ import { LayoutGrid, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { LayoutArea } from "../displayPreferences";
 import LayoutChoice from "./LayoutChoice";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 
 /** Discover's first page opens its shelf picker when it hears this. */
 export const chooseShelvesEvent = "bookadarr:choose-shelves";
@@ -9,15 +10,21 @@ export const chooseShelvesEvent = "bookadarr:choose-shelves";
 /** The one place to customise the page being viewed. */
 export default function LayoutMenu({
   area,
-  phone,
   shelves,
 }: {
-  area: LayoutArea;
-  phone?: boolean;
+  area?: LayoutArea;
   /** The page has shelves to show, hide and reorder. */
   shelves?: boolean;
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
+  const { pathname } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const update = (name: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(name, value);
+    else next.delete(name);
+    setParams(next);
+  };
   useEffect(() => {
     const close = (event: Event) => {
       const target = event.target as Element | null;
@@ -39,13 +46,47 @@ export default function LayoutMenu({
     };
   }, []);
   return (
-    <details className="layout-menu" data-phone={phone} ref={menu}>
+    <details className="layout-menu" ref={menu}>
       <summary aria-label="Customise view" title="Customise view">
         <LayoutGrid size={18} aria-hidden="true" />
       </summary>
       <div className="layout-menu-panel">
         <strong>Customise view</strong>
-        <LayoutChoice area={area} />
+        {area && <LayoutChoice area={area} />}
+        {pathname === "/requests" && (
+          <>
+            <label>
+              Sort by
+              <select
+                value={params.get("sort") || ""}
+                onChange={(e) => update("sort", e.target.value)}
+              >
+                <option value="">Newest first</option>
+                <option value="title">Title</option>
+              </select>
+            </label>
+            <label>
+              Show
+              <select
+                value={params.get("status") || ""}
+                onChange={(e) => update("status", e.target.value)}
+              >
+                <option value="">All active</option>
+                <option value="downloading">Downloading</option>
+                <option value="attention">Needs attention</option>
+                <option value="closed">Closed</option>
+              </select>
+            </label>
+          </>
+        )}
+        {pathname === "/settings" && (
+          <Link
+            to="/settings#display"
+            onClick={() => menu.current?.removeAttribute("open")}
+          >
+            Display and layouts
+          </Link>
+        )}
         {shelves && (
           <button
             type="button"

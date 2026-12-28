@@ -209,7 +209,15 @@ def _escape(value):
 
 
 def _run(
-    command, deadline, *, pass_fds=(), should_continue=None, on_progress=None, output_path=None
+    command,
+    deadline,
+    *,
+    pass_fds=(),
+    should_continue=None,
+    on_progress=None,
+    output_path=None,
+    on_stage=None,
+    duration=0,
 ):
     if time.monotonic() > deadline:
         raise InspectionError("Audio conversion exceeded its time budget")
@@ -217,7 +225,7 @@ def _run(
         process = subprocess.Popen(
             command,
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
+            stdout=subprocess.PIPE if on_stage else subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             pass_fds=pass_fds,
         )
@@ -232,6 +240,20 @@ def _run(
 
     drainer = threading.Thread(target=_drain, daemon=True)
     drainer.start()
+    # Drain machine-readable timestamps independently of stderr and the
+    # worker's capacity callback. Output bytes are not a measure of audio time.
+    encoded_us = 0
+
+    def read_time():
+        nonlocal encoded_us
+        for line in process.stdout:
+            key, _, value = line.strip().partition(b"=")
+            if key == b"out_time_us" and value.isdigit():
+                encoded_us = max(encoded_us, int(value))
+
+    reader = threading.Thread(target=read_time, daemon=True) if on_stage else None
+    if reader:
+        reader.start()
     try:
         while process.poll() is None:
             remaining = deadline - time.monotonic()
@@ -242,6 +264,8 @@ def _run(
             try:
                 process.wait(timeout=min(2.0, remaining))
             except subprocess.TimeoutExpired:
+                if on_stage and duration > 0:
+                    on_stage("Converting", min(99, int(encoded_us / (duration * 10000))))
                 if on_progress is not None and output_path is not None:
                     try:
                         on_progress(os.path.getsize(output_path))
@@ -258,6 +282,8 @@ def _run(
             process.kill()
             process.wait()
         drainer.join(timeout=5)
+        if reader:
+            reader.join(timeout=5)
 
 
 def _verify_output(fd, plan, deadline):
@@ -298,7 +324,7 @@ def _verify_output(fd, plan, deadline):
 
 
 def encode_chapterized_m4b(
-    source, plan, output_path, deadline, should_continue=None, on_progress=None
+    source, plan, output_path, deadline, should_continue=None, on_progress=None, on_stage=None
 ):
     """Merge opened MP3 chapters into one AAC M4B. Downloads are only read."""
     with ExitStack() as opened, tempfile.TemporaryDirectory(prefix="dewarr-merge-") as temporary:
@@ -340,6 +366,8 @@ def encode_chapterized_m4b(
             "-protocol_whitelist",
             "file",
         ]
+        if on_stage:
+            command.extend(["-progress", "pipe:1", "-nostats"])
         for fd in descriptors:
             command.extend(["-i", f"/dev/fd/{fd}"])
         command.extend(
@@ -373,6 +401,8 @@ def encode_chapterized_m4b(
             should_continue=should_continue,
             on_progress=on_progress,
             output_path=output_path,
+            on_stage=on_stage,
+            duration=sum(stream["duration"] for stream in streams),
         )
     with open(output_path, "rb") as encoded:
         _verify_output(encoded.fileno(), plan, deadline)
@@ -419,7 +449,9 @@ def audio_conversion(item, inspected, metadata):
     )
 
 
-def convert(source, plan, output_path, deadline, should_continue=None, on_progress=None):
+def convert(
+    source, plan, output_path, deadline, should_continue=None, on_progress=None, on_stage=None
+):
     try:
         encoder = CONVERTERS[plan.converter]
     except KeyError as error:
@@ -431,4 +463,5 @@ def convert(source, plan, output_path, deadline, should_continue=None, on_progre
         deadline,
         should_continue=should_continue,
         on_progress=on_progress,
+        on_stage=on_stage,
     )

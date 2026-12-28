@@ -17,12 +17,15 @@ import "./cover-styles.css";
 import "./setup.css";
 import "./layouts.css";
 import "./themes.css";
+import "./section-bar.css";
 
 window.addEventListener("vite:preloadError", (event) => {
   if (reloadOnceForStaleChunk()) {
     event.preventDefault();
   }
 });
+
+if (window.BookadarrAndroid) document.documentElement.dataset.android = "true";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: false } },
@@ -43,6 +46,8 @@ createRoot(document.getElementById("root")!).render(
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("load", () => {
-    void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+    void navigator.serviceWorker
+      .register("/sw.js", { scope: "/" })
+      .catch(() => {});
   });
 }

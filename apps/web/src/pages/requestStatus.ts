@@ -21,7 +21,29 @@ type StatusTarget = {
   next_action?: string | null;
   needs_review?: boolean;
   import_state?: string | null;
+  processing_stage?: string | null;
+  processing_percent?: number | null;
+  progress?: number | null;
 };
+
+export function processingLabel(target: StatusTarget) {
+  if (
+    target.state === "satisfied" ||
+    target.state === "awaiting-inventory" ||
+    target.state === "paused" ||
+    target.needs_review ||
+    target.import_state === "held"
+  )
+    return null;
+  if (target.processing_stage) return target.processing_stage;
+  if (target.import_state === "inspecting") return "Inspecting";
+  if (target.import_state === "queued") return "Import queued";
+  if (target.import_state === "importing") return "Importing";
+  if (target.attempt_state === "complete") return "Awaiting import";
+  if (target.progress === 1 && target.attempt_state === "downloading")
+    return "Finalising";
+  return null;
+}
 
 /** A release is with the download client, or its files are being added to the library. */
 export function downloading(target: StatusTarget) {
@@ -76,6 +98,11 @@ export function statusLabel(request: StatusRequest, target: StatusTarget) {
     return "Queued. Searching for a release automatically.";
   if (target.needs_review || target.import_state === "held")
     return "Needs review";
+  const stage = processingLabel(target);
+  if (stage)
+    return target.processing_percent == null
+      ? stage
+      : `${stage} ${target.processing_percent}%`;
   if (["uncertain", "held"].includes(target.attempt_state || ""))
     return "Queued. Searching for a release automatically.";
   if (["queued", "preflight"].includes(target.attempt_state || ""))
@@ -84,7 +111,6 @@ export function statusLabel(request: StatusRequest, target: StatusTarget) {
     return "Downloading";
   if (target.state === "awaiting-inventory") return "Check inventory";
   if (target.state === "paused") return "Paused";
-  if (target.attempt_state === "complete") return "Importing";
   if (
     target.next_action === "downloads" &&
     target.attempt_state !== "cancelled"

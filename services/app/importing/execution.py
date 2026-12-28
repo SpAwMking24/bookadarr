@@ -17,7 +17,7 @@ from uuid import UUID, uuid4
 
 from cryptography.fernet import InvalidToken
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.adapters.audiobookshelf import Audiobookshelf
 from app.adapters.contracts import AdapterError, FailureKind
@@ -830,6 +830,39 @@ async def _require_publishing(entry_id, token):
             raise Superseded("This import was cancelled or superseded")
 
 
+def _stage_reporter(loop, entry_id, token):
+    last = None
+    sent = 0.0
+
+    async def store(message):
+        async with session_factory()() as db, db.begin():
+            await db.execute(
+                update(ImportEntry)
+                .where(
+                    ImportEntry.id == entry_id,
+                    ImportEntry.run_token == token,
+                    ImportEntry.state == "publishing",
+                )
+                .values(message=message)
+            )
+
+    def report(stage, percent):
+        nonlocal last, sent
+        now = time.monotonic()
+        if last == (stage, percent) or (last and last[0] == stage and now - sent < 2):
+            return
+        last, sent = (stage, percent), now
+        message = stage if percent is None else f"{stage} {percent}%"
+        # Publishing is authoritative. A status write must never fail an import.
+        future = asyncio.run_coroutine_threadsafe(store(message), loop)
+        try:
+            future.result(timeout=1)
+        except Exception:
+            future.cancel()
+
+    return report
+
+
 def _note_progress(loop, entry_id, required):
     def on_progress(written):
         try:
@@ -865,6 +898,8 @@ async def execute(operation_id: UUID, *, client_factory=None, checkpoint=lambda 
         if not cancelling:
             entry.run_token = token
             entry.state = "awaiting-library" if entry.published_at else "publishing"
+            if not entry.published_at:
+                entry.message = "Preparing import"
             operation.status, operation.message = "running", "Checking this book's import state"
     if cancelling:
         from app.importing.cancellation import execute as cancel
@@ -971,6 +1006,7 @@ async def execute(operation_id: UUID, *, client_factory=None, checkpoint=lambda 
                         on_progress=(
                             _note_progress(loop, entry_id, required) if spec.conversion else None
                         ),
+                        on_stage=_stage_reporter(loop, entry_id, token),
                     )
                 )
                 try:

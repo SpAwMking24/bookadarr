@@ -41954,6 +41954,28 @@
             ],
             "title": "Import State"
           },
+          "processing_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Stage"
+          },
+          "processing_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Percent"
+          },
           "selection_status": {
             "anyOf": [
               {

@@ -497,21 +497,18 @@ dialog,
   color: var(--text);
 }
 .request-ledger th:nth-child(1) {
-  width: 34%;
+  width: 39%;
 }
 .request-ledger th:nth-child(2) {
-  width: 12%;
-}
-.request-ledger th:nth-child(3) {
   width: 14%;
 }
+.request-ledger th:nth-child(3) {
+  width: 12%;
+}
 .request-ledger th:nth-child(4) {
-  width: 11%;
+  width: 35%;
 }
-.request-ledger th:nth-child(5) {
-  width: 29%;
-}
-.request-ledger :is(.request-by, .request-added) {
+.request-ledger .request-added {
   color: var(--muted);
   font-size: 12px;
 }
@@ -534,10 +531,10 @@ dialog,
 .request-ledger button.request-transfer {
   display: grid;
   flex: 1;
-  gap: 6px;
+  gap: 0;
   justify-content: stretch;
   grid-template-columns: minmax(0, 1fr);
-  max-width: 280px;
+  max-width: 340px;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -548,11 +545,12 @@ dialog,
   font-variant-numeric: tabular-nums;
 }
 .request-ledger .request-transfer progress {
+  grid-area: 1 / 1;
   width: 100%;
   max-width: none;
-  height: 6px;
+  height: 29px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 9px;
   overflow: hidden;
   appearance: none;
   background: var(--line);
@@ -561,10 +559,78 @@ dialog,
   background: var(--line);
 }
 .request-transfer progress::-webkit-progress-value {
-  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 42%, var(--bg));
 }
 .request-transfer progress::-moz-progress-bar {
-  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 42%, var(--bg));
+}
+.request-ledger .request-transfer > span {
+  grid-area: 1 / 1;
+  position: relative;
+  align-self: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+.request-ledger .request-transfer progress + span {
+  text-align: center;
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .app-shell .request-ledger .request-ledger-row {
+    grid-template-columns: 88px minmax(0, 1fr);
+    align-items: center;
+    padding: 7px 10px;
+    gap: 3px 6px;
+  }
+  .app-shell .request-ledger-row > td:first-child {
+    grid-column: 1 / -1;
+  }
+  .app-shell .request-ledger-row > td:last-child {
+    grid-column: 2;
+  }
+  .app-shell .request-ledger-row > .request-added,
+  .app-shell .request-ledger-row > td:first-child:has([data-continuation]) {
+    display: none;
+  }
+  .app-shell .request-ledger-row:has([data-continuation]) {
+    border-top: none;
+    padding-top: 0;
+  }
+  .app-shell .request-ledger .request-book-cell {
+    align-items: center;
+  }
+  .request-ledger .request-book-cell .request-cover {
+    width: 25px;
+    height: 36px;
+  }
+  .request-ledger .request-row-identity {
+    min-width: 0;
+  }
+  .request-ledger .request-book-cell h2 {
+    font-size: 14px;
+  }
+  .request-ledger .request-book-cell .request-row-meta {
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .request-ledger .request-state-line {
+    gap: 4px;
+    font-size: 12px;
+  }
+  .request-ledger .request-state-line:has(.request-row-tools:not(:empty)) {
+    flex-wrap: wrap;
+  }
+  .request-ledger .request-state-line .request-row-tools {
+    min-width: 0;
+    flex: 1;
+  }
+  .request-ledger .request-row-tools :is(button, .control-action) {
+    padding: 4px 6px;
+    min-height: 36px;
+    font-size: 12px;
+  }
 }
 
 .author-coauthor {

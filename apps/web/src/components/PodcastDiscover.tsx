@@ -1,3 +1,4 @@
+import SectionSearch from "../components/SectionSearch";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -42,35 +43,37 @@ export function PodcastSearch({ query = "" }: { query?: string }) {
   };
   return (
     <>
-      <form className="podcast-search" role="search" onSubmit={submit}>
-        <Search size={18} aria-hidden="true" />
-        <input
-          type="text"
-          value={text}
-          maxLength={2000}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="Podcast name or feed address"
-          aria-label="Podcast name or feed address"
-          autoComplete="off"
-          enterKeyHint="search"
-        />
-        {query && (
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Clear search"
-            onClick={() => {
-              setText("");
-              navigate("/podcasts");
-            }}
-          >
-            <X size={16} aria-hidden="true" />
+      <SectionSearch>
+        <form className="podcast-search" role="search" onSubmit={submit}>
+          <Search size={18} aria-hidden="true" />
+          <input
+            type="text"
+            value={text}
+            maxLength={2000}
+            onChange={(event) => setText(event.target.value)}
+            placeholder="Podcast name or feed address"
+            aria-label="Podcast name or feed address"
+            autoComplete="off"
+            enterKeyHint="search"
+          />
+          {query && (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Clear search"
+              onClick={() => {
+                setText("");
+                navigate("/podcasts");
+              }}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          )}
+          <button disabled={!text.trim() || open.isPending}>
+            {open.isPending ? "Opening…" : "Search"}
           </button>
-        )}
-        <button disabled={!text.trim() || open.isPending}>
-          {open.isPending ? "Opening…" : "Search"}
-        </button>
-      </form>
+        </form>
+      </SectionSearch>
       <Notice error={open.error} />
     </>
   );

@@ -1,0 +1,178 @@
+/* One route-owned search slot and one view menu, including on small screens. */
+.app-shell .workspace > .topbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+  height: auto;
+  position: relative;
+  z-index: 34;
+  overflow: visible;
+}
+.app-shell .topbar .topbar-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  flex: none;
+}
+.app-shell .topbar .layout-menu {
+  display: block;
+  order: 2;
+}
+.app-shell .topbar .layout-menu > summary {
+  width: 44px;
+  height: 44px;
+  color: var(--text);
+  background: var(--surface);
+}
+.app-shell .topbar .layout-menu-panel {
+  top: calc(100% + 8px);
+  right: 0;
+  bottom: auto;
+  left: auto;
+  position: absolute;
+  width: min(290px, calc(100vw - 28px));
+  max-height: calc(100dvh - 160px);
+  overflow: auto;
+}
+.app-shell .topbar .layout-menu-panel select {
+  width: 100%;
+}
+#section-search:empty {
+  display: none;
+}
+#section-search,
+.app-shell .workspace > .topbar > .search {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#section-search .discover-search {
+  margin: 0;
+  padding: 0;
+  max-width: none;
+  width: 100%;
+}
+#section-search form,
+.app-shell .workspace > .topbar > .search {
+  position: relative;
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: 44px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0 6px 0 14px;
+  gap: 9px;
+  margin: 0;
+  color: var(--muted);
+  background: var(--surface);
+  box-shadow: none;
+}
+#section-search form:focus-within,
+.app-shell .workspace > .topbar > .search:focus-within {
+  border-color: var(--accent);
+}
+#section-search form > svg,
+.app-shell .workspace > .topbar > .search > svg {
+  position: static;
+  transform: none;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--muted);
+}
+#section-search .suggest-wrap,
+.app-shell .topbar .search .suggest-wrap {
+  min-width: 0;
+  flex: 1 1 0;
+}
+#section-search form input,
+.app-shell .workspace > .topbar > .search input {
+  min-width: 0;
+  max-width: none;
+  flex: 1 1 0;
+  width: 100%;
+  height: 40px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  color: var(--text);
+  font-size: 14px;
+}
+#section-search form > button:not(.icon-button),
+.app-shell .workspace > .topbar > .search > button {
+  flex: none;
+  padding: 0 14px;
+  min-height: 32px;
+  height: 32px;
+  font-size: 13px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+#section-search .request-search a {
+  font-size: 12px;
+  margin-right: 6px;
+  white-space: nowrap;
+}
+.app-shell .main-content .page-tabs-bar {
+  padding-right: 0;
+  margin: 0 0 12px;
+}
+@media (max-width: 720px) {
+  .app-shell .workspace > .topbar {
+    padding: 10px 14px 4px;
+    gap: 8px;
+    background: transparent;
+    border: 0;
+    backdrop-filter: none;
+  }
+  .app-shell .workspace > .topbar .topbar-profile {
+    display: none;
+  }
+  #section-search form > button:not(.icon-button),
+  .app-shell .workspace > .topbar > .search > button {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .app-shell .topbar .connection-health-trigger {
+    max-width: 38px;
+    overflow: hidden;
+    font-size: 0;
+  }
+  #section-search form input {
+    font-size: 16px;
+  }
+}
+html[data-layout="small"] .app-shell .podcast-grid {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+}
+html[data-layout="large"] .app-shell .podcast-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+}
+html[data-layout="list"] .app-shell .podcast-grid {
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+html[data-layout="list"] .app-shell .podcast-grid .podcast-card {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  text-align: left;
+  gap: 2px 12px;
+}
+html[data-layout="list"] .podcast-grid .podcast-art {
+  grid-row: 1 / span 2;
+}

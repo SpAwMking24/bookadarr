@@ -1,3 +1,4 @@
+import SectionSearch from "../components/SectionSearch";
 import { usePagedQuery } from "../hooks/usePagedQuery";
 import InfiniteScroll from "../components/InfiniteScroll";
 import LibraryGroups from "../components/LibraryGroups";
@@ -123,33 +124,35 @@ export default function MyLibrary({
         <>
           {online && <Notice error={libraries.error} />}
           <div className="library-controls">
-            <form
-              className="library-find"
-              role="search"
-              aria-label="Search library books"
-              onSubmit={(event) => {
-                event.preventDefault();
-                change(
-                  "q",
-                  String(
-                    new FormData(event.currentTarget).get("q") || "",
-                  ).trim(),
-                );
-              }}
-            >
-              <Search size={18} aria-hidden="true" />
-              <SuggestInput
-                suggest={suggestLibrary}
-                value={draft}
-                onValue={setDraft}
-                name="q"
-                aria-label="Search your library"
-                maxLength={300}
-                type="search"
-                enterKeyHint="search"
-                placeholder="Search title, author or narrator"
-              />
-            </form>
+            <SectionSearch>
+              <form
+                className="library-find"
+                role="search"
+                aria-label="Search library books"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  change(
+                    "q",
+                    String(
+                      new FormData(event.currentTarget).get("q") || "",
+                    ).trim(),
+                  );
+                }}
+              >
+                <Search size={18} aria-hidden="true" />
+                <SuggestInput
+                  suggest={suggestLibrary}
+                  value={draft}
+                  onValue={setDraft}
+                  name="q"
+                  aria-label="Search your library"
+                  maxLength={300}
+                  type="search"
+                  enterKeyHint="search"
+                  placeholder="Search title, author or narrator"
+                />
+              </form>
+            </SectionSearch>
             <div
               className="library-media-chips"
               role="group"

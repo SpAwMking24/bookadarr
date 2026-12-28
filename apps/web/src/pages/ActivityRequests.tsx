@@ -24,7 +24,12 @@ import { useRequestBoard } from "../hooks/useRequestBoard";
 import { randomUUID } from "../randomUUID";
 import DownloadRepair from "./DownloadRepair";
 import { requestCountLabel, type RequestFilter } from "./requestFilters";
-import { automaticStatus, downloading, statusLabel } from "./requestStatus";
+import {
+  automaticStatus,
+  downloading,
+  processingLabel,
+  statusLabel,
+} from "./requestStatus";
 
 type Request = components["schemas"]["RequestView"];
 type Target = components["schemas"]["TargetView"];
@@ -234,7 +239,6 @@ export default function ActivityRequests({
                 <tr>
                   <th>Book</th>
                   <th>Format</th>
-                  <th>Requested by</th>
                   <th>Date added</th>
                   <th>Status</th>
                 </tr>
@@ -616,8 +620,9 @@ function RequestCard({
           !plan.primary &&
           !request.can_decide &&
           downloading(target);
-        const stalled = target.client_state === "stalledDL";
-        const transferLabel = stalled ? "Stalled" : "Downloading";
+        const stage = processingLabel(target);
+        const stalled = !stage && target.client_state === "stalledDL";
+        const transferLabel = stage || (stalled ? "Stalled" : "Downloading");
         // Incomplete torrents can be a few pieces short even at 99.99%.
         const percent =
           progress !== null && progress >= 0.995
@@ -625,9 +630,16 @@ function RequestCard({
             : Math.round((progress ?? 0) * 100);
         const transferring =
           inFlight &&
+          !stage &&
           progress !== null &&
           progress < 1 &&
           (progress > 0 || !!target.download_speed);
+        const barValue =
+          stage && target.processing_percent != null
+            ? target.processing_percent / 100
+            : transferring
+              ? progress
+              : null;
         const notes = targetNotes(label, target);
         const remaining =
           transferring && !stalled && target.eta_seconds != null
@@ -677,7 +689,6 @@ function RequestCard({
                   {mediumLabel(target.slot)}
                 </span>
               </td>
-              <td className="request-by">{requester(request)}</td>
               <td className="request-added">{when}</td>
               <td>
                 <div className="request-state-line">
@@ -686,24 +697,27 @@ function RequestCard({
                       type="button"
                       className="request-transfer"
                       title={["View request details", ...notes].join(". ")}
-                      aria-label={`${transferLabel}: ${request.work_title} ${mediumLabel(target.slot).toLowerCase()} request details`}
+                      aria-label={`${transferLabel}${barValue != null ? " " + (stage ? target.processing_percent : percent) + "%" : ""}${remaining !== "—" ? ", " + remaining + " left" : ""}: ${request.work_title} ${mediumLabel(target.slot).toLowerCase()} request details`}
                       aria-expanded={isExpanded}
                       aria-controls={detailsId}
                       onClick={() =>
                         setExpanded(isExpanded ? null : target.slot)
                       }
                     >
-                      {transferring && (
+                      {barValue != null && (
                         <progress
                           max={1}
-                          value={progress}
-                          aria-label={`${request.work_title} ${mediumLabel(target.slot).toLowerCase()} download progress`}
+                          value={barValue}
+                          aria-label={`${request.work_title} ${mediumLabel(target.slot).toLowerCase()} ${stage || "download"} progress`}
                         />
                       )}
                       <span>
-                        {transferLabel}
-                        {transferring && `${stalled ? " · " : " "}${percent}%`}
-                        {remaining !== "—" && ` · ${remaining} left`}
+                        {stage
+                          ? label
+                          : transferring
+                            ? `${stalled ? "Stalled · " : ""}${percent}%`
+                            : transferLabel}
+                        {remaining !== "—" && ` · ETA ${remaining}`}
                       </span>
                     </button>
                   ) : (
@@ -779,7 +793,7 @@ function RequestCard({
             </tr>
             {isExpanded && (
               <tr id={detailsId} className="request-detail-row">
-                <td colSpan={5}>
+                <td colSpan={4}>
                   <div className="request-detail-content">
                     {plan.reviewable && (
                       <RequestReview target={target} onSettled={refresh} />
@@ -821,7 +835,7 @@ function RequestCard({
       })}
       {withdrawReason && (
         <tr>
-          <td colSpan={5} className="request-dialog-cell">
+          <td colSpan={4} className="request-dialog-cell">
             <BookDialog
               className="confirmation-dialog"
               title="Cancel request"

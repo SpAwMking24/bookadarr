@@ -1,3 +1,5 @@
+import SectionSearch from "../components/SectionSearch";
+import { Search } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import ContentSkeleton from "../components/ContentSkeleton";
@@ -31,33 +33,36 @@ export default function Requests({
   return (
     <div className="requests-page">
       <h1 className="workspace-title">Downloads</h1>
-      <form
-        className="request-search"
-        role="search"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const next = new URLSearchParams(search);
-          const q = String(
-            new FormData(event.currentTarget).get("q") || "",
-          ).trim();
-          if (q) next.set("q", q);
-          else next.delete("q");
-          navigate(`/requests?${next}`);
-        }}
-      >
-        <input
-          type="search"
-          name="q"
-          aria-label="Search requests"
-          placeholder="Search requests by title or author…"
-          defaultValue={params.get("q") || ""}
-          key={params.get("q") || ""}
-          maxLength={200}
-        />
-        {params.get("q") && (
-          <Link to={`/requests?${cleared}`}>Clear search</Link>
-        )}
-      </form>
+      <SectionSearch>
+        <form
+          className="request-search"
+          role="search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const next = new URLSearchParams(search);
+            const q = String(
+              new FormData(event.currentTarget).get("q") || "",
+            ).trim();
+            if (q) next.set("q", q);
+            else next.delete("q");
+            navigate(`/requests?${next}`);
+          }}
+        >
+          <Search size={18} aria-hidden />
+          <input
+            type="search"
+            name="q"
+            aria-label="Search requests"
+            placeholder="Search downloads"
+            defaultValue={params.get("q") || ""}
+            key={params.get("q") || ""}
+            maxLength={200}
+          />
+          {params.get("q") && (
+            <Link to={`/requests?${cleared}`}>Clear search</Link>
+          )}
+        </form>
+      </SectionSearch>
       <Suspense fallback={<ContentSkeleton />}>
         <SavedRequests
           canManage={canRequest}

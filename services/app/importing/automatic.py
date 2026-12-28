@@ -841,6 +841,7 @@ async def plan_ready(db, row, selection, inspection, approver, destination, curr
             selections=choices,
             destinations={destination.medium: destination.id},
         ),
+        recheck=bool(row.evidence.get("reused_at")),
     )
     imported = await start_import(
         db,

@@ -36,6 +36,7 @@ from app.jobs.queue import enqueue
 
 HANDED_OVER = "handed_over_at"
 REUSED = "reused_at"
+RECHECKED = "source_recheck_requested_at"
 RELEASED = "Finished download could not be imported; searching again"
 SETTLE = timedelta(minutes=10)
 logger = logging.getLogger(__name__)
@@ -207,7 +208,7 @@ async def _reuse(db, attempt_id, selection_id):
     automatic = await db.scalar(
         select(AutomaticImport).where(AutomaticImport.attempt_id == attempt_id).with_for_update()
     )
-    if selection.state != "cancelled" or automatic.evidence.get(REUSED):
+    if selection.state != "cancelled" or automatic.evidence.get(RECHECKED):
         return
     entries = await _entries(db, automatic)
     if any(entry.state != "cancelled" or entry.reserved or entry.published_at for entry in entries):
@@ -224,7 +225,7 @@ async def _reuse(db, attempt_id, selection_id):
     now = datetime.now(UTC).isoformat()
     automatic.policy_id, automatic.policy_generation = policy.id, policy.generation
     automatic.import_run_id, automatic.state = None, "held"
-    automatic.evidence = {**automatic.evidence, HANDED_OVER: now, REUSED: now}
+    automatic.evidence = {**automatic.evidence, HANDED_OVER: now, REUSED: now, RECHECKED: now}
     selection.target_id, selection.intent_id = target.id, target.intent_id
     selection.reservation_id, selection.state = target.reservation_id, "committed"
     selection.message = "Using the files already downloaded"
@@ -312,7 +313,7 @@ async def run():
                     DownloadAttempt.state == "complete",
                     AcquisitionSelection.state == "cancelled",
                     AcquisitionSelection.message == RELEASED,
-                    ~AutomaticImport.evidence.has_key(REUSED),
+                    ~AutomaticImport.evidence.has_key(RECHECKED),
                     exists().where(
                         AcquisitionIntent.owner_id == AcquisitionSelection.owner_id,
                         cast(AcquisitionIntent.work_id, String)

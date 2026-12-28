@@ -1,7 +1,8 @@
 """Shared, caller-committed planning for reviewed and automatic imports."""
 
+import asyncio
 from datetime import datetime
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 from uuid import UUID, uuid5
 
@@ -26,7 +27,7 @@ from app.domain.work_graph import canonical_work, family_ids, graph_lock
 from app.importing.collection_contents import ContainedWork
 from app.importing.collection_contents import freeze as freeze_contents
 from app.importing.grouping import current_grouping
-from app.importing.inspection import InspectedFile
+from app.importing.inspection import InspectedFile, inspect_download
 from app.importing.match_evidence import isbn_key
 from app.importing.matching import GroupMatch, match_group
 from app.importing.metadata import ExportMetadata, initial_sidecars
@@ -152,7 +153,27 @@ async def owned_inspection(db, actor_id, inspection_id):
     return row
 
 
-async def freeze_plan(db, admin, inspection_id: UUID, body: FreezeInput):
+def recheck_download(row):
+    """Rebind a new plan only to byte-identical files. Never edit the old snapshot."""
+    old = row.snapshot
+    try:
+        fresh = inspect_download(
+            Path(row.source_path), row.relative_path, selected_paths=old.get("selected_paths")
+        )
+    except (OSError, ValueError, TimeoutError) as error:
+        raise HTTPException(409, "Cannot recheck the completed download") from error
+
+    def manifest(snapshot):
+        return sorted(
+            (f["path"], f["identity"]["size"], f["sha256"]) for f in snapshot["files"]
+        )
+
+    if fresh.get("source_kind") != old.get("source_kind") or manifest(old) != manifest(fresh):
+        raise HTTPException(422, "Downloaded files changed; trying the next release")
+    return fresh
+
+
+async def freeze_plan(db, admin, inspection_id: UUID, body: FreezeInput, *, recheck=False):
     await transaction_lock(db, f"inspection-plan:{inspection_id}")
     await assert_admin(db, admin.id)
     row = await owned_inspection(db, admin.id, inspection_id)
@@ -177,7 +198,8 @@ async def freeze_plan(db, admin, inspection_id: UUID, body: FreezeInput):
             409, "File groups changed; review their current membership before planning"
         )
     observed = {group.key: group.model_dump() for group in grouping.groups}
-    files = {file["path"]: file for file in row.snapshot["files"]}
+    snapshot = await asyncio.to_thread(recheck_download, row) if recheck else row.snapshot
+    files = {file["path"]: file for file in snapshot["files"]}
     groups, sidecars, versions, covers, matches, collections = [], {}, {}, {}, {}, {}
     from app.db.models import AcquisitionSelection, DownloadAttempt, DownloadMembership
     from app.importing.release_narrators import naming_narrators
@@ -371,7 +393,7 @@ async def freeze_plan(db, admin, inspection_id: UUID, body: FreezeInput):
             "path": row.source_path,
             "relative_path": row.relative_path,
             **({"source_kind": "file"} if row.snapshot.get("source_kind") == "file" else {}),
-            "directory_identity": row.snapshot["directory_identity"],
+            "directory_identity": snapshot["directory_identity"],
         },
         "files": [files[path] for path in selected_files],
         "unselected_groups": sorted(

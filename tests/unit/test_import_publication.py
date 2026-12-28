@@ -6,14 +6,17 @@ import stat
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 
 from app.importing import publication
 from app.importing.cancel_files import cancel_files
 from app.importing.inspection import inspect_download
 from app.importing.naming import fingerprint
+from app.importing.planning import recheck_download
 from app.importing.publication import (
     PublicationBusy,
     PublicationError,
@@ -56,6 +59,21 @@ def specification(tmp_path):
         ],
         sidecars={"metadata.opf": "<package/>"},
     )
+
+
+def test_reinspect_moved_folder_rejects_same_size_substitution(specification):
+    root = specification.source_root
+    row = SimpleNamespace(
+        source_path=str(root), relative_path="pack", snapshot=inspect_download(root, "pack")
+    )
+    (root / "pack").rename(root / "before")
+    shutil.copytree(root / "before", root / "pack")
+    fresh = recheck_download(row)
+    assert fresh["directory_identity"]["inode"] != row.snapshot["directory_identity"]["inode"]
+    book = root / "pack/book.epub"
+    book.write_bytes(book.read_bytes()[:-1] + bytes([book.read_bytes()[-1] ^ 1]))
+    with pytest.raises(HTTPException, match="Downloaded files changed"):
+        recheck_download(row)
 
 
 @pytest.mark.parametrize("mode", ["hardlink", "copy"])

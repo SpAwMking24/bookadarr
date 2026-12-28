@@ -1,7 +1,10 @@
 # ruff: noqa: F811
 """A finished download serves the next request, and never leaves it waiting forever."""
 
+import asyncio
+import shutil
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -152,10 +155,20 @@ async def test_download_that_stops_again_frees_the_request_to_search(client, dat
     assert sorted(stranded["route"]["source"].rglob("*.epub")) == before
 
 
+def replace_folder(folder):
+    previous = folder.with_name("old-download")
+    folder.rename(previous)
+    shutil.copytree(previous, folder)
+    assert folder.stat().st_ino != previous.stat().st_ino
+
+
 async def test_changed_library_plans_the_finished_files_again(client, database, stranded):
     """The library moved to another server after the download, so its old plan is void."""
     async with database() as db, db.begin():
         entry = await db.get(ImportEntry, stranded["entry"].id)
+        await asyncio.to_thread(replace_folder, Path(entry.specification["source_root"]))
+        automatic = await db.scalar(select(AutomaticImport))
+        automatic.evidence = {**automatic.evidence, "reused_at": datetime.now(UTC).isoformat()}
         destination = entry.configuration["destination"]
         entry.configuration = {
             **entry.configuration,

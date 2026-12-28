@@ -1,0 +1,95 @@
+.profile-portrait {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--portrait-size, 36px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text);
+  overflow: hidden;
+  vertical-align: middle;
+  font-weight: 700;
+}
+.profile-portrait img {
+  width: 77%;
+  height: 77%;
+  object-fit: contain;
+}
+.profile-portrait img[src^="data:"] {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.app-shell button.profile-button,
+.app-shell button.profile-menu-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.app-shell button.profile-button {
+  border-radius: 50%;
+}
+.app-shell button.profile-menu-button {
+  padding: 6px 10px;
+  margin-bottom: 14px;
+  font-weight: 600;
+}
+.book-dialog.profile-dialog {
+  width: min(440px, calc(100vw - 24px));
+}
+.picture-picker {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.picture-preview,
+.picture-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.picture-preview {
+  --portrait-size: 54px;
+}
+.picture-preview input[hidden] {
+  display: none;
+}
+.picture-actions {
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+.picture-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.picture-grid button {
+  padding: 0;
+  min-width: 0;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--surface-2);
+  --portrait-size: 100%;
+}
+.picture-grid button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.picture-grid button:hover {
+  border-color: var(--accent);
+}
+.access-name .profile-portrait {
+  --portrait-size: 28px;
+  margin-right: 7px;
+}
+@media (max-width: 400px) {
+  .picture-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}

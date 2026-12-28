@@ -1,3 +1,5 @@
+import ProfilePicture from "./components/ProfilePicture";
+import { PodcastAccess, usePodcastAccess } from "./podcastAccess";
 import { searchUrl } from "./components/SearchFormatTabs";
 import NavigationContinuity from "./components/NavigationContinuity";
 import { AudioPlayerProvider } from "./components/AudioPlayerContext";
@@ -136,7 +138,14 @@ export default function App() {
         <Recovery />
       </Suspense>
     );
-  return <Shell auth={session.data} />;
+  const { user } = session.data;
+  return (
+    <PodcastAccess.Provider
+      value={user.role === "admin" || user.podcast_access !== false}
+    >
+      <Shell auth={session.data} />
+    </PodcastAccess.Provider>
+  );
 }
 
 const OIDC_ERRORS: Record<string, string> = {
@@ -334,6 +343,7 @@ function SignIn({ onSuccess }: { onSuccess: (auth: Auth) => void }) {
 }
 
 function Shell({ auth }: { auth: Auth }) {
+  const podcasts = usePodcastAccess();
   const client = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -471,10 +481,12 @@ function Shell({ auth }: { auth: Auth }) {
               <BookOpen size={19} />
               Library
             </NavLink>
-            <NavLink to="/podcasts" data-label="Podcasts">
-              <Podcast size={19} />
-              Podcasts
-            </NavLink>
+            {podcasts && (
+              <NavLink to="/podcasts" data-label="Podcasts">
+                <Podcast size={19} />
+                Podcasts
+              </NavLink>
+            )}
             <NavLink to="/favourites" data-label="Favourites">
               <Heart size={19} />
               Favourites
@@ -560,12 +572,7 @@ function Shell({ auth }: { auth: Auth }) {
               )}
               {online && auth.user.role === "admin" && <ConnectionHealth />}
               <div className="topbar-profile">
-                <div
-                  className="avatar"
-                  title={`${auth.user.display_name} · ${auth.user.access_label}`}
-                >
-                  {auth.user.display_name.slice(0, 1).toUpperCase()}
-                </div>
+                <ProfilePicture user={auth.user} />
                 <button
                   className="icon-button"
                   aria-label="Sign out"
@@ -774,8 +781,12 @@ function Shell({ auth }: { auth: Auth }) {
                     path="/accounts"
                     element={<SettingsRedirect to="/settings#accounts" />}
                   />
-                  <Route path="/podcasts" element={<Podcasts />} />
-                  <Route path="/podcasts/:id" element={<PodcastDetail />} />
+                  {podcasts && (
+                    <Route path="/podcasts" element={<Podcasts />} />
+                  )}
+                  {podcasts && (
+                    <Route path="/podcasts/:id" element={<PodcastDetail />} />
+                  )}
                   <Route path="/favourites" element={<Favourites />} />
                   <Route
                     path="/library"

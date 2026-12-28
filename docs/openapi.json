@@ -531,6 +531,47 @@
         }
       }
     },
+    "/api/auth/me/avatar": {
+      "put": {
+        "tags": [
+          "authentication"
+        ],
+        "summary": "Set Avatar",
+        "operationId": "set_avatar_api_auth_me_avatar_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvatarInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/finish": {
       "get": {
         "tags": [
@@ -19011,6 +19052,30 @@
       },
       "AccountProfileInput": {
         "properties": {
+          "avatar": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar"
+          },
+          "expected_avatar": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Avatar"
+          },
           "username": {
             "type": "string",
             "maxLength": 100,
@@ -20625,6 +20690,28 @@
         },
         "type": "object",
         "title": "Availability"
+      },
+      "AvatarInput": {
+        "properties": {
+          "avatar": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "avatar"
+        ],
+        "title": "AvatarInput"
       },
       "BatchInput": {
         "properties": {
@@ -33425,6 +33512,28 @@
       },
       "PermissionInput": {
         "properties": {
+          "podcast_access": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Podcast Access"
+          },
+          "expected_podcast_access": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Podcast Access"
+          },
           "permissions": {
             "items": {
               "type": "string"
@@ -42389,6 +42498,23 @@
             "minLength": 12,
             "title": "Password"
           },
+          "avatar": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar"
+          },
+          "podcast_access": {
+            "type": "boolean",
+            "title": "Podcast Access",
+            "default": false
+          },
           "display_name": {
             "type": "string",
             "maxLength": 120,
@@ -42460,6 +42586,22 @@
       },
       "UserView": {
         "properties": {
+          "avatar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar"
+          },
+          "podcast_access": {
+            "type": "boolean",
+            "title": "Podcast Access",
+            "default": false
+          },
           "id": {
             "type": "string",
             "title": "Id"

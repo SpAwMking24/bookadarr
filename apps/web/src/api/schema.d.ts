@@ -277,6 +277,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/auth/me/avatar": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Set Avatar */
+    put: operations["set_avatar_api_auth_me_avatar_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/auth/finish": {
     parameters: {
       query?: never;
@@ -5999,6 +6016,10 @@ export interface components {
     };
     /** AccountProfileInput */
     AccountProfileInput: {
+      /** Avatar */
+      avatar?: string | null;
+      /** Expected Avatar */
+      expected_avatar?: string | null;
       /** Username */
       username: string;
       /** Display Name */
@@ -6617,6 +6638,11 @@ export interface components {
       parts_total: number;
       /** Parts Medium */
       parts_medium?: string | null;
+    };
+    /** AvatarInput */
+    AvatarInput: {
+      /** Avatar */
+      avatar: string | null;
     };
     /** BatchInput */
     BatchInput: {
@@ -11480,6 +11506,10 @@ export interface components {
     };
     /** PermissionInput */
     PermissionInput: {
+      /** Podcast Access */
+      podcast_access?: boolean | null;
+      /** Expected Podcast Access */
+      expected_podcast_access?: boolean | null;
       /** Permissions */
       permissions: string[];
       /** Role Id */
@@ -14847,6 +14877,13 @@ export interface components {
       username: string;
       /** Password */
       password: string;
+      /** Avatar */
+      avatar?: string | null;
+      /**
+       * Podcast Access
+       * @default false
+       */
+      podcast_access: boolean;
       /** Display Name */
       display_name: string;
       /**
@@ -14864,6 +14901,13 @@ export interface components {
     };
     /** UserView */
     UserView: {
+      /** Avatar */
+      avatar?: string | null;
+      /**
+       * Podcast Access
+       * @default false
+       */
+      podcast_access: boolean;
       /** Id */
       id: string;
       /** Username */
@@ -15822,6 +15866,39 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AuthView"];
+        };
+      };
+    };
+  };
+  set_avatar_api_auth_me_avatar_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AvatarInput"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UserView"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

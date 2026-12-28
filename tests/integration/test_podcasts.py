@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from uuid import UUID
 
+import httpx
 import pytest
 from sqlalchemy import update
 
@@ -11,6 +12,40 @@ from app.db.models import Podcast, PodcastFollow
 from app.domain import podcast_charts, podcasts
 
 pytestmark = pytest.mark.integration
+
+
+async def test_podcast_grant_and_revoke_in_open_session(client, admin):
+    credentials = {"username": "listener", "password": "a long test password"}
+    created = await client.post(
+        "/api/auth/users",
+        json={**credentials, "display_name": "Listener", "library_ids": [], "podcast_access": True},
+    )
+    assert created.status_code == 201, created.text
+    user = created.json()
+    assert user["podcast_access"] and not user["library_ids"]
+    url = f"/api/auth/users/{user['id']}/permissions"
+    edit = {
+        "permissions": user["permissions"],
+        "expected_permissions": user["permissions"],
+        "expected_podcast_access": True,
+        "podcast_access": False,
+    }
+    async with httpx.AsyncClient(
+        transport=client._transport,
+        base_url="http://testserver",
+        headers={"Origin": "http://testserver"},
+    ) as member:
+        login = await member.post("/api/auth/login", json=credentials)
+        assert login.json()["user"]["podcast_access"]
+        assert (await member.get("/api/podcasts")).status_code == 200
+        assert (await client.put(url, json=edit)).status_code == 200
+        assert (await client.put(url, json=edit)).status_code == 409
+        assert (await member.get("/api/podcasts")).status_code == 403
+        assert (await member.get("/api/podcasts/discover")).status_code == 403
+        assert (await member.get(f"/api/podcasts/episodes/{user['id']}/audio")).status_code == 403
+        edit.update(expected_podcast_access=False, podcast_access=True)
+        assert (await client.put(url, json=edit)).status_code == 200
+        assert (await member.get("/api/podcasts")).status_code == 200
 
 
 def feed(*episodes):

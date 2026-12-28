@@ -1,3 +1,4 @@
+import { usePodcastAccess } from "../podcastAccess";
 import { browseCache, refreshPending } from "../queryPolicies";
 import { usePagedQuery } from "../hooks/usePagedQuery";
 import InfiniteScroll from "../components/InfiniteScroll";
@@ -59,7 +60,11 @@ const lists = [
 export default function Discover({ canEdit = true }: { canEdit?: boolean }) {
   const [params] = useSearchParams();
   const { collectionId } = useParams();
-  const view = params.get("view") || "home";
+  const podcasts = usePodcastAccess();
+  const view =
+    !podcasts && params.get("view") === "podcasts"
+      ? "home"
+      : params.get("view") || "home";
   const personal = params.get("list");
   const shelf = params.get("shelf");
   return (
@@ -107,15 +112,18 @@ function DiscoverNavigation({
   collectionId?: string;
 }) {
   const inLists = !!collectionId || lists.some(([key]) => key === view);
+  const podcasts = usePodcastAccess();
   return (
     <>
       <PageTabs
         label="Discover navigation"
-        tabs={views.map(([key, label]) => ({
-          to: key === "home" ? "/discover" : `/discover?view=${key}`,
-          label,
-          current: key === "collections" ? inLists : view === key && !inLists,
-        }))}
+        tabs={views
+          .filter(([key]) => podcasts || key !== "podcasts")
+          .map(([key, label]) => ({
+            to: key === "home" ? "/discover" : `/discover?view=${key}`,
+            label,
+            current: key === "collections" ? inLists : view === key && !inLists,
+          }))}
       />
       {inLists && (
         <nav className="sub-tabs" aria-label="Lists and series">
@@ -135,6 +143,7 @@ function DiscoverNavigation({
 }
 
 function Home({ canEdit }: { canEdit: boolean }) {
+  const podcasts = usePodcastAccess();
   const cache = useQueryClient();
   const account = useQuery({
     queryKey: ["metadata-account"],
@@ -277,11 +286,12 @@ function Home({ canEdit }: { canEdit: boolean }) {
       title: "Upcoming releases",
       content: <UpcomingShelf canEdit={canEdit} />,
     });
-  rows.push({
-    id: "podcasts",
-    title: "Podcasts",
-    content: <PodcastShelf />,
-  });
+  if (podcasts)
+    rows.push({
+      id: "podcasts",
+      title: "Podcasts",
+      content: <PodcastShelf />,
+    });
   for (const c of sources.collections.data || []) {
     if (layout.data?.order?.includes(c.id) && !rows.some((r) => r.id === c.id))
       rows.push({

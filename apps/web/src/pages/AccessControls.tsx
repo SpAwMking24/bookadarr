@@ -180,6 +180,23 @@ export function AccessChoices({
   );
 }
 
+// Form choice only. Podcast feeds have no filesystem library ID.
+const podcasts = "podcasts";
+export function libraryChoices(user: {
+  library_ids?: string[] | null;
+  podcast_access?: boolean;
+}) {
+  return [
+    ...(user.library_ids ?? []),
+    ...(user.podcast_access ? [podcasts] : []),
+  ];
+}
+export function libraryGrants(choices: string[]) {
+  return {
+    library_ids: choices.filter((id) => id !== podcasts),
+    podcast_access: choices.includes(podcasts),
+  };
+}
 export function UserLibraries({
   query,
   selected,
@@ -198,7 +215,8 @@ export function UserLibraries({
   busy?: boolean;
 }) {
   const hidden = selected.filter(
-    (id) => !query.data?.some((library) => library.id === id),
+    (id) =>
+      id !== podcasts && !query.data?.some((library) => library.id === id),
   ).length;
   return (
     <section className="user-library-choices" aria-label="Library access">
@@ -229,15 +247,22 @@ export function UserLibraries({
                 onChange={onChange}
                 disabled={busy}
                 searchLabel="Search libraries"
-                options={query.data.map((library) => ({
-                  id: library.id,
-                  label: library.name,
-                  description: library.accessible
-                    ? undefined
-                    : "Access applies when the connection is available.",
-                  badge: library.accessible ? undefined : "Unavailable",
-                  disabled: accountDisabled && !baseline.includes(library.id),
-                }))}
+                options={[
+                  ...query.data.map((library) => ({
+                    id: library.id,
+                    label: library.name,
+                    description: library.accessible
+                      ? undefined
+                      : "Access applies when the connection is available.",
+                    badge: library.accessible ? undefined : "Unavailable",
+                    disabled: accountDisabled && !baseline.includes(library.id),
+                  })),
+                  {
+                    id: podcasts,
+                    label: "Podcasts",
+                    disabled: accountDisabled && !baseline.includes(podcasts),
+                  },
+                ]}
               />
               <p
                 className={`access-selection-summary ${selected.length ? "" : "access-attention"}`}
@@ -249,8 +274,7 @@ export function UserLibraries({
               </p>
               {query.data.length === 0 && (
                 <p className="muted">
-                  Connect a library in Settings → Libraries. You can save this
-                  account and assign access later.
+                  Connect book libraries in Settings → Libraries.
                 </p>
               )}
               {hidden > 0 && (

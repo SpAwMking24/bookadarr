@@ -29,6 +29,7 @@ from app.db.models import (
     User,
 )
 from app.domain import library_access
+from app.domain.avatars import Avatar
 from app.domain.permissions import (
     ADMIN,
     AUTOMATE,
@@ -74,6 +75,8 @@ class BootstrapInput(Credentials):
 
 
 class UserInput(Credentials):
+    avatar: Avatar | None = None
+    podcast_access: bool = False
     display_name: str = Field(min_length=1, max_length=120)
     role: Literal["admin", "member", "viewer", "requester", "approver"] = "member"
     permissions: list[str] | None = None
@@ -83,6 +86,8 @@ class UserInput(Credentials):
 
 class UserView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    avatar: str | None = None
+    podcast_access: bool = False
     id: str
     username: str
     display_name: str
@@ -127,6 +132,8 @@ async def named_user_view(db: Database, user: User) -> UserView:
 
 def user_view(user: User, role_name: str | None = None, *, library_ids=None) -> UserView:
     return UserView(
+        avatar=user.avatar,
+        podcast_access=bool(user.podcast_access),
         id=str(user.id),
         username=user.username,
         display_name=user.display_name,
@@ -314,6 +321,18 @@ async def me(request: Request, user: CurrentUser, db: Database):
     )
 
 
+class AvatarInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    avatar: Avatar | None
+
+
+@router.put("/me/avatar", response_model=UserView)
+async def set_avatar(body: AvatarInput, user: CurrentUser, db: Database):
+    user.avatar = body.avatar
+    await db.commit()
+    return await named_user_view(db, user)
+
+
 @router.get("/finish")
 async def finish(request: Request):
     raw = request.cookies.get(HANDOFF)
@@ -386,7 +405,7 @@ async def create_user(body: UserInput, actor: CurrentUser, db: Database):
     if role:
         permissions = int(role.permissions)
     guard_grant_scope(actor, permissions)
-    if body.library_ids is not None and actor.role != "admin":
+    if (body.library_ids is not None or body.podcast_access) and actor.role != "admin":
         raise HTTPException(403, "Only administrators can change library access")
     if await db.scalar(select(User.id).where(User.username == body.username)):
         raise HTTPException(409, "That username is already in use")
@@ -395,6 +414,8 @@ async def create_user(body: UserInput, actor: CurrentUser, db: Database):
         display_name=body.display_name,
         password_hash=encoded,
         role="member",
+        podcast_access=body.podcast_access,
+        avatar=body.avatar,
     )
     sync_user_permissions(user, permissions, role.id if role else None)
     db.add(user)
@@ -416,6 +437,8 @@ class AutomationPermissionInput(BaseModel):
 
 class AccountProfileInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    avatar: Avatar | None = None
+    expected_avatar: str | None = Field(default=None, max_length=120_000)
     username: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.@-]+$")
     display_name: str = Field(min_length=1, max_length=120)
     active: bool
@@ -635,6 +658,10 @@ async def update_account_profile(
     if await db.scalar(select(User.id).where(User.username == body.username, User.id != user.id)):
         raise HTTPException(409, "That username is already in use")
     previous = {"username": user.username, "display_name": user.display_name, "active": user.active}
+    if "avatar" in body.model_fields_set:
+        if user.avatar != body.expected_avatar:
+            raise HTTPException(409, "Profile picture changed; reload the account")
+        user.avatar = body.avatar
     user.username, user.display_name, user.active = body.username, body.display_name, body.active
     if not user.active:
         await db.execute(delete(LoginSession).where(LoginSession.user_id == user.id))
@@ -738,6 +765,8 @@ class AccessCatalog(BaseModel):
 
 class PermissionInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    podcast_access: bool | None = None
+    expected_podcast_access: bool | None = None
     permissions: list[str]
     role_id: UUID | None = None
     expected_permissions: list[str]
@@ -865,6 +894,14 @@ async def update_permissions(
     if not user:
         raise HTTPException(404, "Account not found")
     guard_admin_target(actor, user)
+    if body.podcast_access is not None:
+        if actor.role != "admin":
+            raise HTTPException(403, "Only administrators can change podcast access")
+        if body.expected_podcast_access != user.podcast_access:
+            raise HTTPException(409, "Podcast access changed. Reload the saved settings.")
+        if not user.active and body.podcast_access and not user.podcast_access:
+            raise HTTPException(422, "Enable the account before granting podcast access")
+        user.podcast_access = body.podcast_access
     if set(body.expected_permissions) != set(names_from_bits(effective_permissions(user))):
         raise HTTPException(409, "These permissions changed; reload the account")
     if (
@@ -904,6 +941,7 @@ async def update_permissions(
             entity_id=user.id,
             detail={
                 "permissions": names_from_bits(int(user.permissions or 0)),
+                "podcast_access": user.podcast_access,
                 "role_id": str(role.id) if role else None,
             },
         )

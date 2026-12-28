@@ -1,3 +1,4 @@
+import { usePodcastAccess } from "../podcastAccess";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -67,6 +68,7 @@ function WatchEditor({
   busy: boolean;
 }) {
   const [field, setField] = useState<Rule["field"]>("author");
+  const podcasts = usePodcastAccess();
   const [value, setValue] = useState("");
   const duplicate = rules.some(
     (r) => r.field === field && normal(r.value) === normal(value),
@@ -76,8 +78,9 @@ function WatchEditor({
     <details className="calendar-watch">
       <summary>Manage watchlist ({rules.length})</summary>
       <p className="muted">
-        Match any rule in the book catalogue or your followed podcasts. Watching
-        does not request downloads.
+        Match any rule in the book catalogue
+        {podcasts ? " or your followed podcasts" : ""}. Watching does not
+        request downloads.
       </p>
       <form
         onSubmit={(e) => {
@@ -93,11 +96,13 @@ function WatchEditor({
           value={field}
           onChange={(e) => setField(e.target.value as Rule["field"])}
         >
-          {Object.entries(fields).map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
+          {Object.entries(fields)
+            .filter(([key]) => podcasts || key !== "podcast")
+            .map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
         </select>
         <input
           aria-label="Watch value"
@@ -634,6 +639,7 @@ export function UpcomingShelf({ canEdit }: { canEdit: boolean }) {
 }
 
 export default function ReleaseCalendar({ canEdit }: { canEdit: boolean }) {
+  const podcasts = usePodcastAccess();
   const cache = useQueryClient();
   const [params] = useSearchParams();
   const agenda = params.get("layout") === "agenda";
@@ -811,8 +817,9 @@ export default function ReleaseCalendar({ canEdit }: { canEdit: boolean }) {
         <div>
           <h1>Calendar</h1>
           <p className="muted">
-            Edition dates and episodes from followed podcasts. Publication dates
-            are shown separately when the format is unknown.
+            Edition dates
+            {podcasts ? " and episodes from followed podcasts" : ""}.
+            Publication dates are shown separately when the format is unknown.
           </p>
         </div>
         <div className="release-toolbar">
@@ -854,7 +861,7 @@ export default function ReleaseCalendar({ canEdit }: { canEdit: boolean }) {
           all: "All formats",
           ebook: "Ebooks",
           audio: "Audiobooks",
-          podcast: "Podcasts",
+          ...(podcasts ? { podcast: "Podcasts" } : {}),
         }).map(([key, label]) => (
           <button
             key={key}

@@ -1,16 +1,40 @@
 """Account lifecycle edits preserve ownership and protect administrator access."""
 
+import base64
 from datetime import UTC, datetime
+from io import BytesIO
 from uuid import UUID
 
 import httpx
 import pytest
+from PIL import Image
 from sqlalchemy import select
 
 from app.db.models import AuditEvent, DiscoveryFollow, OidcIdentity, PlexIdentity, User
 from app.main import create_app
 
 pytestmark = pytest.mark.integration
+
+
+async def test_own_picture_and_admin_profile_edits(client, admin):
+    url = "/api/auth/me/avatar"
+    for invalid in ("https://example.org/picture", "data:image/jpeg;base64,AAAA"):
+        assert (await client.put(url, json={"avatar": invalid})).status_code == 422
+    image = BytesIO()
+    Image.new("RGB", (200, 150), "blue").save(image, "JPEG", comment=b"private")
+    data = "data:image/jpeg;base64," + base64.b64encode(image.getvalue()).decode()
+    saved = await client.put(url, json={"avatar": data})
+    assert saved.status_code == 200, saved.text
+    portrait = saved.json()["avatar"]
+    photo = base64.b64decode(portrait.split(",")[1])
+    assert b"private" not in photo
+    assert Image.open(BytesIO(photo)).size == (192, 192)
+    account = f"/api/auth/users/{admin['id']}/profile"
+    assert (await client.put(account, json=profile(admin, avatar="owl"))).status_code == 409
+    edit = profile(admin, expected_avatar=portrait, avatar="butterfly")
+    assert (await client.put(account, json=edit)).status_code == 200
+    assert (await client.get("/api/auth/me")).json()["user"]["avatar"] == "butterfly"
+    assert (await client.put(url, json={"avatar": None})).json()["avatar"] is None
 
 
 def profile(user, **changes):

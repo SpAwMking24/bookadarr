@@ -1,3 +1,5 @@
+import ProfilePicture from "../components/ProfilePicture";
+import type { Auth } from "../api/client";
 import { Suspense, useEffect, useState } from "react";
 import { FilterSearch } from "../components/SectionSearch";
 import { ChevronLeft, ChevronRight, LogOut } from "lucide-react";
@@ -29,6 +31,7 @@ export default function Settings({
       .includes(query),
   );
   const client = useQueryClient();
+  const user = client.getQueryData<Auth>(["session"])?.user;
   const logout = useMutation({
     mutationFn: async () => result(await api.POST("/api/auth/logout")),
     onSuccess: () => {
@@ -75,6 +78,7 @@ export default function Settings({
       <h1 className="sr-only">Settings</h1>
       <FilterSearch label="Search settings" value={filter} change={setFilter} />
       <div className="settings-menu">
+        {user && !query && <ProfilePicture menu user={user} />}
         {!matches.length && <p role="status">No matching settings.</p>}
         <nav aria-label="Settings categories">
           {settingsMenu.map((group) => {

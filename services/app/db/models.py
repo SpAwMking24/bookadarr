@@ -55,6 +55,13 @@ class User(Identity, Base):
     role: Mapped[str] = mapped_column(String(20), default="member")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     can_automate: Mapped[bool] = mapped_column(Boolean, default=False)
+    podcast_access: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    avatar: Mapped[str | None] = mapped_column(Text)
+
+    @property
+    def can_use_podcasts(self) -> bool:
+        return self.role == "admin" or bool(self.podcast_access)
+
     # Null keeps the legacy role preset. Explicit bits are the Seerr-style grant set.
     permissions: Mapped[int | None] = mapped_column(BigInteger)
     permission_role_id: Mapped[UUID | None] = mapped_column(

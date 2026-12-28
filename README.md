@@ -14,7 +14,13 @@
 
 Search for a title, choose ebook or audio, and Bookadarr finds a matching release, downloads it and adds it to your library. Read, listen or save a copy for a journey. Each person in the household has their own shelves and progress.
 
-## What's new in 1.1.0
+## What's new in 1.1.1
+
+Choose **Settings → Profile picture** to select one of 24 icons or upload a photo. On desktop, you can also click your picture in the top bar.
+
+In **Settings → Users & access**, administrators can grant Podcasts separately from Audiobooks and Ebooks. Existing users keep their podcast access. Calendar days now show cover art and creator names. See the [build notes](CHANGELOG.md) for details.
+
+## 1.1.0
 
 See the [1.1.0 release](https://github.com/SpAwMking24/bookadarr/releases/tag/v1.1.0) for the Android APK and release notes. For Docker or TrueNAS, use `ghcr.io/spawmking24/bookadarr:v1.1.0` to stay on this version.
 

@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import select
 
 from app.db.models import Integration, Library, LibraryGrant, User
+from app.domain.user_library import grant_user_library_item
 from tests.integration.test_acquisition import catalog
 from tests.integration.test_plex import finish_sign_in, plex
 
@@ -54,6 +55,9 @@ async def test_plex_member_inherited_library_access_can_be_granted_and_revoked(
         member.headers["X-CSRF-Token"] = me["csrf_token"]
         member_id = me["user"]["id"]
         assert me["user"]["role"] == "member"
+        # Personal shelf membership and access to the backing library are independent.
+        async with database() as db, db.begin():
+            await grant_user_library_item(db, UUID(member_id), catalog["work"], "ebook")
 
         async def request():
             return await member.post(

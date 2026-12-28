@@ -23,6 +23,8 @@ test("an episode saved on this device is listed offline and keeps its tick", asy
   const sent: unknown[] = [];
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/api/requests")
+      return route.fulfill({ json: { items: [], total: 0 } });
     return route.fulfill({
       json:
         path === "/api/auth/me"
@@ -69,9 +71,9 @@ test("an episode saved on this device is listed offline and keeps its tick", asy
   await expect(
     page.getByRole("heading", { name: "On this device" }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "New episodes" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "New episodes" })).toHaveCount(
+    0,
+  );
 
   await context.setOffline(true);
   await page.route("**/progress", (route) => route.abort());

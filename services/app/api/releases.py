@@ -251,6 +251,7 @@ async def calendar(
     layout = await db.get(DiscoveryLayout, user.id)
     selected = await saved_genres(db, user.id)
     user_id = user.id
+    include_podcasts = user.can_use_podcasts
     result = ReleaseMonth(
         rules=(layout.preferences or {}).get("release_watch", []) if layout else [],
         month=f"{start.year:04d}-{start.month:02d}",
@@ -333,7 +334,8 @@ async def calendar(
     # Edition dates must never replace a different format's monitoring date.
     merged = merge_month([*personal, *discover], [], []) + ebooks
     result.items = [_entry(item) for item in merged if item.get("release_date")]
-    result.items.extend(await podcast_entries(db, user_id, start, end))
+    if include_podcasts:
+        result.items.extend(await podcast_entries(db, user_id, start, end))
     result.undated = [_entry(item) for item in merged if not item.get("release_date")]
     return result
 

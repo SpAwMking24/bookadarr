@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import and_, delete, func, or_, select
@@ -16,7 +16,18 @@ from app.db.models import Podcast, PodcastEpisode, PodcastFollow, PodcastProgres
 from app.domain import podcast_charts as charts
 from app.domain import podcasts as feeds
 
-router = APIRouter(prefix="/podcasts", tags=["podcasts"], include_in_schema=False)
+
+def require_podcasts(user: CurrentUser):
+    if not user.can_use_podcasts:
+        raise HTTPException(403, "Podcast access is not enabled for this account")
+
+
+router = APIRouter(
+    prefix="/podcasts",
+    tags=["podcasts"],
+    include_in_schema=False,
+    dependencies=[Depends(require_podcasts)],
+)
 PAGE = 40
 DONE = 0.98
 TYPES = {

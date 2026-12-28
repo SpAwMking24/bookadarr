@@ -1,3 +1,4 @@
+import { PicturePicker, Portrait } from "../components/ProfilePicture";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, result, setCsrf, type Auth } from "../api/client";
@@ -11,6 +12,8 @@ import {
   sameIds,
   useAccessLibraries,
   UserLibraries,
+  libraryChoices,
+  libraryGrants,
 } from "./AccessControls";
 
 type User = components["schemas"]["UserView"];
@@ -873,7 +876,10 @@ function UsersTable({
           {people.map((user) => (
             <tr key={user.id}>
               <td>
-                <span className="access-name">{user.display_name}</span>
+                <span className="access-name">
+                  <Portrait name={user.display_name} value={user.avatar} />
+                  {user.display_name}
+                </span>
                 {user.id === selfId && <span className="access-you">You</span>}
                 <span className="access-username access-username-inline">
                   {user.username}
@@ -884,14 +890,14 @@ function UsersTable({
                 <span>{user.access_label}</span>
                 {canManageAdmins && (
                   <span
-                    className={`access-user-libraries ${user.role !== "admin" && !user.library_ids?.length ? "access-attention" : ""}`}
+                    className={`access-user-libraries ${user.role !== "admin" && !libraryChoices(user).length ? "access-attention" : ""}`}
                   >
                     {user.role === "admin"
                       ? "All libraries"
                       : user.library_ids == null
                         ? "Library access unavailable"
-                        : user.library_ids.length
-                          ? `${user.library_ids.length} ${user.library_ids.length === 1 ? "library" : "libraries"}`
+                        : libraryChoices(user).length
+                          ? `${libraryChoices(user).length} ${libraryChoices(user).length === 1 ? "library" : "libraries"}`
                           : "No library access"}
                   </span>
                 )}
@@ -1013,6 +1019,7 @@ function AddUserDialog({
   const client = useQueryClient();
   const libraries = useAccessLibraries(held === null);
   const [libraryIds, setLibraryIds] = useState<string[]>([]);
+  const [avatar, setAvatar] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -1024,6 +1031,7 @@ function AddUserDialog({
     username ||
     password ||
     libraryIds.length ||
+    avatar ||
     access !== defaultAccess(catalog, held),
   );
   const create = useMutation({
@@ -1032,6 +1040,7 @@ function AddUserDialog({
         await api.POST("/api/auth/users", {
           body: {
             display_name: displayName.trim(),
+            ...(avatar ? { avatar } : {}),
             username: username.trim(),
             password,
             role:
@@ -1041,7 +1050,9 @@ function AddUserDialog({
             ...(role
               ? { role_id: role.id, permissions: role.permissions }
               : {}),
-            ...(held === null ? { library_ids: libraryIds } : {}),
+            ...(held === null
+              ? libraryGrants(libraryIds)
+              : { podcast_access: false }),
           },
         }),
       ),
@@ -1068,6 +1079,12 @@ function AddUserDialog({
             create.mutate();
           }}
         >
+          <PicturePicker
+            value={avatar}
+            change={setAvatar}
+            name={displayName}
+            disabled={create.isPending}
+          />
           <div className="form-row">
             <label>
               Name
@@ -1176,7 +1193,7 @@ function EditUserDialog({
   const client = useQueryClient();
   const [user, setUser] = useState(initialUser);
   const libraries = useAccessLibraries(held === null);
-  const [libraryIds, setLibraryIds] = useState(initialUser.library_ids ?? []);
+  const [libraryIds, setLibraryIds] = useState(libraryChoices(initialUser));
   const [selected, setSelected] = useState(user.permissions);
   const [roleId, setRoleId] = useState<string | null>(
     user.permission_role_id ?? null,
@@ -1196,7 +1213,8 @@ function EditUserDialog({
             expected_role_id: user.permission_role_id ?? null,
             ...(held === null
               ? {
-                  library_ids: libraryIds,
+                  ...libraryGrants(libraryIds),
+                  expected_podcast_access: user.podcast_access,
                   expected_library_ids: user.library_ids ?? [],
                 }
               : {}),
@@ -1231,7 +1249,7 @@ function EditUserDialog({
       setUser(current);
       setSelected(current.permissions);
       setRoleId(current.permission_role_id ?? null);
-      setLibraryIds(current.library_ids ?? []);
+      setLibraryIds(libraryChoices(current));
       save.reset();
     },
   });
@@ -1239,7 +1257,7 @@ function EditUserDialog({
   const dirty =
     !sameIds(selected, user.permissions) ||
     roleId !== (user.permission_role_id ?? null) ||
-    !sameIds(libraryIds, user.library_ids ?? []);
+    !sameIds(libraryIds, libraryChoices(user));
   const conflict = save.error instanceof ApiError && save.error.status === 409;
   return (
     <AccessDialog
@@ -1318,7 +1336,7 @@ function EditUserDialog({
             <UserLibraries
               query={libraries}
               selected={libraryIds}
-              baseline={user.library_ids ?? []}
+              baseline={libraryChoices(user)}
               onChange={setLibraryIds}
               administrator={selected.includes("admin")}
               accountDisabled={user.active === false}
@@ -1759,11 +1777,13 @@ function AccountProfileDialog({
   const [user, setUser] = useState(initialUser);
   const [username, setUsername] = useState(user.username);
   const [displayName, setDisplayName] = useState(user.display_name);
+  const [avatar, setAvatar] = useState(user.avatar ?? null);
   const [active, setActive] = useState(user.active !== false);
   const [removalPending, setRemovalPending] = useState(false);
   const dirty =
     username !== user.username ||
     displayName !== user.display_name ||
+    avatar !== (user.avatar ?? null) ||
     active !== (user.active !== false);
   const save = useMutation({
     mutationFn: async () =>
@@ -1776,6 +1796,9 @@ function AccountProfileDialog({
             active,
             expected_username: user.username,
             expected_display_name: user.display_name,
+            ...(avatar !== (user.avatar ?? null)
+              ? { avatar, expected_avatar: user.avatar ?? null }
+              : {}),
             expected_active: user.active !== false,
           },
         }),
@@ -1798,6 +1821,7 @@ function AccountProfileDialog({
       setUser(current);
       setUsername(current.username);
       setDisplayName(current.display_name);
+      setAvatar(current.avatar ?? null);
       setActive(current.active !== false);
       save.reset();
     },
@@ -1817,6 +1841,12 @@ function AccountProfileDialog({
             save.mutate();
           }}
         >
+          <PicturePicker
+            value={avatar}
+            change={setAvatar}
+            name={displayName}
+            disabled={busy}
+          />
           <label>
             Username
             <input

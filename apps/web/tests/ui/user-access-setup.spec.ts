@@ -1,5 +1,7 @@
 import { expect, test } from "../fixtures";
 
+test.use({ serviceWorkers: "block" });
+
 const presets = [
   {
     id: "admin",
@@ -57,6 +59,71 @@ const catalog = {
   ],
 };
 
+test("mobile members can preview and save a photo without podcast access", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const user = {
+    id: "reader",
+    role: "member",
+    display_name: "Reader",
+    permissions: [],
+    onboarding_status: "complete",
+    podcast_access: false,
+    avatar: "butterfly",
+  };
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/requests")
+      return route.fulfill({ json: { items: [], total: 0 } });
+    if (path === "/api/auth/me")
+      return route.fulfill({ json: { user, csrf_token: "test" } });
+    if (path === "/api/auth/me/avatar") {
+      user.avatar = route.request().postDataJSON().avatar;
+      return route.fulfill({ json: user });
+    }
+    return route.fulfill({
+      json: path === "/api/setup/onboarding" ? { status: "completed" } : [],
+    });
+  });
+  await page.goto("/settings");
+  await expect(page.locator('a[href="/podcasts"]')).toHaveCount(0);
+  const trigger = page
+    .locator(".settings-menu")
+    .getByRole("button", { name: "Change profile picture" });
+  await trigger.click();
+  const picker = page.getByRole("dialog", { name: "Profile picture" });
+  await expect(
+    picker.getByRole("button", { name: "Butterfly" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(() =>
+      picker
+        .locator(".picture-grid img")
+        .evaluateAll(
+          (images) =>
+            images.filter((img) => (img as HTMLImageElement).naturalWidth > 0)
+              .length,
+        ),
+    )
+    .toBe(24);
+  await page.screenshot({ path: testInfo.outputPath("profile-picker.png") });
+  await picker
+    .locator('input[type="file"]')
+    .setInputFiles("public/assets/bookadarr.png");
+  await expect(picker.locator(".picture-preview img")).toHaveAttribute(
+    "src",
+    /^data:image\/jpeg;base64,/,
+  );
+  await picker.getByRole("button", { name: "Save picture" }).click();
+  await expect(trigger.locator("img")).toHaveAttribute(
+    "src",
+    /^data:image\/jpeg;base64,/,
+  );
+  await page.goto("/podcasts");
+  await expect(page).toHaveURL(/\/library$/);
+});
+
 test("add and edit a person with their role and libraries in one save", async ({
   page,
 }, testInfo) => {
@@ -72,6 +139,7 @@ test("add and edit a person with their role and libraries in one save", async ({
       permissions: presets[0].permissions,
       permission_role_id: null as string | null,
       access_label: "Administrator",
+      podcast_access: false,
       library_ids: [] as string[],
     },
   ];
@@ -96,6 +164,8 @@ test("add and edit a person with their role and libraries in one save", async ({
   await page.route("**/api/**", (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
+    if (path === "/api/requests")
+      return route.fulfill({ json: { items: [], total: 0 } });
     let data: unknown = [];
     if (["POST", "PUT"].includes(request.method()))
       writes.push({ path, body: request.postDataJSON() });
@@ -123,6 +193,8 @@ test("add and edit a person with their role and libraries in one save", async ({
         const body = request.postDataJSON();
         expect(body.role_id).toBe(custom.id);
         expect(body.library_ids).toEqual(["ebooks", "audio"]);
+        expect(body.podcast_access).toBe(true);
+        expect(body.avatar).toBe("dragon");
         const created = {
           ...users[0],
           id: "reader",
@@ -131,6 +203,8 @@ test("add and edit a person with their role and libraries in one save", async ({
           role: "member",
           permissions: custom.permissions,
           permission_role_id: custom.id,
+          podcast_access: body.podcast_access,
+          avatar: body.avatar,
           access_label: custom.name,
           library_ids: body.library_ids,
         };
@@ -152,12 +226,15 @@ test("add and edit a person with their role and libraries in one save", async ({
         });
       }
       expect(body.expected_library_ids).toEqual(users[1].library_ids);
+      expect(body.expected_podcast_access).toBe(true);
+      expect(body.podcast_access).toBe(false);
       users[1] = {
         ...users[1],
         role: "viewer",
         permissions: body.permissions,
         permission_role_id: body.role_id,
         access_label: "Viewer",
+        podcast_access: body.podcast_access,
         library_ids: body.library_ids,
       };
       data = users[1];
@@ -167,6 +244,12 @@ test("add and edit a person with their role and libraries in one save", async ({
   await page.goto("/settings#accounts");
   await page.getByRole("button", { name: "Add user", exact: true }).click();
   const add = page.getByRole("dialog", { name: "Add user" });
+  await add.getByRole("button", { name: "Choose picture" }).click();
+  await expect(
+    add.getByRole("group", { name: "Profile icons" }).getByRole("button"),
+  ).toHaveCount(24);
+  await add.getByRole("button", { name: "Dragon", exact: true }).click();
+  await add.getByRole("button", { name: "Hide choices" }).click();
   await add.getByLabel("Name", { exact: true }).fill("Taylor Reader");
   await add.getByLabel("Username", { exact: true }).fill("taylor");
   await add
@@ -180,6 +263,7 @@ test("add and edit a person with their role and libraries in one save", async ({
   ).toBeVisible();
   await add.getByRole("checkbox", { name: "Ebooks", exact: true }).check();
   await add.getByRole("checkbox", { name: "Audiobooks", exact: true }).check();
+  await add.getByRole("checkbox", { name: "Podcasts", exact: true }).check();
   await add.getByLabel("Password", { exact: true }).fill("");
   await page.screenshot({ path: testInfo.outputPath("add-user-desktop.png") });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -197,7 +281,8 @@ test("add and edit a person with their role and libraries in one save", async ({
   expect(writes.map((write) => write.path)).toEqual(["/api/auth/users"]);
   const row = page.getByRole("row", { name: /Taylor Reader/ });
   await expect(row).toContainText("Reading group");
-  await expect(row).toContainText("2 libraries");
+  await expect(row.locator('img[src$="/dragon.svg"]')).toBeVisible();
+  await expect(row).toContainText("3 libraries");
   await row.getByRole("button", { name: "Edit Taylor Reader" }).click();
   const edit = page.getByRole("dialog", { name: "Edit Taylor Reader" });
   await expect(
@@ -213,6 +298,12 @@ test("add and edit a person with their role and libraries in one save", async ({
     edit.getByText("Library access changed.", { exact: false }),
   ).toBeVisible();
   await edit.getByRole("button", { name: "Reload saved settings" }).click();
+  const podcasts = edit.getByRole("checkbox", {
+    name: "Podcasts",
+    exact: true,
+  });
+  await expect(podcasts).toBeChecked();
+  await podcasts.uncheck();
   await expect(
     edit.getByRole("checkbox", { name: "Ebooks", exact: true }),
   ).not.toBeChecked();
@@ -281,6 +372,8 @@ test("account removal and provider unlink require reviewed username confirmation
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
+    if (path === "/api/requests")
+      return route.fulfill({ json: { items: [], total: 0 } });
     let data: unknown = [];
     if (path === "/api/auth/me") data = { user: admin, csrf_token: "test" };
     else if (path === "/api/setup/onboarding") data = { status: "completed" };
@@ -449,6 +542,8 @@ test("provider registration roles appear only when relevant and retain their dra
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
+    if (path === "/api/requests")
+      return route.fulfill({ json: { items: [], total: 0 } });
     let data: unknown = [];
     if (path === "/api/auth/me")
       data = {

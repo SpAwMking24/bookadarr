@@ -12,6 +12,74 @@ const work = {
 };
 const profile = { id: null, generation: 0, preferences: {} };
 
+test("calendar days show artwork, creator, format and open all releases", async ({
+  page,
+}, info) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem("bookadarr:opened", "1"),
+  );
+  await page.route("**/api/**", (r) => {
+    const url = new URL(r.request().url());
+    if (url.pathname !== "/api/releases/calendar")
+      return r.fulfill({ json: common(url.pathname) });
+    const month = url.searchParams.get("month");
+    const items = [
+      ["01", "audio", "The Wide Window", "Lemony Snicket"],
+      ["04", "ebook", "There Is No Antimemetics Division", "qntm"],
+      ["06", "podcast", "Diving deep", "Ocean Radio"],
+      ["08", "ebook", "Blue Gold", "Clive Cussler"],
+      ["08", "audio", "Blue Gold", "Clive Cussler"],
+      ["08", "ebook", "Shock Wave", "Clive Cussler"],
+      ["10", "ebook", "Missing cover", "An author with a very long name"],
+    ].map(([day, medium, title, author], i) => ({
+      medium,
+      title,
+      authors: [author],
+      release_date: month + "-" + day,
+      genres: [],
+      basis: "unknown",
+      provider: "local",
+      external_id: String(i),
+      cover_url: day === "10" ? null : "/assets/bookadarr.png",
+      podcast_id: medium === "podcast" ? "show" : null,
+    }));
+    return r.fulfill({
+      json: { month, genres: [], choices: [], items, undated: [] },
+    });
+  });
+  await page.goto("/discover?view=calendar");
+  const grid = page.locator(".release-month");
+  for (const width of [1440, 960, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(grid.getByText("qntm")).toBeVisible();
+    await expect(grid.getByText("Ocean Radio")).toBeVisible();
+    await expect(
+      grid.locator(".calendar-art img:visible").first(),
+    ).toBeVisible();
+    await expect(grid.locator(".calendar-art > svg")).toBeVisible();
+    await expect(grid.locator(".calendar-total")).toContainText("3");
+    expect(
+      await grid.evaluate(
+        (g) =>
+          g.scrollWidth <= g.clientWidth &&
+          [...g.querySelectorAll("button")].every(
+            (b) =>
+              b.scrollWidth <= b.clientWidth + 1 &&
+              b.scrollHeight <= b.clientHeight + 1,
+          ),
+      ),
+    ).toBe(true);
+    await grid.screenshot({
+      path: info.outputPath("day-covers-" + width + ".png"),
+      animations: "disabled",
+    });
+  }
+  await grid.getByRole("button", { name: /3 releases/ }).click();
+  await expect(
+    page.getByRole("dialog").locator(".release-day-card"),
+  ).toHaveCount(3);
+});
+
 test("calendar distinguishes denied access from an empty month and retries", async ({
   page,
 }) => {

@@ -1,6 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
+import {
+  BookOpen,
+  Headphones,
+  Podcast,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  X,
+} from "lucide-react";
+import { coverImage } from "../coverImages";
 import { Link, useSearchParams } from "react-router-dom";
 import { FilterSearch } from "../components/SectionSearch";
 import "./calendar.css";
@@ -132,7 +141,50 @@ function WatchEditor({
 }
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const DAY_TITLES = 4;
+function CalendarPreview({ entry }: { entry: Entry }) {
+  const [failed, setFailed] = useState<string>();
+  const podcast = entry.medium === "podcast";
+  const Icon = podcast
+    ? Podcast
+    : entry.medium === "audio"
+      ? Headphones
+      : BookOpen;
+  const author =
+    entry.authors.join(", ") || (podcast ? "Unknown show" : "Unknown author");
+  const format = formats[entry.medium] || "Book";
+  const src =
+    entry.cover_url &&
+    (podcast ? entry.cover_url : coverImage(entry.cover_url));
+  return (
+    <span
+      className="calendar-preview"
+      title={format + " · " + entry.title + " · " + author}
+    >
+      <span className="calendar-art" data-format={entry.medium}>
+        {src && failed !== src ? (
+          <img
+            src={src}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setFailed(src)}
+          />
+        ) : (
+          <Icon size={22} aria-hidden />
+        )}
+      </span>
+      <span className="calendar-copy">
+        <span className="calendar-title">{entry.title}</span>
+        <span className="calendar-author">{author}</span>
+        <span className="calendar-medium">
+          <Icon size={13} aria-hidden />
+          <span>{format}</span>
+        </span>
+      </span>
+    </span>
+  );
+}
 
 function monthKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
@@ -885,10 +937,7 @@ export default function ReleaseCalendar({ canEdit }: { canEdit: boolean }) {
               if (!cell)
                 return <div key={`pad-${index}`} className="release-pad" />;
               const entries = byDay.get(cell.key) || [];
-              const visible =
-                entries.length > DAY_TITLES ? DAY_TITLES - 1 : entries.length;
-              const shown = entries.slice(0, visible);
-              const extra = entries.length - shown.length;
+              const shown = entries.slice(0, 2);
               const open = selectedDay === cell.key;
               if (!entries.length) {
                 return (
@@ -906,6 +955,15 @@ export default function ReleaseCalendar({ canEdit }: { canEdit: boolean }) {
                   aria-expanded={open}
                   aria-controls="release-day-panel"
                   aria-label={`${dayTitle(cell.key)}, ${entries.length} ${entries.length === 1 ? "release" : "releases"}`}
+                  aria-description={shown
+                    .map((entry) =>
+                      [
+                        formats[entry.medium],
+                        entry.title,
+                        ...entry.authors,
+                      ].join(", "),
+                    )
+                    .join("; ")}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() =>
                     setSelectedDay((current) =>
@@ -913,17 +971,19 @@ export default function ReleaseCalendar({ canEdit }: { canEdit: boolean }) {
                     )
                   }
                 >
-                  <span className="release-day-number">{cell.day}</span>
-                  <span className="release-count">{entries.length}</span>
-                  <span className="release-marks">
-                    {shown.map((entry) => (
-                      <span key={entryKey(entry)}>
-                        {formats[entry.medium] || "Book"} · {entry.title}
+                  <span className="release-day-number">
+                    {cell.day}
+                    {entries.length > 1 && (
+                      <span className="calendar-total">
+                        {entries.length}
+                        <span> releases</span>
                       </span>
-                    ))}
-                    {extra > 0 && (
-                      <span className="release-more">+{extra} more</span>
                     )}
+                  </span>
+                  <span className="calendar-previews">
+                    {shown.map((entry) => (
+                      <CalendarPreview entry={entry} key={entryKey(entry)} />
+                    ))}
                   </span>
                 </button>
               );

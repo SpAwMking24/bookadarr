@@ -15,6 +15,13 @@ type Issue = {
   cover?: string;
   label?: string;
 };
+type Subscription = {
+  publication: string;
+  checked_at: string | null;
+  next_check: string;
+  error: string | null;
+};
+const publishers = ["HackSpace", "NASA Spinoff", "PCLinuxOS Magazine"];
 const root = "/magazines";
 const archive = (name: string) =>
   "/magazines/archive/" + encodeURIComponent(name);
@@ -37,13 +44,35 @@ export default function Magazines({ admin }: { admin: boolean }) {
   const [publication, setPublication] = useState("");
   const prefs = useDisplayPreferences();
   const { layout, cover } = areaLayout(prefs, "magazines");
+  const subscriptions = useQuery({
+    queryKey: ["magazines", "subscriptions"],
+    queryFn: () => plainRequest<Subscription[]>("/magazines/subscriptions"),
+    enabled: admin,
+    refetchInterval: (query) =>
+      query.state.data?.some((s) => !s.checked_at) ? 5000 : 60000,
+  });
+  const changeSubscription = useMutation({
+    mutationFn: ({ name, remove }: { name: string; remove: boolean }) =>
+      plainRequest<void>(
+        "/magazines/subscriptions/" + encodeURIComponent(name),
+        { method: remove ? "DELETE" : "PUT" },
+      ),
+    onSuccess: () =>
+      cache.invalidateQueries({ queryKey: ["magazines", "subscriptions"] }),
+  });
   const shelf = useQuery({
     queryKey: ["magazines", "saved"],
     queryFn: () => plainRequest<Issue[]>(root),
     refetchOnMount: "always",
+    refetchInterval: subscriptions.data?.some((s) => !s.checked_at)
+      ? 5000
+      : subscriptions.data?.length
+        ? 60000
+        : false,
   });
   const hack = useArchive("HackSpace");
   const nasa = useArchive("NASA Spinoff");
+  const linux = useArchive("PCLinuxOS Magazine");
   const save = useMutation({
     mutationFn: (issue: Issue) =>
       plainRequest<void>(archive(issue.publication) + "/" + issue.id, {
@@ -57,11 +86,12 @@ export default function Magazines({ admin }: { admin: boolean }) {
   for (const issue of [
     ...(hack.data ?? []),
     ...(nasa.data ?? []),
+    ...(linux.data ?? []),
     ...(shelf.data ?? []),
   ])
     if (!rows.has(issue.id)) rows.set(issue.id, issue);
   const titles = Array.from(
-    new Set([...rows.values()].map((i) => i.publication)),
+    new Set([...publishers, ...[...rows.values()].map((i) => i.publication)]),
   );
   const matches = [...rows.values()].filter(
     (i) =>
@@ -72,9 +102,11 @@ export default function Magazines({ admin }: { admin: boolean }) {
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
-  const busy = shelf.isFetching || hack.isFetching || nasa.isFetching;
+  const busy =
+    shelf.isFetching || hack.isFetching || nasa.isFetching || linux.isFetching;
   const loading =
-    shelf.isPending || (view !== "Saved" && (hack.isPending || nasa.isPending));
+    shelf.isPending ||
+    (view !== "Saved" && (hack.isPending || nasa.isPending || linux.isPending));
   return (
     <section className="magazines">
       <FilterSearch
@@ -124,6 +156,12 @@ export default function Magazines({ admin }: { admin: boolean }) {
         </select>
       </div>
       <Notice error={shelf.error} />
+      {admin && (
+        <>
+          <Notice error={subscriptions.error} />
+          <Notice error={changeSubscription.error} />
+        </>
+      )}
       {term.length > 120 ? (
         <p role="alert">Use up to 120 characters to search other sources.</p>
       ) : (
@@ -143,6 +181,7 @@ export default function Magazines({ admin }: { admin: boolean }) {
         <>
           <Notice error={hack.error} />
           <Notice error={nasa.error} />
+          <Notice error={linux.error} />
         </>
       )}
       {admin && view === "Saved" && (
@@ -170,17 +209,64 @@ export default function Magazines({ admin }: { admin: boolean }) {
       ) : null}
       {titles.map((name) => {
         const issues = matches.filter((i) => i.publication === name);
-        if (!issues.length) return null;
+        const sub = admin
+          ? subscriptions.data?.find((s) => s.publication === name)
+          : undefined;
+        if (
+          !issues.length &&
+          !(
+            sub &&
+            view === "Browse" &&
+            !term &&
+            (!publication || publication === name)
+          )
+        )
+          return null;
+        const changing =
+          changeSubscription.isPending &&
+          changeSubscription.variables.name === name;
         const all = [...rows.values()].filter((i) => i.publication === name);
         return (
           <section key={name}>
-            <h2>
-              {name}{" "}
-              <small>
-                {all.filter((i) => saved.has(i.id)).length} of {all.length}{" "}
-                saved
-              </small>
-            </h2>
+            <div className="mag-publication">
+              <h2>
+                {name}{" "}
+                <small>
+                  {all.filter((i) => saved.has(i.id)).length} of {all.length}{" "}
+                  saved
+                </small>
+              </h2>
+              {admin && publishers.includes(name) && subscriptions.data && (
+                <button
+                  type="button"
+                  className={sub ? "" : "primary"}
+                  disabled={changeSubscription.isPending}
+                  aria-label={
+                    (sub ? "Unsubscribe from " : "Subscribe to ") + name
+                  }
+                  title={
+                    sub
+                      ? "Stop automatic downloads and keep saved issues"
+                      : "Save the latest issue and automatically download new issues"
+                  }
+                  onClick={() =>
+                    changeSubscription.mutate({ name, remove: !!sub })
+                  }
+                >
+                  {changing ? "Updating…" : sub ? "Unsubscribe" : "Subscribe"}
+                </button>
+              )}
+            </div>
+            {sub && (
+              <p role="status" className="mag-sub-status muted">
+                {sub.error
+                  ? sub.error + " Retrying automatically."
+                  : sub.checked_at
+                    ? "Auto-download on · Last checked " +
+                      new Date(sub.checked_at).toLocaleString()
+                    : "Auto-download on · Checking latest issue…"}
+              </p>
+            )}
             <div
               className="mag-grid"
               data-size={layout}

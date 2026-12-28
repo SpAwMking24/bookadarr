@@ -16,7 +16,7 @@ Search for a title, choose ebook or audio, and Bookadarr finds a matching releas
 
 ## What's new in 1.1.1
 
-**Magazines** browses [HackSpace](https://magazine.raspberrypi.com/hackspace/issues) and [NASA Spinoff](https://spinoff.nasa.gov/spinoff/archives). Administrators can save individual PDFs. All signed-in users can read or download issues on this shared shelf. See [magazine storage and access](docs/guide/magazines.md).
+**Magazines** browses [HackSpace](https://magazine.raspberrypi.com/hackspace/issues), [NASA Spinoff](https://spinoff.nasa.gov/spinoff/archives) and [PCLinuxOS Magazine](https://www.pclosmag.com/pdf.html). Administrators can subscribe for automatic downloads or save individual PDFs. All signed-in users can read or download issues on this shared shelf. See [magazine subscriptions, storage and access](docs/guide/magazines.md).
 
 Choose **Settings → Profile picture** to select one of 24 icons or upload a photo. On desktop, you can also click your picture in the top bar.
 

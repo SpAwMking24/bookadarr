@@ -1,9 +1,11 @@
 """Read a deliberately shared PDF shelf and save public publisher issues."""
 
+import asyncio
 import hashlib
 import re
 import shutil
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
@@ -13,14 +15,20 @@ import httpx
 from bs4 import BeautifulSoup
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
+from sqlalchemy import select
 
-from app.api.dependencies import Admin, CurrentUser
+from app.api.dependencies import Admin, CurrentUser, Database
+from app.config import get_settings
+from app.db.models import MagazineSubscription
+from app.domain.operations import transaction_lock
+from app.jobs.queue import enqueue
 
 router = APIRouter(prefix="/magazines", tags=["magazines"], include_in_schema=False)
 ROOT = Path("/data/magazines/shared")
 ARCHIVES = {
     "HackSpace": "https://magazine.raspberrypi.com/hackspace/issues",
     "NASA Spinoff": "https://spinoff.nasa.gov/spinoff/archives",
+    "PCLinuxOS Magazine": "https://www.pclosmag.com/pdf.html",
 }
 HOSTS = {
     "magazine.raspberrypi.com",
@@ -28,6 +36,7 @@ HOSTS = {
     "magazines-assets.raspberrypi.com",
     "spinoff.nasa.gov",
     "ntts-prod.s3.amazonaws.com",
+    "www.pclosmag.com",
 }
 LIMIT = 250 * 1024 * 1024
 _cache = {}
@@ -43,6 +52,24 @@ def allowed(url):
 def parse(name, html):
     page = BeautifulSoup(html, "html.parser")
     seen = set()
+    if name == "PCLinuxOS Magazine":
+        for link in page.select('a[href^="download.php?f="]'):
+            match = re.fullmatch(
+                r"download\.php\?f=((?:19|20)\d{2}-(?:0[1-9]|1[0-2]))\.pdf", link["href"]
+            )
+            if not match or match[1] in seen:
+                continue
+            title = match[1]
+            seen.add(title)
+            yield {
+                "id": key(Path(name, title + ".pdf")),
+                "publication": name,
+                "title": title,
+                "label": datetime.strptime(title, "%Y-%m").strftime("%B %Y"),
+                "cover": urljoin(ARCHIVES[name], f"Images/Thumbs/{title}-256-75.webp"),
+                "pdf": urljoin(ARCHIVES[name], link["href"]),
+            }
+        return
     for link in page.select('a[href$=".pdf"]'):
         pdf = urljoin(ARCHIVES[name], link["href"])
         if not allowed(pdf):
@@ -81,12 +108,16 @@ def key(relative):
     return hashlib.sha256(str(relative).encode()).hexdigest()[:32]
 
 
-def archive(name):
+def issue_number(issue):
+    return int(issue["title"].removeprefix("Issue ").replace("-", ""))
+
+
+def archive(name, *, fresh_only=False):
     if name not in ARCHIVES:
         raise HTTPException(404, "Unknown archive")
     with _locks[name]:
         expiry, issues = _cache.get(name, (0, []))
-        if expiry > time.monotonic():
+        if not fresh_only and expiry > time.monotonic():
             return issues
         try:
             with httpx.stream("GET", ARCHIVES[name], timeout=10) as response:
@@ -96,11 +127,11 @@ def archive(name):
                     body.extend(chunk)
                     if len(body) > 4_000_000:
                         raise ValueError
-            fresh = list(parse(name, bytes(body)))
+            fresh = sorted(parse(name, bytes(body)), key=issue_number, reverse=True)
             if not fresh:
                 raise ValueError
         except (httpx.HTTPError, ValueError) as exc:
-            if issues:
+            if issues and not fresh_only:
                 return issues
             raise HTTPException(502, f"{name} is unavailable. Try again later.") from exc
         _cache[name] = (time.monotonic() + 21600, fresh)
@@ -144,6 +175,53 @@ def discover(name: str, user: CurrentUser):
     return [{k: v for k, v in issue.items() if k != "pdf"} for issue in archive(name)]
 
 
+@router.get("/subscriptions")
+async def subscriptions(user: Admin, db: Database):
+    rows = await db.scalars(select(MagazineSubscription))
+    return [
+        {
+            "publication": row.publication,
+            "checked_at": row.checked_at,
+            "next_check": row.next_check,
+            "error": row.last_error,
+        }
+        for row in rows
+    ]
+
+
+@router.put("/subscriptions/{name}", status_code=204)
+async def subscribe(name: str, user: Admin, db: Database):
+    if get_settings().recovery_mode or not get_settings().download_dispatch_enabled:
+        raise HTTPException(409, "Automatic downloads are disabled on this server.")
+    await db.rollback()
+    issues = await asyncio.to_thread(archive, name, fresh_only=True)
+    await transaction_lock(db, "magazine:" + name)
+    existing = await db.scalar(select(MagazineSubscription).filter_by(publication=name))
+    if existing is None:
+        db.add(
+            MagazineSubscription(
+                publication=name,
+                last_issue=max(map(issue_number, issues)) - 1,
+                next_check=datetime.now(UTC),
+            )
+        )
+        await enqueue(
+            db, "magazines.refresh", timestamp=int(time.time()), job_lock="magazines.refresh"
+        )
+    await db.commit()
+
+
+@router.delete("/subscriptions/{name}", status_code=204)
+async def unsubscribe(name: str, user: Admin, db: Database):
+    if name not in ARCHIVES:
+        raise HTTPException(404, "Unknown archive")
+    await transaction_lock(db, "magazine:" + name)
+    row = await db.scalar(select(MagazineSubscription).filter_by(publication=name))
+    if row:
+        await db.delete(row)
+    await db.commit()
+
+
 def download(url, output):
     deadline = time.monotonic() + 180
     with httpx.Client(timeout=20) as client:
@@ -175,6 +253,11 @@ def save(name: str, uid: str, user: Admin):
     issue = next((item for item in archive(name) if item["id"] == uid), None)
     if not issue:
         raise HTTPException(404, "Issue not found")
+    save_issue(name, issue)
+
+
+def save_issue(name, issue):
+    uid = issue["id"]
     if not _transfer.acquire(blocking=False):
         raise HTTPException(409, "A magazine is already downloading. Try again when it finishes.")
     try:

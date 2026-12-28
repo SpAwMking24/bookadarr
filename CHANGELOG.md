@@ -2,6 +2,8 @@
 
 ## 1.1.1 · 28 December 2026
 
+- Subscribe to HackSpace, NASA Spinoff or PCLinuxOS Magazine to automatically save the latest issue and future publisher PDFs. Unsubscribing keeps saved copies.
+
 - Search Google Books and Internet Archive for magazine issues and available samples. Administrators can search Prowlarr and Soulseek for releases separately from book requests.
 
 - Browse HackSpace and NASA Spinoff in Magazines, filter saved and missing issues, and read shared PDFs. Administrators can save individual issues. See [storage and permissions](docs/guide/magazines.md).

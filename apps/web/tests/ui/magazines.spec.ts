@@ -15,12 +15,17 @@ for (const role of ["admin", "viewer"]) {
       label: "Annual edition",
     };
     let saved = false;
+    let subscribed = false;
     const searches: string[] = [];
     await page.route("https://books.google.com/**", (route) =>
       route.fulfill({ body: "Sample" }),
     );
     await page.route("**/api/**", (route) => {
       const path = new URL(route.request().url()).pathname;
+      if (path === "/api/magazines/subscriptions/HackSpace") {
+        subscribed = route.request().method() === "PUT";
+        return route.fulfill({ status: 204 });
+      }
       if (path.includes("/magazines/search/")) searches.push(path);
       if (
         path === "/api/magazines/archive/HackSpace/one" &&
@@ -43,6 +48,9 @@ for (const role of ["admin", "viewer"]) {
         "/api/setup/onboarding": { status: "completed" },
         "/api/requests": { items: [], total: 0 },
         "/api/magazines": saved ? [item, other] : [other],
+        "/api/magazines/subscriptions": subscribed
+          ? [{ publication: "HackSpace", checked_at: null, error: null }]
+          : [],
         "/api/magazines/archive/HackSpace": [item],
         "/api/magazines/archive/NASA%20Spinoff": [other],
         "/api/magazines/search/catalogue/google": [
@@ -91,6 +99,19 @@ for (const role of ["admin", "viewer"]) {
       page.getByRole("link", { name: "Read", exact: true }),
     ).toHaveAttribute("href", "/api/magazines/two/file");
     await page.screenshot({ path: info.outputPath("phone.png") });
+    const follow = page.getByRole("button", {
+      name: "Subscribe to HackSpace",
+      exact: true,
+    });
+    if (role === "admin") {
+      await follow.click();
+      await expect(page.getByText(/Checking latest issue/)).toBeVisible();
+      await page
+        .getByRole("button", { name: "Unsubscribe from HackSpace" })
+        .click();
+      await expect(follow).toBeVisible();
+      expect(subscribed).toBe(false);
+    } else await expect(follow).toHaveCount(0);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(375);

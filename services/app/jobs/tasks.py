@@ -617,6 +617,14 @@ async def library_upgrades(timestamp: int) -> None:
     await run()
 
 
+@tasks.periodic(cron="*/5 * * * *")
+@tasks.task(name="magazines.refresh", queue="metadata", retry=2)
+async def refresh_magazines(timestamp: int) -> None:
+    from app.domain.magazine_subscriptions import refresh
+
+    await refresh()
+
+
 @tasks.periodic(cron="37 * * * *")
 @tasks.task(name="podcasts.refresh", queue="metadata", retry=2)
 async def refresh_podcasts(timestamp: int) -> None:

@@ -1,8 +1,16 @@
 # Magazines
 
-Open **Magazines** and choose a publication, or search by title, date or issue number. **Saved** shows the shared collection. **Missing** lists published issues from the two supported archives that are not saved under their expected filenames. It does not infer gaps in issue numbering.
+Open **Magazines** and choose a publication, or search by title, date or issue number. **Saved** shows the shared collection. **Missing** lists published issues from the supported archives that are not saved under their expected filenames. It does not infer gaps in issue numbering.
 
 Administrators can select **Save issue** to download a PDF to the server. **Read** opens a saved file in the browser or the device's PDF handler. The download icon saves a copy to your device. No separate magazine service is required.
+
+## Subscribe to a publication
+
+As an administrator, select **Magazines → Browse**, choose a publication and press **Subscribe**. The subscription applies to the shared server shelf, not just your account. The background worker queues the latest PDF immediately and checks for newer issues roughly hourly, even with the browser closed. It does not download the back catalogue. To add an older issue, use **Save issue**.
+
+The worker skips existing filenames, processes missed issues in order and retries a failed transfer after about 15 minutes. The publication heading shows the last check or error. The worker must be running and automatic downloads enabled. **Unsubscribe** stops future checks and retains saved files. A transfer already in progress may finish.
+
+Subscriptions use publisher PDFs, not Prowlarr, Soulseek, Google Books or Internet Archive search matches. New issues depend on what the publisher adds to its archive. For [PCLinuxOS Magazine](https://www.pclosmag.com/pdf.html), monthly PDFs use names such as `PCLinuxOS Magazine/2026-12.pdf`.
 
 ## Find other magazines
 
@@ -22,6 +30,6 @@ Use the original filenames for matching: `HackSpace/Issue 81.pdf` or `NASA Spino
 
 ## Sources
 
-Inspired by [Reading Discovery Manager](https://github.com/ItsNoted/RDM). Bookadarr reads the public [HackSpace archive](https://magazine.raspberrypi.com/hackspace/issues) and [NASA Spinoff archive](https://spinoff.nasa.gov/spinoff/archives) directly, caching listings for six hours. Covers load from publisher sites. Publisher terms apply. Saved files remain available when a publisher is unreachable.
+Inspired by [Reading Discovery Manager](https://github.com/ItsNoted/RDM). Bookadarr reads the public [HackSpace](https://magazine.raspberrypi.com/hackspace/issues), [NASA Spinoff](https://spinoff.nasa.gov/spinoff/archives) and [PCLinuxOS Magazine](https://www.pclosmag.com/pdf.html) archives directly. Browsing uses a six-hour cache; subscription checks request fresh listings. Covers load from publisher sites. Publisher terms apply. Saved files remain available when a publisher is unreachable.
 
-Downloads run one at a time per server process, with a 250 MiB limit and a minimum of 500 MiB free space before starting. Wait for **Read** before leaving the page. This version does not automatically follow publications, queue bulk downloads or sync PDF page positions.
+Downloads run one at a time per server process, with a 250 MiB limit and a minimum of 500 MiB free space before starting. For manual saves wait for **Read** before leaving the page. This version does not queue bulk downloads or sync PDF page positions.

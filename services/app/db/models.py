@@ -1595,6 +1595,15 @@ class LibraryUpgrade(Identity, Base):
     operation_id: Mapped[UUID | None] = mapped_column(ForeignKey("operations.id"))
 
 
+class MagazineSubscription(Identity, Base):
+    __tablename__ = "magazine_subscriptions"
+    publication: Mapped[str] = mapped_column(String(100), unique=True)
+    last_issue: Mapped[int] = mapped_column(Integer)
+    next_check: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+
+
 class Podcast(Identity, Base):
     """One feed, shared by everyone who follows it."""
 

@@ -6,13 +6,24 @@
   <a href="#video-guides">Video guides</a> ·
   <a href="https://github.com/SpAwMking24/bookadarr/wiki">Wiki</a> ·
   <a href="CHANGELOG.md">Build notes</a> ·
-  <a href="https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-android.apk">Android app</a> ·
+  <a href="https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-android.apk">Stable Android APK</a> ·
   <a href="https://github.com/SpAwMking24/bookadarr/releases/latest">Latest release</a>
 </p>
 
 [![Discover with recent books, genres and the five main tabs](docs/images/guide/19-discover.png)](https://github.com/SpAwMking24/bookadarr/wiki/Layouts)
 
 Search for a title, choose ebook or audio, and Bookadarr finds a matching release, downloads it and adds it to your library. Read, listen or save a copy for a journey. Each person in the household has their own shelves and progress.
+
+## What's new in 1.1.0 development
+
+These features are available on the `main` image. The [latest stable release](https://github.com/SpAwMking24/bookadarr/releases/latest) is still 1.0.
+
+- **Release calendar:** Open **Discover → Calendar** for separate ebook and audiobook dates and episodes from followed podcasts. Choose **Customise view → Agenda** for a chronological list.
+- **Personal watchlists:** Choose **Manage watchlist**, select author, book title, genre, podcast show or keyword, then **Add watch**. Turn on **Watchlist only** to see matches. Watching a release does not request a download.
+- **Automatic downloads:** Follow an author, choose the books and formats you want, then review the list. Bookadarr skips formats you already own.
+- **Download progress:** See percentage and ETA in the transfer bar, followed by conversion and import progress when available. On phones, swipe the bottom navigation sideways to reach Downloads and Settings.
+
+See the [full build notes](CHANGELOG.md) or check the [Android development builds](https://github.com/SpAwMking24/bookadarr/actions/workflows/android.yml) for the latest signed test APK.
 
 ## Get started
 

@@ -2,12 +2,11 @@
 
 ## 1.1.0 · Development build · 28 December 2026
 
-This update brings podcasts into your library and makes it easier to follow an author, find a book and see what happens after you request it.
+This development build adds a release calendar, personal watchlists and guided author downloads. The calendar tracks releases without requesting them, while author lists can automatically download the formats you choose.
 
 ### Discover and follow
 
 - See separate ebook and audiobook dates and episodes from followed podcast feeds in Calendar. Switch between month and agenda views, or save a personal watchlist by author, title, genre, podcast show or keyword.
-
 - Search for podcasts, follow shows, resume playback and save episodes for offline listening.
 - Preview books as you type. Check the cover, synopsis, series and available formats before adding anything.
 - Follow an author in three steps: choose books, set download preferences and review the list. Skip formats already in your library and keep watching for new books.
@@ -15,8 +14,6 @@ This update brings podcasts into your library and makes it easier to follow an a
 ### Downloads and imports
 
 - See percentage and ETA inside the transfer bar, followed by conversion and import progress when measurable. Compact rows omit requester names on desktop and mobile.
-- Use the same search and Customise controls across sections. On phones, swipe the larger navigation buttons sideways to reach Downloads and Settings.
-
 - Book pages now show the status of each requested format, including requests from followed lists. Select a status to open Downloads.
 - Bulk lists can queue more books while earlier searches wait for a source. A busy source no longer blocks other results.
 - Bookadarr can recognise audiobooks split across Soulseek folders and retry previously seen matches.
@@ -24,6 +21,8 @@ This update brings podcasts into your library and makes it easier to follow an a
 
 ### Reading and navigation
 
+- Use the same search and Customise controls across sections. On phones, swipe the larger navigation buttons sideways to reach Downloads and Settings.
+- Filter your library by ebook or audiobook. The Android app now avoids reserving space twice beneath the navigation bar.
 - Choose Kindle, E-Ink, Sepia, Sage or Midnight colours for the app and EPUB reader.
 - Open books faster with cached card details while the full record loads. Download status refreshes separately.
 - Enjoy a shorter path through search results, clearer confirmation dialogs and a skippable opening animation.

@@ -486,8 +486,9 @@ async def advance_book(db, user, policy, book, now):
         "searching": 0,
         "selecting": 1,
         "held": 2,
-        "pending": 3,
-        "wanted": 4,
+        # A transfer for one format must not park a queued search for the other.
+        "wanted": 3,
+        "pending": 4,
         "available": 5,
     }
     state, message, _ = min(outcomes, key=lambda item: priority[item[0]])
@@ -557,6 +558,7 @@ async def run(identifier):
             ListAcquisitionBook.policy_id == policy.id,
             ListAcquisitionBook.generation == policy.generation,
             ListAcquisitionBook.id.in_(leaders),
+            ListAcquisitionBook.state.not_in(["baseline", "removed"]),
         )
 
         # Work in blocks: the first BLOCK_SIZE unfinished books are searched together,
@@ -596,6 +598,16 @@ async def run(identifier):
 
         block = queue[: search_pressure.block_size(BLOCK_SIZE, await search_pressure.factor())]
         books = [item for item in block if item.next_check_at is None or item.next_check_at <= now]
+        # Revisit a due dual-format request from earlier versions without taking
+        # a new book's search slot. Existing reservations prevent resubmission.
+        if policy.configuration["specification"]["mode"] == "both":
+            pending = [
+                item
+                for item in all_books
+                if item.state == "pending" and item.next_check_at and item.next_check_at <= now
+            ]
+            if pending:
+                books.append(min(pending, key=lambda item: item.next_check_at))
         from app.domain.prowlarr_network import cooling_until
 
         if await cooling_until():

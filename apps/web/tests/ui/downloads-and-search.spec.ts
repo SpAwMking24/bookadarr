@@ -13,6 +13,8 @@ const work = {
 const profile = { id: null, generation: 0, preferences: {} };
 
 function common(path: string): unknown {
+  if (path === "/api/requests/counts")
+    return { active: 5, pending: 1, review: 0, downloading: 1 };
   if (path === "/api/auth/me")
     return {
       user: {
@@ -230,11 +232,18 @@ test("downloads show one status column and a bar only while transferring", async
                   eta_seconds: 185,
                 },
               ]),
-              request("three", "Plague Ship", [
-                { slot: "audio", ...live, progress: 0, eta_seconds: 8640000 },
+              request("three", "Nighthawk", [
+                {
+                  slot: "audio",
+                  ...live,
+                  progress: 0.9992088201463128,
+                  client_state: "stalledDL",
+                  download_speed: 0,
+                  eta_seconds: 8640000,
+                },
               ]),
             ],
-            total: 3,
+            total: 4,
             offset: 0,
             limit: 10,
           }
@@ -243,6 +252,11 @@ test("downloads show one status column and a bar only while transferring", async
   });
   await page.goto("/requests");
   await expect(page.locator(".opening-logo")).toHaveCount(0);
+  await expect(page.locator(".requests-page h1")).toHaveText("Downloads");
+  await expect(page.locator(".requests-count")).toHaveText("4 requests");
+  await expect(page.locator(".sidebar .nav-count")).toHaveText(
+    "4 active requests",
+  );
   const table = page.getByRole("table");
   await expect(table.getByRole("columnheader")).toHaveText([
     "Book",
@@ -256,9 +270,13 @@ test("downloads show one status column and a bar only while transferring", async
   await expect(table.locator(".request-row-meta").first()).toHaveText(
     "Clive Cussler",
   );
-  await expect(table.getByRole("progressbar")).toHaveCount(1);
+  await expect(table.getByRole("progressbar")).toHaveCount(2);
+  await expect(
+    table.getByText("Stalled · 99.92%", { exact: true }),
+  ).toBeVisible();
+  await expect(table).not.toContainText("Downloading 100%");
   await expect(table).toContainText("Downloading 42% · 4m left");
-  await expect(table.getByText("Downloading", { exact: true })).toHaveCount(2);
+  await expect(table.getByText("Downloading", { exact: true })).toHaveCount(1);
   await expect(table).not.toContainText("Wanted");
   await expect(
     table.getByRole("link", { name: "Manual selection · Audiobook" }),

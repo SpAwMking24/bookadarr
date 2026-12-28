@@ -4,7 +4,13 @@ from uuid import UUID
 
 from sqlalchemy import select
 
-from app.db.models import CatalogSeries, Operation, SeriesMembership
+from app.db.models import (
+    CatalogSeries,
+    ListAcquisitionBook,
+    ListAcquisitionPolicy,
+    Operation,
+    SeriesMembership,
+)
 from app.domain.identity import normalized
 from app.domain.title_matching import compatible_title
 from app.domain.work_graph import family_ids
@@ -32,6 +38,48 @@ async def series_cover(db, owner_id, work):
         ):
             return book["cover_url"]
     return work.cover_url
+
+
+async def list_progress(db, intent, reasons, targets):
+    """A list can be waiting for its search budget before a selection exists."""
+    from app.domain.list_policies import reason_reference
+
+    refs = {
+        r.reference
+        for r in reasons
+        if r.kind == "list" and r.active and r.approval_status == "approved"
+    }
+    missing = [
+        t for t in targets if t.state == "wanted" and not t.attempt_id and t.next_action == "search"
+    ]
+    if not refs or not missing:
+        return
+    rows = await db.execute(
+        select(ListAcquisitionBook, ListAcquisitionPolicy)
+        .join(ListAcquisitionPolicy, ListAcquisitionPolicy.id == ListAcquisitionBook.policy_id)
+        .where(
+            ListAcquisitionBook.intent_id == intent.id,
+            ListAcquisitionBook.generation == ListAcquisitionPolicy.generation,
+            ListAcquisitionBook.state.in_(["wanted", "searching", "selecting"]),
+            ListAcquisitionBook.next_check_at.is_not(None),
+            ListAcquisitionPolicy.owner_id == intent.owner_id,
+            ListAcquisitionPolicy.active.is_(True),
+            ListAcquisitionPolicy.configuration["mode"].astext == "automatic",
+        )
+    )
+    for book, policy in rows:
+        if reason_reference(policy) not in refs:
+            continue
+        for target in missing:
+            progress = book.progress.get(target.slot, {})
+            if progress.get("search_id") and not progress.get("selection_id"):
+                target.selection_status = "searching"
+                target.message = "Searching sources for this format"
+            else:
+                target.selection_status = "waiting"
+                target.message = "Automatic list search is queued for this format"
+            target.next_action = "none"
+        return
 
 
 async def series_progress(db, intent, reasons, target):

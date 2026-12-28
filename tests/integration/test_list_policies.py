@@ -108,6 +108,37 @@ async def tick(database, policy, *, worker=True, force_books=False):
         await list_automation.run(row.operation_id)
 
 
+async def test_list_waiting_for_source_budget_matches_without_manual_selection(
+    client, database, policy_fixture, monkeypatch
+):
+    from app.domain import prowlarr_network
+
+    f = policy_fixture
+    saved = await activate(client, f, await preview(client, f))
+    await add(client, f)
+
+    async def pause():
+        return datetime.now(UTC) + timedelta(minutes=5)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(prowlarr_network, "background_pause", pause)
+        await tick(database, saved)
+
+    async def audio():
+        response = await client.get("/api/requests?status=open")
+        assert response.status_code == 200, response.text
+        return response.json()["items"][0]["targets"][0]
+
+    target = await audio()
+    assert target["next_action"] == "none"
+    assert target["selection_status"] == "waiting"
+    await tick(database, saved, force_books=True)
+    assert (await audio())["selection_status"] == "searching"
+    for _ in range(2):
+        await tick(database, saved, force_books=True)
+    assert f["source"]["qbit"].calls.count("submit") == 1
+
+
 async def test_future_only_activation_skips_backlog_and_new_addition_downloads_once(
     client, database, policy_fixture
 ):

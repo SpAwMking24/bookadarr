@@ -1084,8 +1084,9 @@ async def view(db, user, intent, *, related=None):
         if saved and saved.quota_waiting and target.state != "satisfied":
             target.state, target.message, target.next_action = "paused", saved.message, "none"
         await _decorate_target(db, user, intent, target, row=saved)
-    from app.domain.request_presentation import series_cover, series_progress
+    from app.domain.request_presentation import list_progress, series_cover, series_progress
 
+    await list_progress(db, intent, reasons, targets)
     for target in targets:
         await series_progress(db, intent, reasons, target)
     work_id = intent.work_id

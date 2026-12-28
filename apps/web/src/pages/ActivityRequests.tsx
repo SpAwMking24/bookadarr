@@ -20,15 +20,11 @@ import { Loading, Notice } from "../components";
 import DownloadImportReview from "../components/DownloadImportReview";
 import InfiniteScroll from "../components/InfiniteScroll";
 import BookDialog from "../components/BookDialog";
-import { usePagedQuery } from "../hooks/usePagedQuery";
+import { useRequestBoard } from "../hooks/useRequestBoard";
 import { randomUUID } from "../randomUUID";
 import DownloadRepair from "./DownloadRepair";
-import {
-  nextRequestOffset,
-  requestCountLabel,
-  type RequestFilter,
-} from "./requestFilters";
-import { liveDownloadStates, statusLabel } from "./requestStatus";
+import { requestCountLabel, type RequestFilter } from "./requestFilters";
+import { statusLabel } from "./requestStatus";
 
 type Request = components["schemas"]["RequestView"];
 type Target = components["schemas"]["TargetView"];
@@ -98,17 +94,6 @@ function shortDate(value?: string | null) {
   });
 }
 
-function inProgress(request: Request) {
-  return request.targets.some(
-    (target) =>
-      ["queued", "running", "searching", "scheduled"].includes(
-        target.selection_status || "",
-      ) ||
-      (target.attempt_state && liveDownloadStates.has(target.attempt_state)) ||
-      ["queued", "inspecting", "importing"].includes(target.import_state || ""),
-  );
-}
-
 function expectedStatus(request: Request) {
   if (
     request.approval_status === "approved" ||
@@ -132,33 +117,11 @@ export default function ActivityRequests({
   q?: string;
 }) {
   const cache = useQueryClient();
-  const requests = usePagedQuery({
-    queryKey: ["requests", "board", status, sort, q],
-    queryFn: async (offset, signal) =>
-      result(
-        await api.GET("/api/requests", {
-          signal,
-          params: {
-            query: {
-              offset,
-              limit: 10,
-              sort,
-              q: q || undefined,
-              status: status === "all" ? "open" : status,
-            },
-          },
-        }),
-      ),
-    refetchInterval: (query) =>
-      query.state.data?.pages.some((page) => page.items.some(inProgress))
-        ? 3000
-        : 15000,
-    staleTime: 0,
-    gcTime: 10 * 60_000,
-    retry: false,
-    initial: 0,
-    next: (page, pages, requested) => nextRequestOffset(page, pages, requested),
-  });
+  const { requests, visible, total, bounded } = useRequestBoard(
+    status,
+    sort,
+    q,
+  );
   const refresh = async () => {
     await Promise.all(
       [
@@ -228,18 +191,6 @@ export default function ActivityRequests({
     },
     onSuccess: refresh,
   });
-  // Requests whose every format is verified in the library are tidied away.
-  const visible = (requests.data?.items ?? []).filter(
-    (request) =>
-      status === "library" ||
-      !(
-        request.targets.length > 0 &&
-        request.targets.every((target) => target.state === "satisfied") &&
-        request.reasons.some((reason) => reason.active) &&
-        request.approval_status !== "pending" &&
-        request.approval_status !== "declined"
-      ),
-  );
   return (
     <section className="requests-board" aria-label="Requests">
       <Notice
@@ -266,12 +217,8 @@ export default function ActivityRequests({
           >
             {requestCountLabel(
               visible.length,
-              Math.max(
-                visible.length,
-                requests.data.total -
-                  (requests.data.items.length - visible.length),
-              ),
-              !!requests.data.total_bounded,
+              total,
+              bounded,
               requests.hasNextPage,
             )}
           </p>
@@ -696,7 +643,13 @@ function RequestCard({
           !plan.primary &&
           !request.can_decide &&
           downloading(target);
-        // The bar appears only while data is really arriving.
+        const stalled = target.client_state === "stalledDL";
+        const transferLabel = stalled ? "Stalled" : "Downloading";
+        // Incomplete torrents can be a few pieces short even at 99.99%.
+        const percent =
+          progress !== null && progress >= 0.995
+            ? Math.min(99.99, Math.round(progress * 10000) / 100)
+            : Math.round((progress ?? 0) * 100);
         const transferring =
           inFlight &&
           progress !== null &&
@@ -704,7 +657,7 @@ function RequestCard({
           (progress > 0 || !!target.download_speed);
         const notes = targetNotes(label, target);
         const remaining =
-          transferring && target.eta_seconds != null
+          transferring && !stalled && target.eta_seconds != null
             ? transferTime(target.eta_seconds)
             : "—";
         // Requests nobody can act on here still say why.
@@ -760,7 +713,7 @@ function RequestCard({
                       type="button"
                       className="request-transfer"
                       title={["View request details", ...notes].join(". ")}
-                      aria-label={`Downloading: ${request.work_title} ${mediumLabel(target.slot).toLowerCase()} request details`}
+                      aria-label={`${transferLabel}: ${request.work_title} ${mediumLabel(target.slot).toLowerCase()} request details`}
                       aria-expanded={isExpanded}
                       aria-controls={detailsId}
                       onClick={() =>
@@ -775,8 +728,8 @@ function RequestCard({
                         />
                       )}
                       <span>
-                        Downloading
-                        {transferring && ` ${Math.round(progress * 100)}%`}
+                        {transferLabel}
+                        {transferring && `${stalled ? " · " : " "}${percent}%`}
                         {remaining !== "—" && ` · ${remaining} left`}
                       </span>
                     </button>

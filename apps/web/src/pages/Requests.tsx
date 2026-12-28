@@ -1,7 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import ContentSkeleton from "../components/ContentSkeleton";
-import { useRequestCounts } from "../hooks/useRequestCounts";
 import { requestFilter } from "./requestFilters";
 
 const SavedRequests = lazy(() => import("./ActivityRequests"));
@@ -20,10 +19,6 @@ export default function Requests({
   const params = new URLSearchParams(search);
   const selected = requestFilter(hash, params.get("status"));
   const sort = params.get("sort") === "title" ? "title" : "newest";
-  const counts = useRequestCounts().data;
-  const attention =
-    (canApprove ? (counts?.pending ?? 0) : 0) +
-    (admin ? (counts?.review ?? 0) : 0);
   const status =
     (selected === "review" && !admin) ||
     (selected === "pending" && !canApprove) ||
@@ -35,12 +30,7 @@ export default function Requests({
   cleared.delete("q");
   return (
     <div className="requests-page">
-      <h1 className="workspace-title">
-        Downloads
-        {attention > 0 && (
-          <span className="requests-tab-count">{attention}</span>
-        )}
-      </h1>
+      <h1 className="workspace-title">Downloads</h1>
       <form
         className="request-search"
         role="search"

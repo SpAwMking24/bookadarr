@@ -42,7 +42,7 @@ import { api, ApiError, result, setCsrf } from "./api/client";
 import type { Auth } from "./api/client";
 import { Loading, Notice } from "./components";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { useRequestCounts } from "./hooks/useRequestCounts";
+import { useRequestBoard } from "./hooks/useRequestBoard";
 import { canManageOwnRequests } from "./permissions";
 import Favourites from "./pages/Favourites";
 import { clearOffline, refreshOfflineCovers } from "./offline/offlineStore";
@@ -361,8 +361,13 @@ function Shell({ auth }: { auth: Auth }) {
       setSearch(new URLSearchParams(location.search).get("q") || "");
   }, [location.pathname, location.search]);
   const permissions = auth.user.permissions ?? [];
-  const requestCounts = useRequestCounts().data;
-  const waiting = requestCounts?.active ?? 0;
+  const {
+    total: waiting,
+    bounded,
+    requests,
+  } = useRequestBoard("all", "newest", "", true);
+  const waitingLabel =
+    bounded && requests.hasNextPage ? `${waiting}+` : String(waiting);
   const online = useOnline();
   useEffect(() => {
     if (!online) return;
@@ -460,13 +465,13 @@ function Shell({ auth }: { auth: Auth }) {
               to="/requests"
               aria-label="Downloads"
               data-label="Downloads"
-              title={`${waiting} active ${waiting === 1 ? "request" : "requests"}`}
+              title={`${waitingLabel} active ${waitingLabel === "1" ? "request" : "requests"}`}
             >
               <Download size={19} />
               Downloads
               {waiting > 0 && (
                 <span className="nav-count">
-                  {waiting > 99 ? "99+" : waiting}
+                  {waiting > 99 ? "99+" : waitingLabel}
                   <span className="sr-only"> active requests</span>
                 </span>
               )}

@@ -178,7 +178,7 @@ class CatalogGateway:
 
         async def load():
             await self.reserve()
-            marker = _secret_query.set(bool(self.api_key))
+            marker = _secret_query.set(bool(self.api_key or (params or {}).get("key")))
             try:
                 query = {**(params or {}), **({"api-key": self.api_key} if self.api_key else {})}
                 if self.provider == "audible-storefront":

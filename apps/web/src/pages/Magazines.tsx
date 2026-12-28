@@ -4,6 +4,7 @@ import { BookOpen, Download, Newspaper, RefreshCw } from "lucide-react";
 import { plainRequest } from "../api/readingApps";
 import { Empty, Loading, Notice } from "../components";
 import { FilterSearch } from "../components/SectionSearch";
+import MagazineSearch from "../components/MagazineSearch";
 import { areaLayout, useDisplayPreferences } from "../displayPreferences";
 import "../magazines.css";
 
@@ -29,6 +30,9 @@ function useArchive(name: string) {
 export default function Magazines({ admin }: { admin: boolean }) {
   const cache = useQueryClient();
   const [query, setQuery] = useState("");
+  const [catalogue, setCatalogue] = useState("");
+  const [sources, setSources] = useState("");
+  const term = query.trim();
   const [view, setView] = useState("Browse");
   const [publication, setPublication] = useState("");
   const prefs = useDisplayPreferences();
@@ -76,7 +80,14 @@ export default function Magazines({ admin }: { admin: boolean }) {
       <FilterSearch
         label="Search magazines and issues"
         value={query}
-        change={setQuery}
+        change={(value) => {
+          setQuery(value);
+          setCatalogue("");
+          setSources("");
+        }}
+        submit={() => {
+          if (term.length >= 2 && term.length <= 120) setCatalogue(term);
+        }}
       />
       <header>
         <h1>Magazines</h1>
@@ -113,6 +124,20 @@ export default function Magazines({ admin }: { admin: boolean }) {
         </select>
       </div>
       <Notice error={shelf.error} />
+      {term.length > 120 ? (
+        <p role="alert">Use up to 120 characters to search other sources.</p>
+      ) : (
+        term.length >= 2 && (
+          <MagazineSearch
+            admin={admin}
+            term={term}
+            catalogue={catalogue}
+            sources={sources}
+            setCatalogue={setCatalogue}
+            setSources={setSources}
+          />
+        )
+      )}
       <Notice error={save.error} />
       {view !== "Saved" && (
         <>
@@ -128,7 +153,7 @@ export default function Magazines({ admin }: { admin: boolean }) {
       )}
       {loading && !matches.length ? (
         <Loading label="Finding issues…" />
-      ) : !matches.length ? (
+      ) : !matches.length && !catalogue && !sources ? (
         <Empty
           title={
             view === "Saved" && !saved.size

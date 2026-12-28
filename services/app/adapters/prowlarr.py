@@ -99,6 +99,12 @@ class ProwlarrSearch(BaseModel):
         return value.strip()
 
 
+class MagazineSearch(ProwlarrSearch):
+    """Internal search only: keep the book release API's public schema unchanged."""
+
+    medium: Literal["magazine"] = "magazine"
+
+
 class ProwlarrIndexer(BaseModel):
     id: int
     name: str
@@ -338,7 +344,9 @@ class ProwlarrClient:
             return None
 
     async def search(self, body):
-        cats = {"ebook": [7020], "audio": [3030], "all": [7020, 3030]}[body.medium]
+        cats = {"ebook": [7020], "audio": [3030], "all": [7020, 3030], "magazine": [7010]}[
+            body.medium
+        ]
         values = await self.request(
             "api/v1/search",
             params={

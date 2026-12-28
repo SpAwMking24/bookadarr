@@ -2,6 +2,8 @@
 
 ## 1.1.1 · 28 December 2026
 
+- Search Google Books and Internet Archive for magazine issues and available samples. Administrators can search Prowlarr and Soulseek for releases separately from book requests.
+
 - Browse HackSpace and NASA Spinoff in Magazines, filter saved and missing issues, and read shared PDFs. Administrators can save individual issues. See [storage and permissions](docs/guide/magazines.md).
 
 - Settings uses consistent headings, spacing and compact controls on desktop and mobile. Search by terms like Kindle or qBittorrent, or use Add client to choose a downloader.

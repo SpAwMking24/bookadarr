@@ -13,14 +13,22 @@ export function FilterSearch({
   label,
   value,
   change,
+  submit,
 }: {
   label: string;
   value: string;
   change: (value: string) => void;
+  submit?: () => void;
 }) {
   return (
     <SectionSearch>
-      <form role="search" onSubmit={(event) => event.preventDefault()}>
+      <form
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit?.();
+        }}
+      >
         <Search size={18} aria-hidden />
         <input
           type="search"

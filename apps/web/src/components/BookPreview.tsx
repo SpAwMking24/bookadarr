@@ -64,7 +64,7 @@ export default function BookPreview({
 }
 
 /** Full-screen sample with Bookadarr's own header, like the ebook reader. */
-function SampleReader({
+export function SampleReader({
   title,
   author,
   volume,

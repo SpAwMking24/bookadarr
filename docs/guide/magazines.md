@@ -4,6 +4,14 @@ Open **Magazines** and choose a publication, or search by title, date or issue n
 
 Administrators can select **Save issue** to download a PDF to the server. **Read** opens a saved file in the browser or the device's PDF handler. The download icon saves a copy to your device. No separate magazine service is required.
 
+## Find other magazines
+
+Typing filters the shelf without sending searches elsewhere. Enter at least two characters and press Enter or choose **Search catalogues** to look up issues in [Google Books](https://developers.google.com/books/docs/v1/using) and the [Internet Archive Magazine Rack](https://archive.org/details/magazine_rack). Each service receives the submitted search text. Covers, dates, descriptions and previews depend on the issue and on regional availability. **Read sample** opens an eligible Google preview inside Bookadarr. **View issue** opens the provider page. A catalogue entry does not imply a downloadable file.
+
+Google Books uses the existing key under **Settings → Metadata** when configured. The Internet Archive search works independently if Google is unavailable or over quota.
+
+Administrators can select **Search Prowlarr & Soulseek** for the typed text or **Find releases** for a catalogue title and year. Configure these services under **Settings → Download sources**. Searches run independently. Prowlarr checks up to four enabled, non-excluded indexers using the [Books/Mags category](https://github.com/Prowlarr/Indexers/blob/master/scripts/newznabcats.txt). Soulseek lists matching PDF filenames, not peer names or private folder paths. Results can include unrelated files. These searches do not start downloads, import files or change the book request queue.
+
 ## Storage and access
 
 The dedicated shelf is shared with **every signed-in account**, including viewers. It does not inherit ebook folder grants. Do not place private or restricted files here. No existing book folders are scanned.

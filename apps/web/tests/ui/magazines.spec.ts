@@ -15,8 +15,13 @@ for (const role of ["admin", "viewer"]) {
       label: "Annual edition",
     };
     let saved = false;
+    const searches: string[] = [];
+    await page.route("https://books.google.com/**", (route) =>
+      route.fulfill({ body: "Sample" }),
+    );
     await page.route("**/api/**", (route) => {
       const path = new URL(route.request().url()).pathname;
+      if (path.includes("/magazines/search/")) searches.push(path);
       if (
         path === "/api/magazines/archive/HackSpace/one" &&
         route.request().method() === "POST"
@@ -40,6 +45,41 @@ for (const role of ["admin", "viewer"]) {
         "/api/magazines": saved ? [item, other] : [other],
         "/api/magazines/archive/HackSpace": [item],
         "/api/magazines/archive/NASA%20Spinoff": [other],
+        "/api/magazines/search/catalogue/google": [
+          {
+            title: "Science Weekly",
+            date: "2024",
+            publisher: "Test Press",
+            sample: "abc123",
+            description: "Inside this issue",
+            url: "https://books.google.com/books?id=abc123",
+          },
+        ],
+        "/api/magazines/search/catalogue/archive": [
+          {
+            title: "Science Archives",
+            date: "1997",
+            url: "https://archive.org/details/test",
+          },
+        ],
+        "/api/magazines/search/releases/prowlarr": {
+          items: [
+            {
+              title: "Science Weekly 2024",
+              source: "Magazines",
+              size: 2048576,
+            },
+          ],
+        },
+        "/api/magazines/search/releases/slskd": {
+          items: [
+            {
+              title: "Science Weekly 2024.pdf",
+              source: "Soulseek",
+              size: 2048576,
+            },
+          ],
+        },
       };
       return route.fulfill({ json: data[path] ?? [] });
     });
@@ -56,6 +96,34 @@ for (const role of ["admin", "viewer"]) {
     ).toBeLessThanOrEqual(375);
     await page.getByLabel("Search magazines and issues").fill("August");
     await expect(page.getByRole("article")).toHaveCount(1);
+    expect(searches).toEqual([]);
+    const search = page.getByLabel("Search magazines and issues");
+    await search.fill("Science");
+    await search.press("Enter");
+    await expect(page.getByText("Science Archives")).toBeVisible();
+    await page.getByRole("button", { name: "Read sample" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Sample of Science Weekly" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Close sample" }).click();
+    expect(searches).toHaveLength(2);
+    if (role === "admin") {
+      await page.getByRole("button", { name: "Find releases" }).first().click();
+      await expect(page.getByText("Science Weekly 2024.pdf")).toBeVisible();
+      await expect(
+        page.getByText("Science Weekly 2024", { exact: true }),
+      ).toBeVisible();
+    } else {
+      await expect(page.getByText("Find releases")).toHaveCount(0);
+      await expect(page.getByText("Search Prowlarr & Soulseek")).toHaveCount(0);
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(375);
+    await page.screenshot({
+      path: info.outputPath("search.png"),
+      fullPage: true,
+    });
     await page.getByLabel("Search magazines and issues").clear();
     await page.getByRole("button", { name: "Missing", exact: true }).click();
     await expect(page.getByRole("article")).toHaveCount(1);

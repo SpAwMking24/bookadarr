@@ -2,6 +2,8 @@
 
 ## 1.1.1 · 28 December 2026
 
+- Browse Technology and Science magazines by category. Paged Out!, Core, CERN Courier and The Earth Observer join the catalogue. Show all issues to explore a publication's archive.
+
 - Subscribe to HackSpace, NASA Spinoff or PCLinuxOS Magazine to automatically save the latest issue and future publisher PDFs. Unsubscribing keeps saved copies.
 
 - Search Google Books and Internet Archive for magazine issues and available samples. Administrators can search Prowlarr and Soulseek for releases separately from book requests.

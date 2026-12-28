@@ -1,6 +1,7 @@
 """Read a deliberately shared PDF shelf and save public publisher issues."""
 
 import asyncio
+import calendar
 import hashlib
 import re
 import shutil
@@ -29,6 +30,14 @@ ARCHIVES = {
     "HackSpace": "https://magazine.raspberrypi.com/hackspace/issues",
     "NASA Spinoff": "https://spinoff.nasa.gov/spinoff/archives",
     "PCLinuxOS Magazine": "https://www.pclosmag.com/pdf.html",
+    "Paged Out!": "https://pagedout.institute/?page=issues.php",
+    "Core": "https://computerhistory.org/past-core-issues/",
+    "CERN Courier": "https://cerncourier.com/p/magazine/",
+    "The Earth Observer": "https://science.nasa.gov/earth-science/the-earth-observer/archives/",
+}
+CATEGORIES = {
+    "Technology": ["HackSpace", "PCLinuxOS Magazine", "Paged Out!", "Core"],
+    "Science": ["NASA Spinoff", "CERN Courier", "The Earth Observer"],
 }
 HOSTS = {
     "magazine.raspberrypi.com",
@@ -37,6 +46,11 @@ HOSTS = {
     "spinoff.nasa.gov",
     "ntts-prod.s3.amazonaws.com",
     "www.pclosmag.com",
+    "pagedout.institute",
+    "computerhistory.org",
+    "d1yx3ys82bpsa0.cloudfront.net",
+    "cerncourier.com",
+    "assets.science.nasa.gov",
 }
 LIMIT = 250 * 1024 * 1024
 _cache = {}
@@ -49,8 +63,70 @@ def allowed(url):
     return parts.scheme == "https" and parts.netloc in HOSTS
 
 
+def publication_rows(name, page):
+    if name == "CERN Courier":
+        for article in page.select("article"):
+            heading = article.select_one("h2,h3")
+            link = article.select_one('a[href$=".pdf"]')
+            if heading and link:
+                yield link, heading.get_text(" ", strip=True), article.find("img")
+    else:
+        for link in page.select('a[href$=".pdf"]'):
+            yield link, link.get_text(" ", strip=True), link.find("img")
+
+
+def extra_issues(name, page):
+    seen = set()
+    for link, label, image in publication_rows(name, page):
+        pdf = urljoin(ARCHIVES[name], link["href"])
+        if not allowed(pdf):
+            continue
+        cover = urljoin(ARCHIVES[name], image["src"]) if image and image.get("src") else ""
+        if name == "Paged Out!":
+            number = re.fullmatch(r"/download/PagedOut_(\d{1,5})\.pdf", urlsplit(pdf).path)
+            if not number:
+                continue
+            title = f"Issue {int(number[1])}"
+            label = "Computing"
+        elif name == "Core":
+            date = re.search(r"Core Magazine, ((?:[A-Za-z]+ )?\d{4}(?:/\d{4})?)", label)
+            if not date:
+                continue
+            label = date[1]
+            year = label[-4:]
+            month = next(
+                (n for n in range(1, 13) if label.startswith(calendar.month_name[n])), None
+            )
+            title = f"{year}-{month:02}" if month else year
+            style = link.select_one("[style*='background']")
+            picture = re.search(r"url\(['\"]?([^)'\" ]+)", style["style"]) if style else None
+            cover = picture[1] if picture else ""
+        else:
+            date = re.fullmatch(r"([A-Za-z]{3,9})(?:\s*[-/]\s*[A-Za-z]{3,9})?,?\s+(\d{4})", label)
+            if not date or (name == "The Earth Observer" and not link.find_parent("td")):
+                continue
+            month = next((n for n in range(1, 13) if date[1][:3] == calendar.month_abbr[n]), None)
+            if not month:
+                continue
+            title = f"{date[2]}-{month:02}"
+        if title in seen:
+            continue
+        seen.add(title)
+        yield {
+            "id": key(Path(name, title + ".pdf")),
+            "publication": name,
+            "title": title,
+            "pdf": pdf,
+            "label": label,
+            "cover": cover if allowed(cover) else "",
+        }
+
+
 def parse(name, html):
     page = BeautifulSoup(html, "html.parser")
+    if name in {"Paged Out!", "Core", "CERN Courier", "The Earth Observer"}:
+        yield from extra_issues(name, page)
+        return
     seen = set()
     if name == "PCLinuxOS Magazine":
         for link in page.select('a[href^="download.php?f="]'):
@@ -109,6 +185,8 @@ def key(relative):
 
 
 def issue_number(issue):
+    if issue.get("publication") == "Core" and len(issue["title"]) == 4:
+        return int(issue["title"]) * 100
     return int(issue["title"].removeprefix("Issue ").replace("-", ""))
 
 
@@ -168,6 +246,11 @@ def library(user: CurrentUser):
         ]
     except OSError as exc:
         raise HTTPException(503, "Cannot read the shared magazine folder.") from exc
+
+
+@router.get("/categories")
+def categories(user: CurrentUser):
+    return CATEGORIES
 
 
 @router.get("/archive/{name}")

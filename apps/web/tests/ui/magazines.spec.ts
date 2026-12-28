@@ -48,6 +48,10 @@ for (const role of ["admin", "viewer"]) {
         "/api/setup/onboarding": { status: "completed" },
         "/api/requests": { items: [], total: 0 },
         "/api/magazines": saved ? [item, other] : [other],
+        "/api/magazines/categories": {
+          Technology: ["HackSpace", "Paged Out!"],
+          Science: ["NASA Spinoff", "The Earth Observer"],
+        },
         "/api/magazines/subscriptions": subscribed
           ? [{ publication: "HackSpace", checked_at: null, error: null }]
           : [],
@@ -99,6 +103,27 @@ for (const role of ["admin", "viewer"]) {
       page.getByRole("link", { name: "Read", exact: true }),
     ).toHaveAttribute("href", "/api/magazines/two/file");
     await page.screenshot({ path: info.outputPath("phone.png") });
+    await page.getByLabel("Category", { exact: true }).selectOption("Science");
+    await expect(page.getByRole("article")).toHaveCount(1);
+    await expect(
+      page.getByRole("heading", { name: /NASA Spinoff/ }),
+    ).toBeVisible();
+    await page
+      .getByLabel("Publication", { exact: true })
+      .selectOption("NASA Spinoff");
+    await page
+      .getByLabel("Category", { exact: true })
+      .selectOption("Technology");
+    await expect(page.getByLabel("Publication", { exact: true })).toHaveValue(
+      "",
+    );
+    await expect(
+      page.getByRole("heading", { name: /HackSpace/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /NASA Spinoff/ }),
+    ).toHaveCount(0);
+    await page.getByLabel("Category", { exact: true }).selectOption("");
     const follow = page.getByRole("button", {
       name: "Subscribe to HackSpace",
       exact: true,

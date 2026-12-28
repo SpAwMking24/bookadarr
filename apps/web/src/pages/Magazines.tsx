@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { BookOpen, Download, Newspaper, RefreshCw } from "lucide-react";
 import { plainRequest } from "../api/readingApps";
 import { Empty, Loading, Notice } from "../components";
@@ -21,18 +26,9 @@ type Subscription = {
   next_check: string;
   error: string | null;
 };
-const publishers = ["HackSpace", "NASA Spinoff", "PCLinuxOS Magazine"];
 const root = "/magazines";
 const archive = (name: string) =>
   "/magazines/archive/" + encodeURIComponent(name);
-function useArchive(name: string) {
-  return useQuery({
-    queryKey: ["magazines", name],
-    queryFn: () => plainRequest<Issue[]>(archive(name)),
-    staleTime: 3600000,
-    retry: false,
-  });
-}
 
 export default function Magazines({ admin }: { admin: boolean }) {
   const cache = useQueryClient();
@@ -42,6 +38,17 @@ export default function Magazines({ admin }: { admin: boolean }) {
   const term = query.trim();
   const [view, setView] = useState("Browse");
   const [publication, setPublication] = useState("");
+  const [category, setCategory] = useState("");
+  const categories = useQuery({
+    queryKey: ["magazines", "categories"],
+    queryFn: () =>
+      plainRequest<Record<string, string[]>>("/magazines/categories"),
+    staleTime: 3600000,
+  });
+  const groups = categories.data ?? {};
+  const publishers = category
+    ? (groups[category] ?? [])
+    : Object.values(groups).flat();
   const prefs = useDisplayPreferences();
   const { layout, cover } = areaLayout(prefs, "magazines");
   const subscriptions = useQuery({
@@ -70,9 +77,14 @@ export default function Magazines({ admin }: { admin: boolean }) {
         ? 60000
         : false,
   });
-  const hack = useArchive("HackSpace");
-  const nasa = useArchive("NASA Spinoff");
-  const linux = useArchive("PCLinuxOS Magazine");
+  const archives = useQueries({
+    queries: publishers.map((name) => ({
+      queryKey: ["magazines", "archive", name],
+      queryFn: () => plainRequest<Issue[]>(archive(name)),
+      staleTime: 3600000,
+      retry: false,
+    })),
+  });
   const save = useMutation({
     mutationFn: (issue: Issue) =>
       plainRequest<void>(archive(issue.publication) + "/" + issue.id, {
@@ -84,12 +96,14 @@ export default function Magazines({ admin }: { admin: boolean }) {
   const saved = new Set(shelf.data?.map((i) => i.id));
   const rows = new Map<string, Issue>();
   for (const issue of [
-    ...(hack.data ?? []),
-    ...(nasa.data ?? []),
-    ...(linux.data ?? []),
+    ...archives.flatMap((result) => result.data ?? []),
     ...(shelf.data ?? []),
   ])
-    if (!rows.has(issue.id)) rows.set(issue.id, issue);
+    if (
+      (!category || publishers.includes(issue.publication)) &&
+      !rows.has(issue.id)
+    )
+      rows.set(issue.id, issue);
   const titles = Array.from(
     new Set([...publishers, ...[...rows.values()].map((i) => i.publication)]),
   );
@@ -103,10 +117,13 @@ export default function Magazines({ admin }: { admin: boolean }) {
         .includes(query.trim().toLowerCase()),
   );
   const busy =
-    shelf.isFetching || hack.isFetching || nasa.isFetching || linux.isFetching;
+    shelf.isFetching ||
+    categories.isFetching ||
+    archives.some((a) => a.isFetching);
   const loading =
     shelf.isPending ||
-    (view !== "Saved" && (hack.isPending || nasa.isPending || linux.isPending));
+    (view !== "Saved" &&
+      (categories.isPending || archives.some((a) => a.isPending)));
   return (
     <section className="magazines">
       <FilterSearch
@@ -144,17 +161,33 @@ export default function Magazines({ admin }: { admin: boolean }) {
             </button>
           ))}
         </div>
-        <select
-          aria-label="Publication"
-          value={publication}
-          onChange={(e) => setPublication(e.target.value)}
-        >
-          <option value="">All publications</option>
-          {titles.map((name) => (
-            <option key={name}>{name}</option>
-          ))}
-        </select>
+        <section className="mag-filters">
+          <select
+            aria-label="Category"
+            value={category}
+            onChange={(event) => {
+              setCategory(event.target.value);
+              setPublication("");
+            }}
+          >
+            <option value="">All categories</option>
+            {Object.keys(groups).map((group) => (
+              <option key={group}>{group}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Publication"
+            value={publication}
+            onChange={(e) => setPublication(e.target.value)}
+          >
+            <option value="">All publications</option>
+            {titles.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </section>
       </div>
+      <Notice error={categories.error} />
       <Notice error={shelf.error} />
       {admin && (
         <>
@@ -179,9 +212,9 @@ export default function Magazines({ admin }: { admin: boolean }) {
       <Notice error={save.error} />
       {view !== "Saved" && (
         <>
-          <Notice error={hack.error} />
-          <Notice error={nasa.error} />
-          <Notice error={linux.error} />
+          {archives.map((result, index) => (
+            <Notice key={publishers[index]} error={result.error} />
+          ))}
         </>
       )}
       {admin && view === "Saved" && (
@@ -226,6 +259,7 @@ export default function Magazines({ admin }: { admin: boolean }) {
           changeSubscription.isPending &&
           changeSubscription.variables.name === name;
         const all = [...rows.values()].filter((i) => i.publication === name);
+        const compact = !publication && !term && issues.length > 4;
         return (
           <section key={name}>
             <div className="mag-publication">
@@ -272,14 +306,22 @@ export default function Magazines({ admin }: { admin: boolean }) {
               data-size={layout}
               data-style={cover === "default" ? prefs.coverStyle : cover}
             >
-              {issues.map((issue) => {
+              {(compact ? issues.slice(0, 4) : issues).map((issue) => {
                 const pending =
                   save.isPending && save.variables.id === issue.id;
                 const url = "/api/magazines/" + issue.id + "/file";
                 return (
                   <article key={issue.id} aria-label={name + " " + issue.title}>
                     <div className="mag-cover">
-                      <Newspaper size={32} />
+                      {name === "The Earth Observer" ? (
+                        <div className="earth-issue" aria-hidden="true">
+                          <span>NASA</span>
+                          <strong>The Earth Observer</strong>
+                          <span>{issue.label ?? issue.title}</span>
+                        </div>
+                      ) : (
+                        <Newspaper size={32} />
+                      )}
                       {issue.cover && (
                         <img
                           alt=""
@@ -323,6 +365,18 @@ export default function Magazines({ admin }: { admin: boolean }) {
                 );
               })}
             </div>
+            {compact && (
+              <button
+                className="mag-show-all"
+                aria-label={"Show all " + issues.length + " issues of " + name}
+                onClick={() => {
+                  setPublication(name);
+                  window.scrollTo(0, 0);
+                }}
+              >
+                Show all {issues.length} issues
+              </button>
+            )}
           </section>
         );
       })}

@@ -499,8 +499,11 @@ function Overview() {
     setParams(next, { replace: true });
   };
   const tabs = [
-    ["authors", "Authors" + (page ? " · " + page.authors : "")],
-    ["series", "Series" + (page ? " · " + page.series : "")],
+    [
+      "authors",
+      "Authors" + (page?.authors != null ? " · " + page.authors : ""),
+    ],
+    ["series", "Series" + (page?.series != null ? " · " + page.series : "")],
     ["releases", "Releases"],
   ] as const;
   return (
@@ -602,11 +605,15 @@ function Overview() {
                         : "Open an author or series page and choose Follow to get started."}
                     </p>
                     {q || filter !== "all" ? (
-                      <button onClick={() => setParams(
-                          params.get("view")
-                            ? { view: params.get("view")!, tab }
-                            : { tab },
-                        )}>
+                      <button
+                        onClick={() =>
+                          setParams(
+                            params.get("view")
+                              ? { view: params.get("view")!, tab }
+                              : { tab },
+                          )
+                        }
+                      >
                         Clear filters
                       </button>
                     ) : (

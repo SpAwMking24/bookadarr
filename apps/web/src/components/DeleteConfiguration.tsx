@@ -48,6 +48,7 @@ export default function DeleteConfiguration({
       </button>
       {open && (
         <BookDialog
+          className="confirmation-dialog"
           title={`Delete ${name}?`}
           close={() => {
             if (!remove.isPending) setOpen(false);

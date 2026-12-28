@@ -25,6 +25,14 @@
 :root:is([data-palette="ink"], [data-palette="kindle"]) body {
   background-image: none;
 }
+:root[data-palette]:not([data-palette="light"], [data-palette="dark"]) .nn-np {
+  --np-fg: var(--paper-ink);
+  --np-bg: var(--paper);
+}
+:root:is([data-palette="ink"], [data-palette="kindle"])
+  :is(.nn-np-bg, .nn-hero-glow) {
+  display: none;
+}
 :root:is([data-palette="ink"], [data-palette="kindle"]) {
   --glass-shadow: none;
   --glass: var(--surface);

@@ -381,12 +381,37 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
 
 /* Downloads: a small round X cancels a request (with a confirmation). */
 .request-ledger .request-cancel {
-  width: 22px;
-  height: 22px;
+  width: 30px;
+  height: 30px;
   min-height: 0;
   padding: 0;
   justify-content: center;
   border-radius: 999px;
+}
+@media (max-width: 720px) {
+  .app-shell .nn-book-card .nn-book-title-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .app-shell .nn-book-card .nn-book-title-row h1 {
+    flex-basis: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    line-height: 1.25;
+  }
+  .app-shell .nn-book-card .nn-book-author.nn-fit-line {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  .app-shell .nn-book-card .nn-book-author.nn-fit-line > span {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .request-ledger .request-cancel {
+    width: 36px;
+    height: 36px;
+  }
 }
 
 /* Release search: no search box, no source alert details, theme-aware panels. */

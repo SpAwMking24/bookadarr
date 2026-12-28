@@ -44,6 +44,49 @@ function common(path: string): unknown {
   return { items: [], total: 0, groups: [], members: [] };
 }
 
+test("small screens keep long titles and library review filters readable", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.addInitScript(() => {
+    sessionStorage.setItem("bookadarr:opened", "1");
+    localStorage.setItem("dewarr:theme", "kindle");
+  });
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const data =
+      path === "/api/catalog/works/work-1"
+        ? { ...work, title: "The Long Way to a Small, Angry Planet" }
+        : path === "/api/library/review/summary"
+          ? { total: 123, needs_matching: 94, read_issues: 29, reasons: [] }
+          : common(path);
+    return route.fulfill({ json: data });
+  });
+  await page.goto("/books/work-1");
+  const heading = page.locator(".nn-book-title-row h1");
+  await expect(heading).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  expect(
+    await heading.evaluate(
+      (el) =>
+        el.scrollWidth <= el.clientWidth + 1 &&
+        el.scrollHeight <= el.clientHeight + 1 &&
+        parseFloat(getComputedStyle(el).fontSize) >= 15,
+    ),
+  ).toBeTruthy();
+  await page.goto("/review");
+  const tabs = page.getByRole("navigation", { name: "Review filter" });
+  await expect(tabs).toContainText("123");
+  expect(
+    await tabs.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBeTruthy();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+});
+
 test("release search shows it is working and renews results after 25 minutes", async ({
   page,
 }, testInfo) => {
@@ -199,6 +242,7 @@ test("downloads show one status column and a bar only while transferring", async
     return route.fulfill({ json: data });
   });
   await page.goto("/requests");
+  await expect(page.locator(".opening-logo")).toHaveCount(0);
   const table = page.getByRole("table");
   await expect(table.getByRole("columnheader")).toHaveText([
     "Book",
@@ -229,4 +273,36 @@ test("downloads show one status column and a bar only while transferring", async
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
   await page.screenshot({ path: testInfo.outputPath("mobile.png") });
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    if (width === 390) {
+      await page.evaluate(() => {
+        localStorage.setItem("dewarr:theme", "kindle");
+        window.dispatchEvent(
+          new StorageEvent("storage", { key: "dewarr:theme" }),
+        );
+      });
+    }
+    await automatic
+      .getByRole("button", { name: "Cancel request" })
+      .last()
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Cancel request" });
+    await expect(dialog).toContainText("Shock Wave");
+    const keep = dialog.getByRole("button", { name: "Keep request" });
+    const cancel = dialog.getByRole("button", { name: "Yes, cancel request" });
+    const a = (await keep.boundingBox())!;
+    const b = (await cancel.boundingBox())!;
+    expect(
+      width > 440 ? b.x - a.x - a.width : b.y - a.y - a.height,
+    ).toBeGreaterThanOrEqual(10);
+    expect(
+      await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await dialog.screenshot({
+      path: testInfo.outputPath("cancel-" + width + ".png"),
+    });
+    await keep.click();
+    await expect(dialog).toHaveCount(0);
+  }
 });

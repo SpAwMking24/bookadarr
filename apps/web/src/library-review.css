@@ -1,7 +1,6 @@
 /* Library review: one card per item that needs an admin's decision. */
 .library-review {
-  --review-surface: #172233;
-  --review-raised: #1c293d;
+  --review-surface: var(--surface);
   min-width: 0;
 }
 .library-review :is(.page-tabs, .settings-subtabs) a:hover {
@@ -172,7 +171,7 @@
 .review-card-linked {
   margin: 4px 0 0;
   overflow: hidden;
-  color: #9fdcc4;
+  color: var(--accent);
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;

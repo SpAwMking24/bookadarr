@@ -108,4 +108,26 @@
   .app-shell .page-tabs-bar {
     margin-top: 0;
   }
+  .app-shell :is(.page-tabs-bar, .library-review) > .page-tabs {
+    flex-wrap: wrap;
+    gap: 6px;
+    overflow: visible;
+  }
+  .app-shell :is(.page-tabs-bar, .library-review) > .page-tabs a {
+    padding-inline: clamp(8px, 2.6vw, 14px);
+  }
+  .app-shell:has(.layout-menu) .main-content:not(:has(.page-tabs-bar)) > .catalog-search-form {
+    margin-top: 44px;
+  }
+}
+@media (max-width: 359px) {
+  .app-shell .sidebar #main-navigation a {
+    flex: 1 0 auto;
+    font-size: 10px;
+    padding-inline: 0;
+  }
+  .app-shell :is(.page-tabs-bar, .library-review) > .page-tabs a {
+    font-size: 12px;
+    padding-inline: 7px;
+  }
 }

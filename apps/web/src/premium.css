@@ -128,8 +128,8 @@ label small {
   padding: 24px 30px 56px;
 }
 
-/* Surfaces */
-.panel,
+/* Settings and dialogs supply their own panel spacing and borders. */
+.panel:not(:where(.settings-section-body .panel, .book-dialog-content .panel)),
 .request-row,
 .request-progress-card,
 .notice,
@@ -138,7 +138,7 @@ label small {
 .application-release-dialog,
 dialog,
 [role="dialog"],
-details.panel,
+details.panel:not(:where(.settings-section-body .panel, .book-dialog-content .panel)),
 .recovery-panel,
 .source-table-scroll {
   background: var(--surface);
@@ -174,6 +174,88 @@ details.panel,
 
 dialog::backdrop {
   background: rgba(0, 0, 0, 0.65);
+}
+
+.book-dialog {
+  max-height: min(900px, calc(100dvh - 32px));
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.book-dialog-heading {
+  gap: 16px;
+  font-size: 16px;
+  line-height: 1.35;
+  text-align: start;
+  white-space: normal;
+}
+.book-dialog-heading > button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 50%;
+}
+.book-dialog-content > p + p {
+  margin-block-start: 8px;
+}
+.book-dialog-content > .actions:not(:first-child) {
+  margin-block-start: 18px;
+}
+.book-dialog.confirmation-dialog {
+  width: min(460px, calc(100vw - 32px));
+  text-align: start;
+  white-space: normal;
+}
+.confirmation-dialog .book-dialog-heading {
+  padding: 12px 20px;
+}
+.confirmation-dialog .book-dialog-content {
+  padding: 20px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.confirmation-dialog .confirmation-title {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text);
+}
+.confirmation-dialog .book-dialog-content > :is(.actions, .button-row) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin: 24px 0 0;
+}
+.confirmation-dialog :is(.actions, .button-row) button {
+  min-height: 40px;
+  padding: 8px 16px;
+  font-size: 14px;
+  line-height: 1.35;
+  white-space: normal;
+  box-shadow: none;
+}
+.confirmation-dialog button.danger {
+  color: #ffb4b4;
+  border-color: currentColor;
+}
+:root[data-theme="light"] .confirmation-dialog button.danger {
+  color: #922523;
+}
+@media (max-width: 440px) {
+  .confirmation-dialog .book-dialog-heading {
+    padding: 10px 16px;
+  }
+  .confirmation-dialog .book-dialog-content {
+    padding: 16px;
+  }
+  .confirmation-dialog :is(.actions, .button-row) button {
+    width: 100%;
+    min-height: 44px;
+  }
 }
 
 /* Navigation — NovelNest slim icon rail */

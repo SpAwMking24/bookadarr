@@ -897,20 +897,19 @@ function RequestCard({
         <tr>
           <td colSpan={5} className="request-dialog-cell">
             <BookDialog
+              className="confirmation-dialog"
               title="Cancel request"
               close={() => setWithdrawReason(null)}
             >
-              <p>
-                Stop requesting <strong>{request.work_title}</strong>?
-              </p>
+              <p className="confirmation-title">{request.work_title}</p>
               <p className="muted">
-                This withdraws your request for{" "}
+                Stop requesting the{" "}
                 {request.targets
                   .filter((target) => target.state !== "satisfied")
                   .map((target) => mediumLabel(target.slot).toLowerCase())
                   .join(" and ")}
-                . Books already in your library stay there. Downloads needed by
-                other requests continue.
+                ? This won’t remove books from your library or stop downloads
+                needed by other requests.
               </p>
               <div className="actions">
                 <button onClick={() => setWithdrawReason(null)}>

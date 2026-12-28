@@ -201,6 +201,7 @@ export function AudioPlayerUI() {
       {/* Persistent floating mini player bar */}
       <div
         id="nn-player"
+        inert={sheetOpen}
         className={`nn-player${playing ? " is-playing" : ""}${buffering ? " buffering" : ""}`}
         role="region"
         aria-label="Audio player"

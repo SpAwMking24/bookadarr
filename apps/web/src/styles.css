@@ -1184,6 +1184,18 @@ a.auth-provider:hover {
   gap: 12px;
   flex-wrap: wrap;
 }
+:where(.actions) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+:where(.actions) > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .button-row {
   display: flex;
   align-items: center;

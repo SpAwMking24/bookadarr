@@ -1,0 +1,172 @@
+.magazines header,
+.mag-controls,
+.mag-controls > div,
+.mag-links,
+.magazines article button,
+.mag-links a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.magazines header,
+.mag-controls {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.magazines header h1 {
+  margin: 0;
+}
+.mag-controls {
+  margin: 18px 0;
+}
+.mag-controls > div {
+  gap: 3px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 30px;
+  padding: 3px;
+}
+.app-shell .mag-controls button {
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding: 7px 13px;
+  border-radius: 25px;
+  color: var(--muted);
+}
+.app-shell .mag-controls button[aria-pressed="true"] {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.mag-controls select {
+  width: auto;
+  max-width: 100%;
+}
+.magazines h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  margin: 26px 0 16px;
+  font-size: 19px;
+  overflow-wrap: anywhere;
+}
+.magazines small,
+.mag-name span {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.mag-grid {
+  --size: 155px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--size), 46%), 1fr));
+  gap: 26px 16px;
+}
+.mag-grid[data-size="small"] {
+  --size: 120px;
+}
+.mag-grid[data-size="large"] {
+  --size: 220px;
+}
+.mag-grid article {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.mag-name {
+  display: grid;
+  gap: 3px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.mag-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3/4;
+  width: 100%;
+  background: var(--surface);
+  border-radius: 5px;
+  color: var(--muted);
+  overflow: hidden;
+}
+.mag-cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.mag-grid:not([data-style="flat"]) .mag-cover {
+  box-shadow: 1px 3px 7px #0003;
+}
+.mag-grid:not([data-style="flat"]) .mag-cover:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    #0003,
+    transparent 2%,
+    #fff2 3%,
+    transparent 5%
+  );
+}
+.mag-grid[data-style="angled"] .mag-cover {
+  transform: perspective(700px) rotateY(9deg);
+}
+.app-shell .mag-grid article button,
+.mag-links a {
+  min-height: 36px;
+  font-size: 13px;
+  line-height: 1.25;
+  padding: 7px 11px;
+  color: var(--accent);
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  text-decoration: none;
+}
+.mag-links {
+  gap: 4px;
+}
+.mag-links a:hover {
+  border-color: var(--accent);
+}
+.mag-grid article button,
+.mag-links {
+  margin-top: auto;
+}
+.mag-grid[data-size="list"] {
+  display: block;
+}
+.mag-grid[data-size="list"] article {
+  display: grid;
+  grid-template-columns: 54px 1fr auto;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.mag-grid[data-size="list"] article > * {
+  margin: 0;
+}
+.magazines code {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  .mag-controls select {
+    width: 100%;
+  }
+  .mag-grid {
+    gap: 20px 12px;
+  }
+  .mag-grid[data-size="large"] {
+    grid-template-columns: 1fr;
+  }
+  .mag-grid[data-size="list"] article {
+    grid-template-columns: 40px 1fr auto;
+  }
+}

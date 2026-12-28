@@ -15,6 +15,7 @@ export const layoutAreas = [
   { id: "discover", label: "Discover", path: /^\/(discover|lists)/ },
   { id: "library", label: "Library", path: /^\/library/ },
   { id: "podcasts", label: "Podcasts", path: /^\/podcasts$/ },
+  { id: "magazines", label: "Magazines", path: /^\/magazines$/ },
   { id: "favourites", label: "Favourites", path: /^\/favourites/ },
   { id: "authors", label: "Authors and series", path: /^\/(authors|series)/ },
   { id: "search", label: "Search", path: /^\/search/ },

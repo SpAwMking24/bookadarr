@@ -21,6 +21,7 @@ import type { FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Podcast,
+  Newspaper,
   Download,
   BookOpen,
   Compass,
@@ -63,6 +64,7 @@ const EbookReader = lazy(() => import("./pages/EbookReader"));
 const AudiobookPlayer = lazy(() => import("./pages/AudiobookPlayer"));
 const AuthorDetail = lazy(() => import("./pages/AuthorDetail"));
 const Podcasts = lazy(() => import("./pages/Podcasts"));
+const Magazines = lazy(() => import("./pages/Magazines"));
 const PodcastDetail = lazy(() => import("./pages/PodcastDetail"));
 const Series = lazy(() => import("./pages/Series"));
 const Lists = lazy(() => import("./pages/Lists"));
@@ -487,6 +489,10 @@ function Shell({ auth }: { auth: Auth }) {
                 Podcasts
               </NavLink>
             )}
+            <NavLink to="/magazines" data-label="Magazines">
+              <Newspaper size={19} />
+              Magazines
+            </NavLink>
             <NavLink to="/favourites" data-label="Favourites">
               <Heart size={19} />
               Favourites
@@ -542,6 +548,7 @@ function Shell({ auth }: { auth: Auth }) {
                     new URLSearchParams(location.search).get("view") || "home",
                   )) ||
                 location.pathname === "/podcasts" ||
+                location.pathname === "/magazines" ||
                 location.pathname === "/library" ||
                 location.pathname === "/favourites" ||
                 location.pathname === "/requests" ||
@@ -787,6 +794,10 @@ function Shell({ auth }: { auth: Auth }) {
                   {podcasts && (
                     <Route path="/podcasts/:id" element={<PodcastDetail />} />
                   )}
+                  <Route
+                    path="/magazines"
+                    element={<Magazines admin={auth.user.role === "admin"} />}
+                  />
                   <Route path="/favourites" element={<Favourites />} />
                   <Route
                     path="/library"

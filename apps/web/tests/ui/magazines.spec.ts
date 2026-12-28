@@ -1,0 +1,72 @@
+import { expect, test } from "../fixtures";
+test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
+for (const role of ["admin", "viewer"]) {
+  test(role + " magazine shelf, filters and access", async ({ page }, info) => {
+    const item = {
+      id: "one",
+      publication: "HackSpace",
+      title: "Issue 81",
+      label: "August 2024",
+    };
+    const other = {
+      id: "two",
+      publication: "NASA Spinoff",
+      title: "2026",
+      label: "Annual edition",
+    };
+    let saved = false;
+    await page.route("**/api/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (
+        path === "/api/magazines/archive/HackSpace/one" &&
+        route.request().method() === "POST"
+      ) {
+        saved = true;
+        return route.fulfill({ status: 204 });
+      }
+      const data: Record<string, unknown> = {
+        "/api/auth/me": {
+          user: {
+            id: "reader",
+            role,
+            display_name: "Reader",
+            onboarding_status: "complete",
+            permissions: [],
+          },
+          csrf_token: "test",
+        },
+        "/api/setup/onboarding": { status: "completed" },
+        "/api/requests": { items: [], total: 0 },
+        "/api/magazines": saved ? [item, other] : [other],
+        "/api/magazines/archive/HackSpace": [item],
+        "/api/magazines/archive/NASA%20Spinoff": [other],
+      };
+      return route.fulfill({ json: data[path] ?? [] });
+    });
+    await page.goto("/magazines");
+    await expect(page.getByRole("article")).toHaveCount(2);
+    await page.screenshot({ path: info.outputPath("desktop.png") });
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(
+      page.getByRole("link", { name: "Read", exact: true }),
+    ).toHaveAttribute("href", "/api/magazines/two/file");
+    await page.screenshot({ path: info.outputPath("phone.png") });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(375);
+    await page.getByLabel("Search magazines and issues").fill("August");
+    await expect(page.getByRole("article")).toHaveCount(1);
+    await page.getByLabel("Search magazines and issues").clear();
+    await page.getByRole("button", { name: "Missing", exact: true }).click();
+    await expect(page.getByRole("article")).toHaveCount(1);
+    const button = page.getByRole("button", { name: "Save issue" });
+    if (role === "admin") {
+      await button.click();
+      await expect(page.getByText("No matching issues")).toBeVisible();
+    } else await expect(button).toHaveCount(0);
+    await page.getByRole("button", { name: "Saved", exact: true }).click();
+    await expect(
+      page.getByRole("link", { name: "Read", exact: true }),
+    ).toHaveCount(role === "admin" ? 2 : 1);
+  });
+}

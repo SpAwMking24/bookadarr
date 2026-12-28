@@ -2,6 +2,8 @@
 
 ## 1.1.1 · 28 December 2026
 
+- Browse HackSpace and NASA Spinoff in Magazines, filter saved and missing issues, and read shared PDFs. Administrators can save individual issues. See [storage and permissions](docs/guide/magazines.md).
+
 - Settings uses consistent headings, spacing and compact controls on desktop and mobile. Search by terms like Kindle or qBittorrent, or use Add client to choose a downloader.
 - Administrators can delete unused accounts directly from Users & access after confirming the username. Disable accounts with history to preserve their data.
 

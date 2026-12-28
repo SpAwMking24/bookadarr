@@ -16,6 +16,8 @@ Search for a title, choose ebook or audio, and Bookadarr finds a matching releas
 
 ## What's new in 1.1.1
 
+**Magazines** browses [HackSpace](https://magazine.raspberrypi.com/hackspace/issues) and [NASA Spinoff](https://spinoff.nasa.gov/spinoff/archives). Administrators can save individual PDFs. All signed-in users can read or download issues on this shared shelf. See [magazine storage and access](docs/guide/magazines.md).
+
 Choose **Settings → Profile picture** to select one of 24 icons or upload a photo. On desktop, you can also click your picture in the top bar.
 
 In **Settings → Users & access**, administrators can grant Podcasts separately from Audiobooks and Ebooks. Existing users keep their podcast access. Calendar days now show cover art and creator names. See the [build notes](CHANGELOG.md) for details.

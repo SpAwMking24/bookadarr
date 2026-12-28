@@ -1,0 +1,220 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BookOpen, Download, Newspaper, RefreshCw } from "lucide-react";
+import { plainRequest } from "../api/readingApps";
+import { Empty, Loading, Notice } from "../components";
+import { FilterSearch } from "../components/SectionSearch";
+import { areaLayout, useDisplayPreferences } from "../displayPreferences";
+import "../magazines.css";
+
+type Issue = {
+  id: string;
+  publication: string;
+  title: string;
+  cover?: string;
+  label?: string;
+};
+const root = "/magazines";
+const archive = (name: string) =>
+  "/magazines/archive/" + encodeURIComponent(name);
+function useArchive(name: string) {
+  return useQuery({
+    queryKey: ["magazines", name],
+    queryFn: () => plainRequest<Issue[]>(archive(name)),
+    staleTime: 3600000,
+    retry: false,
+  });
+}
+
+export default function Magazines({ admin }: { admin: boolean }) {
+  const cache = useQueryClient();
+  const [query, setQuery] = useState("");
+  const [view, setView] = useState("Browse");
+  const [publication, setPublication] = useState("");
+  const prefs = useDisplayPreferences();
+  const { layout, cover } = areaLayout(prefs, "magazines");
+  const shelf = useQuery({
+    queryKey: ["magazines", "saved"],
+    queryFn: () => plainRequest<Issue[]>(root),
+    refetchOnMount: "always",
+  });
+  const hack = useArchive("HackSpace");
+  const nasa = useArchive("NASA Spinoff");
+  const save = useMutation({
+    mutationFn: (issue: Issue) =>
+      plainRequest<void>(archive(issue.publication) + "/" + issue.id, {
+        method: "POST",
+      }),
+    onSuccess: () =>
+      cache.invalidateQueries({ queryKey: ["magazines", "saved"] }),
+  });
+  const saved = new Set(shelf.data?.map((i) => i.id));
+  const rows = new Map<string, Issue>();
+  for (const issue of [
+    ...(hack.data ?? []),
+    ...(nasa.data ?? []),
+    ...(shelf.data ?? []),
+  ])
+    if (!rows.has(issue.id)) rows.set(issue.id, issue);
+  const titles = Array.from(
+    new Set([...rows.values()].map((i) => i.publication)),
+  );
+  const matches = [...rows.values()].filter(
+    (i) =>
+      (!publication || publication === i.publication) &&
+      (view === "Browse" || (view === "Saved") === saved.has(i.id)) &&
+      [i.title, i.label, i.publication]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  );
+  const busy = shelf.isFetching || hack.isFetching || nasa.isFetching;
+  const loading =
+    shelf.isPending || (view !== "Saved" && (hack.isPending || nasa.isPending));
+  return (
+    <section className="magazines">
+      <FilterSearch
+        label="Search magazines and issues"
+        value={query}
+        change={setQuery}
+      />
+      <header>
+        <h1>Magazines</h1>
+        <button
+          className="icon-button"
+          aria-label="Refresh magazines"
+          disabled={busy}
+          onClick={() => cache.invalidateQueries({ queryKey: ["magazines"] })}
+        >
+          <RefreshCw size={17} />
+        </button>
+      </header>
+      <div className="mag-controls">
+        <div role="group" aria-label="Issue filter">
+          {["Browse", "Saved", "Missing"].map((tab) => (
+            <button
+              key={tab}
+              aria-pressed={view === tab}
+              onClick={() => setView(tab)}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
+        <select
+          aria-label="Publication"
+          value={publication}
+          onChange={(e) => setPublication(e.target.value)}
+        >
+          <option value="">All publications</option>
+          {titles.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+      </div>
+      <Notice error={shelf.error} />
+      <Notice error={save.error} />
+      {view !== "Saved" && (
+        <>
+          <Notice error={hack.error} />
+          <Notice error={nasa.error} />
+        </>
+      )}
+      {admin && view === "Saved" && (
+        <p className="muted">
+          Shared with all signed-in readers. Add your own PDFs under{" "}
+          <code>/data/magazines/shared/Publication/</code> and refresh.
+        </p>
+      )}
+      {loading && !matches.length ? (
+        <Loading label="Finding issues…" />
+      ) : !matches.length ? (
+        <Empty
+          title={
+            view === "Saved" && !saved.size
+              ? "No saved magazines"
+              : "No matching issues"
+          }
+        >
+          {view === "Saved" && !saved.size
+            ? admin
+              ? "Save an issue from Browse to start the collection."
+              : "Ask an administrator to save an issue."
+            : "Try another publication or filter."}
+        </Empty>
+      ) : null}
+      {titles.map((name) => {
+        const issues = matches.filter((i) => i.publication === name);
+        if (!issues.length) return null;
+        const all = [...rows.values()].filter((i) => i.publication === name);
+        return (
+          <section key={name}>
+            <h2>
+              {name}{" "}
+              <small>
+                {all.filter((i) => saved.has(i.id)).length} of {all.length}{" "}
+                saved
+              </small>
+            </h2>
+            <div
+              className="mag-grid"
+              data-size={layout}
+              data-style={cover === "default" ? prefs.coverStyle : cover}
+            >
+              {issues.map((issue) => {
+                const pending =
+                  save.isPending && save.variables.id === issue.id;
+                const url = "/api/magazines/" + issue.id + "/file";
+                return (
+                  <article key={issue.id} aria-label={name + " " + issue.title}>
+                    <div className="mag-cover">
+                      <Newspaper size={32} />
+                      {issue.cover && (
+                        <img
+                          alt=""
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          src={issue.cover}
+                          onError={(e) => (e.currentTarget.hidden = true)}
+                        />
+                      )}
+                    </div>
+                    <div className="mag-name">
+                      <strong>{issue.title}</strong>
+                      <span>{issue.label ?? "PDF"}</span>
+                    </div>
+                    {saved.has(issue.id) ? (
+                      <div className="mag-links">
+                        <a href={url} target="_blank" rel="noreferrer">
+                          <BookOpen size={15} />
+                          Read
+                        </a>
+                        <a
+                          href={url}
+                          download={name + " " + issue.title + ".pdf"}
+                          aria-label={"Download " + name + " " + issue.title}
+                        >
+                          <Download size={15} />
+                        </a>
+                      </div>
+                    ) : admin ? (
+                      <button
+                        disabled={save.isPending || !shelf.data}
+                        onClick={() => save.mutate(issue)}
+                      >
+                        <Download size={15} />
+                        {pending ? "Saving…" : "Save issue"}
+                      </button>
+                    ) : (
+                      <span className="muted">Not saved</span>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </section>
+  );
+}

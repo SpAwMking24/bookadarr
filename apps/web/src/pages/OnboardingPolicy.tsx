@@ -25,14 +25,11 @@ export default function OnboardingPolicy() {
     },
   });
   return (
-    <section className="panel editor" aria-labelledby="onboarding-policy-title">
-      <h2 id="onboarding-policy-title">First-run onboarding</h2>
-      <p className="muted">
-        Members and viewers can go straight to browsing on a managed
-        installation. They can always open their personal setup wizard from
-        Settings → General. Administrators, requesters, and approvers keep their
-        usual setup experience.
-      </p>
+    <section
+      className="access-onboarding"
+      aria-labelledby="onboarding-policy-title"
+    >
+      <h2 id="onboarding-policy-title">First sign-in</h2>
       {policy.isPending ? (
         <Loading />
       ) : policy.data ? (
@@ -43,24 +40,31 @@ export default function OnboardingPolicy() {
             save.mutate(show);
           }}
         >
-          <label className="check-label">
-            <input
-              type="checkbox"
-              checked={show}
-              onChange={(event) => setDraft(event.target.checked)}
-            />
-            Show onboarding wizard to new members and viewers
-          </label>
-          <p className="access-hint">
-            This setting leaves personal integrations, library access, and saved
-            setup progress unchanged.
-          </p>
-          <button className="primary" disabled={save.isPending}>
-            {save.isPending ? "Saving…" : "Save onboarding preference"}
+          <div>
+            <label className="check-label">
+              <input
+                type="checkbox"
+                checked={show}
+                onChange={(event) => setDraft(event.target.checked)}
+              />
+              Show onboarding wizard to new members and viewers
+            </label>
+            <p className="access-hint">
+              They can also start setup later in Settings → General.
+            </p>
+          </div>
+          <button
+            type="submit"
+            aria-label="Save onboarding preference"
+            disabled={save.isPending || draft === null}
+          >
+            {save.isPending ? "Saving…" : "Save"}
           </button>
-          {save.isSuccess && <p role="status">Onboarding preference saved.</p>}
         </form>
       ) : null}
+      {save.isSuccess && draft === null && (
+        <p role="status">Onboarding preference saved.</p>
+      )}
       <Notice error={policy.error || save.error} />
     </section>
   );

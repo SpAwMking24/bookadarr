@@ -2,6 +2,8 @@
 
 ## 1.1.1 · 28 December 2026
 
+- Administrators can delete unused accounts directly from Users & access after confirming the username. Disable accounts with history to preserve their data.
+
 - Choose from 24 profile icons or upload a JPG, PNG or WebP. Preview the square crop before saving. Remove the picture to return to your initial.
 - Administrators can choose a picture during account setup or in Account details. Members can change their own picture in Settings.
 - Podcasts now appears alongside Audiobooks and Ebooks when assigning access. Existing accounts keep access. New non-admin accounts need an explicit grant. Administrators always have access.

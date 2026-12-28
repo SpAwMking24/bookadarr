@@ -5,7 +5,7 @@ import { api, ApiError, result, setCsrf, type Auth } from "../api/client";
 import type { components } from "../api/schema";
 import BookDialog from "../components/BookDialog";
 import OnboardingPolicy from "./OnboardingPolicy";
-import { Link } from "react-router-dom";
+import { Plus } from "lucide-react";
 import { Loading, Notice } from "../components";
 import {
   AccessDialog,
@@ -23,7 +23,7 @@ type PresetRole = "admin" | "member" | "viewer" | "requester" | "approver";
 type Editor =
   | { kind: "add" }
   | { kind: "user"; id: string }
-  | { kind: "profile"; id: string }
+  | { kind: "profile"; id: string; deleting?: boolean }
   | { kind: "role"; id: string | null };
 
 const presetRoles = new Set<PresetRole>([
@@ -727,7 +727,7 @@ export default function Accounts({ embedded = false }: { embedded?: boolean }) {
               setEditor({ kind: "add" });
             }}
           >
-            Add user
+            <Plus size={15} aria-hidden="true" /> Add user
           </button>
         ) : (
           <button
@@ -739,22 +739,15 @@ export default function Accounts({ embedded = false }: { embedded?: boolean }) {
               setEditor({ kind: "role", id: null });
             }}
           >
-            New role
+            <Plus size={15} aria-hidden="true" /> New role
           </button>
         )}
       </div>
       <p className="access-lead">
         {panel === "users"
-          ? "Set each person’s role and libraries together. Roles control actions; libraries control content."
-          : "Built-in roles are ready to assign. A custom role is a shared set you can edit in one place."}
+          ? "Use Details for account settings and Edit for roles and library access."
+          : "Assign a built-in role or create a shared set of permissions."}
       </p>
-      {actor?.role === "admin" && (
-        <p className="muted">
-          You can also manage access by library in{" "}
-          <Link to="/settings#libraries">Libraries</Link>. New Plex accounts
-          appear here after their first sign-in; edit them to choose libraries.
-        </p>
-      )}
       <Notice error={accounts.error || catalog.error} />
       {banner && <Notice error={new Error(banner)} />}
       {accounts.isPending ? (
@@ -774,6 +767,9 @@ export default function Accounts({ embedded = false }: { embedded?: boolean }) {
               setEditor({ kind: "user", id });
             }}
             onProfile={(id) => setEditor({ kind: "profile", id })}
+            onDelete={(id) =>
+              setEditor({ kind: "profile", id, deleting: true })
+            }
           />
         </div>
       ) : catalog.isPending ? (
@@ -806,7 +802,9 @@ export default function Accounts({ embedded = false }: { embedded?: boolean }) {
       )}
       {editor?.kind === "profile" && editing && (
         <AccountProfileDialog
-          key={editing.id}
+          key={editing.id + (editor.deleting ? ":delete" : "")}
+          deleting={editor.deleting}
+          showProfile={() => setEditor({ kind: "profile", id: editing.id })}
           user={editing}
           selfId={selfId}
           close={() => setEditor(null)}
@@ -836,9 +834,14 @@ export default function Accounts({ embedded = false }: { embedded?: boolean }) {
         )}
       {actor?.role === "admin" && (
         <>
-          <OnboardingPolicy />
-          <OidcSettingsPanel />
-          <PlexSettingsPanel />
+          <div className="access-policies" hidden={panel !== "users"}>
+            <OnboardingPolicy />
+            <div className="access-sign-ins">
+              <h2>Sign-in providers</h2>
+              <OidcSettingsPanel />
+              <PlexSettingsPanel />
+            </div>
+          </div>
         </>
       )}
     </div>
@@ -851,12 +854,14 @@ function UsersTable({
   canManageAdmins,
   onEdit,
   onProfile,
+  onDelete,
 }: {
   people: User[];
   selfId?: string;
   canManageAdmins: boolean;
   onEdit: (id: string) => void;
   onProfile: (id: string) => void;
+  onDelete: (id: string) => void;
 }) {
   return (
     <div className="access-table-scroll">
@@ -864,12 +869,10 @@ function UsersTable({
         <caption className="sr-only">Users</caption>
         <thead>
           <tr>
-            <th scope="col">Name</th>
+            <th scope="col">User</th>
             <th scope="col">Username</th>
             <th scope="col">Role</th>
-            <th scope="col">
-              <span className="sr-only">Actions</span>
-            </th>
+            <th scope="col">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -912,7 +915,7 @@ function UsersTable({
                     aria-label={`Account details for ${user.display_name}`}
                     onClick={() => onProfile(user.id)}
                   >
-                    Account details
+                    Details
                   </button>
                 )}
                 {(canManageAdmins || user.role !== "admin") && (
@@ -921,7 +924,17 @@ function UsersTable({
                     aria-label={`Edit ${user.display_name}`}
                     onClick={() => onEdit(user.id)}
                   >
-                    Edit
+                    Edit access
+                  </button>
+                )}
+                {canManageAdmins && selfId && user.id !== selfId && (
+                  <button
+                    type="button"
+                    className="access-delete-user"
+                    aria-label={`Delete user ${user.display_name}`}
+                    onClick={() => onDelete(user.id)}
+                  >
+                    Delete user
                   </button>
                 )}
               </td>
@@ -1766,10 +1779,14 @@ function countLabel(count: number) {
 
 function AccountProfileDialog({
   user: initialUser,
+  deleting,
+  showProfile,
   selfId,
   close,
 }: {
   user: User;
+  deleting?: boolean;
+  showProfile: () => void;
   selfId?: string;
   close: () => void;
 }) {
@@ -1827,6 +1844,32 @@ function AccountProfileDialog({
     },
   });
   const busy = save.isPending || reload.isPending || removalPending;
+  if (deleting)
+    return (
+      <AccessDialog
+        title={`Delete user: ${user.display_name}`}
+        dirty={false}
+        busy={busy}
+        close={close}
+      >
+        {() => (
+          <div className="access-remove-user">
+            <AccountRemovalControls
+              deleteOnly
+              user={user}
+              selfId={selfId}
+              disabled={busy}
+              onPendingChange={setRemovalPending}
+              close={close}
+              reloadAccount={() => reload.mutateAsync()}
+            />
+            <button type="button" disabled={busy} onClick={showProfile}>
+              Open account details to disable instead
+            </button>
+          </div>
+        )}
+      </AccessDialog>
+    );
   return (
     <AccessDialog
       title={`Account details for ${user.display_name}`}
@@ -1935,6 +1978,7 @@ function AccountProfileDialog({
 
 function AccountRemovalControls({
   user,
+  deleteOnly = false,
   selfId,
   disabled,
   close,
@@ -1947,9 +1991,12 @@ function AccountRemovalControls({
   close: () => void;
   reloadAccount: () => Promise<unknown>;
   onPendingChange: (pending: boolean) => void;
+  deleteOnly?: boolean;
 }) {
   const cache = useQueryClient();
-  const [action, setAction] = useState<"delete" | "oidc" | "plex" | null>(null);
+  const [action, setAction] = useState<"delete" | "oidc" | "plex" | null>(
+    deleteOnly ? "delete" : null,
+  );
   const [confirmation, setConfirmation] = useState("");
   const [reviewedRevision, setReviewedRevision] = useState<string>();
   const mounted = useRef(true);
@@ -1969,6 +2016,10 @@ function AccountRemovalControls({
         }),
       ),
   });
+  useEffect(() => {
+    if (deleteOnly && methods.data && !methods.isFetching && !reviewedRevision)
+      setReviewedRevision(methods.data.revision);
+  }, [deleteOnly, methods.data, methods.isFetching, reviewedRevision]);
   const remove = useMutation({
     onMutate: () => onPendingChange(true),
     mutationFn: async () => {
@@ -2016,7 +2067,7 @@ function AccountRemovalControls({
       ]);
     },
     onSuccess: () => {
-      setAction(null);
+      setAction(deleteOnly ? "delete" : null);
       setConfirmation("");
       setReviewedRevision(undefined);
       remove.reset();
@@ -2033,7 +2084,11 @@ function AccountRemovalControls({
   };
   return (
     <fieldset disabled={busy}>
-      <legend>Sign-in and account removal</legend>
+      <legend>
+        {deleteOnly
+          ? "Confirm permanent deletion"
+          : "Sign-in and account removal"}
+      </legend>
       {methods.data && (
         <p className="access-hint">
           Linked sign-in:{" "}
@@ -2068,13 +2123,20 @@ function AccountRemovalControls({
             />
           </label>
           <div className="actions">
-            <button type="button" onClick={() => setAction(null)}>
+            <button
+              type="button"
+              onClick={() => (deleteOnly ? close() : setAction(null))}
+            >
               Keep account
             </button>
             <button
               type="button"
               className="danger"
-              disabled={!methods.data || confirmation !== user.username}
+              disabled={
+                !methods.data ||
+                !reviewedRevision ||
+                confirmation !== user.username
+              }
               onClick={() => remove.mutate()}
             >
               {remove.isPending

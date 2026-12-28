@@ -325,9 +325,14 @@ test("add and edit a person with their role and libraries in one save", async ({
   await expect(edit).toHaveCount(0);
   await expect(row).toContainText("Viewer");
   await expect(row).toContainText("No library access");
+  await page.screenshot({
+    path: testInfo.outputPath("users-access-mobile.png"),
+    animations: "disabled",
+  });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({
     path: testInfo.outputPath("users-access-desktop.png"),
+    animations: "disabled",
   });
   expect(errors).toEqual([]);
 });
@@ -409,6 +414,18 @@ test("account removal and provider unlink require reviewed username confirmation
     return route.fulfill({ json: data });
   });
   await page.goto("/settings#accounts");
+  await expect(
+    page.getByRole("button", { name: "Delete user Admin" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Delete user Reader" }).click();
+  const removal = page.getByRole("dialog", { name: "Delete user: Reader" });
+  await removal.getByLabel("Type reader to confirm").fill("wrong");
+  await expect(
+    removal.getByRole("button", { name: "Delete account permanently" }),
+  ).toBeDisabled();
+  await removal.getByRole("button", { name: "Keep account" }).click();
+  await expect(removal).toHaveCount(0);
+  expect(writes).toEqual([]);
   await page
     .getByRole("button", { name: "Account details for Reader", exact: true })
     .click();
@@ -475,28 +492,25 @@ test("account removal and provider unlink require reviewed username confirmation
   await expect(
     dialog.getByRole("button", { name: "Unlink OIDC", exact: true }),
   ).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Delete unused account" }).click();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Delete user Reader" }).click();
   await expect(
-    dialog.getByRole("button", { name: "Delete account permanently" }),
+    removal.getByRole("button", { name: "Delete account permanently" }),
   ).toBeDisabled();
-  await dialog
+  await removal
     .getByLabel("Type reader-renamed to confirm")
     .fill("reader-renamed");
-  await dialog
+  await removal
     .getByRole("button", { name: "Delete account permanently" })
     .click();
-  await expect(dialog.getByLabel("Username", { exact: true })).toBeDisabled();
   await expect(
-    dialog.getByLabel("Display name", { exact: true }),
-  ).toBeDisabled();
-  await expect(dialog.getByLabel("Account enabled")).toBeDisabled();
-  await expect(
-    dialog.getByRole("button", { name: "Cancel", exact: true }),
+    removal.getByRole("button", { name: "Keep account" }),
   ).toBeDisabled();
   await page.keyboard.press("Escape");
-  await expect(dialog).toBeVisible();
+  await expect(removal).toBeVisible();
   releaseDelete();
-  await expect(dialog).toHaveCount(0);
+  await expect(removal).toHaveCount(0);
   await expect(page.getByRole("row", { name: /Reader/ })).toHaveCount(0);
   expect(writes).toEqual([
     "/api/auth/users/reader/providers/oidc",

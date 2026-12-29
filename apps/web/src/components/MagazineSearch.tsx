@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Newspaper } from "lucide-react";
 import { plainRequest } from "../api/readingApps";
 import { SampleReader } from "./BookPreview";
+import { magazineText } from "../magazineText";
 
 type Entry = {
   title: string;
@@ -71,7 +72,7 @@ function Listings({
       </h2>
       {result.error && (
         <p className="muted" role="status">
-          {result.error.message}{" "}
+          {magazineText(result.error.message)}{" "}
           <button onClick={() => result.refetch()}>Retry</button>
         </p>
       )}
@@ -185,16 +186,18 @@ function Releases({
       </h2>
       {result.error && (
         <p className="muted" role="status">
-          {result.error.message}{" "}
+          {magazineText(result.error.message)}{" "}
           <button onClick={() => result.refetch()}>Retry</button>
         </p>
       )}
-      {result.data?.warning && <p className="muted">{result.data.warning}</p>}
+      {result.data?.warning && (
+        <p className="muted">{magazineText(result.data.warning)}</p>
+      )}
       {result.data?.items.map((row, index) => (
         <div className="mag-release" key={index}>
           <span>{row.title}</span>
           <small>
-            {row.source}
+            {/prowlarr/i.test(row.source) ? "Download source" : row.source}
             {row.size ? " · " + (row.size / 1048576).toFixed(1) + " MB" : ""}
           </small>
         </div>
@@ -234,7 +237,7 @@ export default function MagazineSearch({
             aria-pressed={!!sources}
             onClick={() => setSources(sources ? "" : term)}
           >
-            {sources ? "Hide sources" : "Search Prowlarr & Soulseek"}
+            {sources ? "Hide sources" : "Search download sources"}
           </button>
         )}
       </div>
@@ -245,7 +248,7 @@ export default function MagazineSearch({
               Release matches for “{sources}” · Search only
             </p>
           )}
-          <Releases source="prowlarr" name="Prowlarr" query={sources} />
+          <Releases source="prowlarr" name="Indexed releases" query={sources} />
           <Releases source="slskd" name="Soulseek" query={sources} />
         </div>
       )}

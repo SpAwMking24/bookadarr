@@ -99,7 +99,7 @@ async def configuration(db, actor, client_id, *, pending=False):
     await check_actor(db, actor, admin=True)
     source = await db.get(SourceConnection, "prowlarr")
     if not pending and (not source or not source.enabled or source.deleted_at):
-        raise HTTPException(409, "Enable Prowlarr in Download sources.")
+        raise HTTPException(409, "Enable a search service in Settings → Download sources.")
     client = await db.get(Integration, client_id)
     if (
         not client
@@ -120,7 +120,7 @@ async def search(
 ):
     categories = {7000, 7010, 7030} if comics else {7000, 7010}
     if await background_pause():
-        raise HTTPException(429, "Waiting for Prowlarr's search budget.")
+        raise HTTPException(429, "Search paused temporarily. Bookadarr will retry automatically.")
     sources, _ = await prowlarr_call(actor, "indexers", expected_generation=generation)
     eligible = [
         s
@@ -143,7 +143,9 @@ async def search(
     ]
     for source in (preferred + [s for s in eligible if s not in preferred])[:4]:
         if await background_pause():
-            raise HTTPException(429, "Waiting for Prowlarr's search budget.")
+            raise HTTPException(
+                429, "Search paused temporarily. Bookadarr will retry automatically."
+            )
         try:
             batch, _ = await prowlarr_call(
                 actor,
@@ -180,7 +182,7 @@ async def search(
             ):
                 choices.append((key, hit))
     if not choices and failures:
-        raise HTTPException(502, "Some Prowlarr indexers did not respond.")
+        raise HTTPException(502, "Some download sources did not respond.")
     choices.sort(key=lambda c: (c[1].release.protocol != "nzb", -(c[1].release.seeders or 0)))
     choices.sort(key=lambda c: c[0][0], reverse=not cursor)
     return choices

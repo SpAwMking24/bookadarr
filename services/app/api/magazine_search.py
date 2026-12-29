@@ -150,7 +150,7 @@ async def releases(source: Literal["prowlarr", "slskd"], body: Search, user: Adm
     query = body.text()
     actor = user.id
     connection = await db.get(SourceConnection, source)
-    label = "Prowlarr" if source == "prowlarr" else "Soulseek"
+    label = "indexed searches" if source == "prowlarr" else "Soulseek"
     if not connection or not connection.enabled or connection.deleted_at:
         raise HTTPException(409, f"Enable {label} in Settings → Download sources.")
     generation = connection.generation
@@ -167,7 +167,7 @@ async def releases(source: Literal["prowlarr", "slskd"], body: Search, user: Adm
 
         comics = any(re.search(r"\b" + re.escape(name) + r"\b", query, re.I) for name in COMICS)
         categories = {7000, 7010, 7030} if comics else {7000, 7010}
-        private_label = re.compile(r"torrent|magnet:|infohash", re.I)
+        private_label = re.compile(r"prowlarr|torrent|magnet:|infohash", re.I)
         indexers, _ = await prowlarr_call(actor, "indexers", expected_generation=generation)
         eligible = [
             i
@@ -179,7 +179,7 @@ async def releases(source: Literal["prowlarr", "slskd"], body: Search, user: Adm
         ]
         eligible.sort(key=lambda i: (7030 if comics else 7010) not in i.categories)
         if not eligible:
-            raise HTTPException(409, "No enabled Prowlarr indexer supports magazine searches.")
+            raise HTTPException(409, "No enabled source supports magazine searches.")
         rows = []
         warnings = []
         for indexer in eligible[:4]:
@@ -206,4 +206,4 @@ async def releases(source: Literal["prowlarr", "slskd"], body: Search, user: Adm
             warnings.append("Limited to four indexers per search.")
         return {"items": rows, "warning": " ".join(warnings)}
     except AdapterError as exc:
-        raise HTTPException(502, f"{label} search unavailable. Check Download sources.") from exc
+        raise HTTPException(502, "Search unavailable. Check Settings → Download sources.") from exc

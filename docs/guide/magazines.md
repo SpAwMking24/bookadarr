@@ -14,17 +14,19 @@ Choose a genre and country together, for example **Comics → United Kingdom**. 
 2. Choose **Latest and future issues**, **Future issues only**, **All available and future issues**, or **Latest issue only**. Review and confirm. For one older issue, open the history and choose **Add issue**.
 3. Look for status on the shelf. Use **Read** to open a saved PDF. **Unfollow** stops checks and keeps saved copies. Transfers already sent to a client can still finish.
 
-The seven Technology and Science archives use free publisher PDFs first. For indexed titles and publisher outages, configure Prowlarr under **Settings → Download sources** and test your ebook download defaults under **Settings → Downloaders**. For Usenet, use SABnzbd or NZBGet with a completed folder mapped into the worker. Only use sources you have permission to download from.
+The seven Technology and Science archives use free publisher PDFs first. For indexed titles and publisher outages, configure your search service under **Settings → Download sources** and test your ebook download defaults under **Settings → Downloaders**. For Usenet, use SABnzbd or NZBGet with a completed folder mapped into the worker. Only use sources you have permission to download from.
 
 Automatic downloads must be enabled and the worker running. Publisher checks run roughly hourly and indexed checks about every 30 minutes. Coverage depends on matching titles, dates or issue numbers and the results returned by your sources. Supported single-issue files include PDF and CBZ. Bookadarr converts verified CBZ pages to PDF for reading and keeps the original download intact.
 
 ## Find other magazines
 
+Browse starts with ten publications plus your saved titles and subscriptions. The external catalogues are search-only and return up to 20 results each per search. These results can be individual issues of the same publication.
+
 Typing filters the shelf without sending searches elsewhere. Enter at least two characters and press Enter or choose **Search catalogues** to look up issues in [Google Books](https://developers.google.com/books/docs/v1/using) and the [Internet Archive Magazine Rack](https://archive.org/details/magazine_rack). Each service receives the submitted search text. Covers, dates, descriptions and previews depend on the issue and on regional availability. **Read sample** opens an eligible Google preview inside Bookadarr. **View issue** opens the provider page. A catalogue entry does not imply a downloadable file.
 
 Google Books uses the existing key under **Settings → Metadata** when configured. The Internet Archive search works independently if Google is unavailable or over quota.
 
-Administrators can select **Search Prowlarr & Soulseek** for the typed text or **Find releases** for a catalogue title and year. Configure these services under **Settings → Download sources**. Searches run independently. Prowlarr checks up to four enabled, non-excluded indexers using the [Books/Mags category](https://github.com/Prowlarr/Indexers/blob/master/scripts/newznabcats.txt). Soulseek lists matching PDF filenames, not peer names or private folder paths. Results can include unrelated files. These searches do not start downloads, import files or change the book request queue.
+Administrators can select **Search download sources** for the typed text or **Find releases** for a catalogue title and year. Configure these services under **Settings → Download sources**. Searches check up to four eligible indexers. Soulseek lists matching PDF filenames, not peer names or private folder paths. Results can include unrelated files. These searches do not start downloads, import files or change the book request queue.
 
 ## Storage and access
 

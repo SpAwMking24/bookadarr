@@ -91,7 +91,13 @@ for (const role of ["admin", "viewer"]) {
               },
             ]
           : subscribed
-            ? [{ publication: "HackSpace", checked_at: null, error: null }]
+            ? [
+                {
+                  publication: "HackSpace",
+                  checked_at: null,
+                  error: "Waiting for Prowlarr's search budget.",
+                },
+              ]
             : [],
         "/api/magazines/archive/HackSpace": [
           { ...item, id: "early", title: "Issue 9", label: "July 2017" },
@@ -119,7 +125,7 @@ for (const role of ["admin", "viewer"]) {
           items: [
             {
               title: "Science Weekly 2024",
-              source: "Magazines",
+              source: "Prowlarr",
               size: 2048576,
             },
           ],
@@ -201,7 +207,10 @@ for (const role of ["admin", "viewer"]) {
     if (role === "admin") {
       await follow.click();
       await finish();
-      await expect(page.getByText(/Checking latest issue/)).toBeVisible();
+      await expect(
+        page.getByText(/Bookadarr will retry automatically/),
+      ).toBeVisible();
+      await expect(page.getByText(/prowlarr/i)).toHaveCount(0);
       await page.getByRole("button", { name: "Unfollow HackSpace" }).click();
       await expect(follow).toBeVisible();
     } else await expect(follow).toHaveCount(0);
@@ -230,8 +239,9 @@ for (const role of ["admin", "viewer"]) {
       ).toBeVisible();
     } else {
       await expect(page.getByText("Find releases")).toHaveCount(0);
-      await expect(page.getByText("Search Prowlarr & Soulseek")).toHaveCount(0);
+      await expect(page.getByText("Search download sources")).toHaveCount(0);
     }
+    await expect(page.getByText(/prowlarr/i)).toHaveCount(0);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(375);

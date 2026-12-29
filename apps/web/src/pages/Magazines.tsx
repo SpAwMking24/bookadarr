@@ -14,7 +14,8 @@ import {
   Check,
 } from "lucide-react";
 import { plainRequest } from "../api/readingApps";
-import { Empty, Loading, Notice } from "../components";
+import { Empty, Loading, Notice as Message } from "../components";
+import { magazineText as safe } from "../magazineText";
 import { FilterSearch } from "../components/SectionSearch";
 import MagazineSearch from "../components/MagazineSearch";
 import MagazineGuide from "../components/MagazineGuide";
@@ -64,10 +65,8 @@ function Cover({ issue, name }: { issue?: Issue; name: string }) {
     </span>
   );
 }
-function safe(text: string) {
-  return /torrent|magnet|infohash/i.test(text)
-    ? "Check your download settings and try again."
-    : text;
+function Notice({ error }: { error: Error | null }) {
+  return error ? <Message error={new Error(safe(error.message))} /> : null;
 }
 function status(s: Subscription) {
   return s.error
@@ -502,7 +501,7 @@ export default function Magazines({ admin }: { admin: boolean }) {
             (country === "Unclassified" ? "" : country)
           }
           busy={change.isPending}
-          error={change.error?.message}
+          error={change.error ? safe(change.error.message) : undefined}
           close={() => {
             setGuide(null);
             change.reset();

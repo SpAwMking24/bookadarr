@@ -384,7 +384,7 @@ async def subscribe(
             if not clients and name not in ARCHIVES:
                 raise HTTPException(
                     409,
-                    "Enable Prowlarr and test a default download client and folder in Settings.",
+                    "Enable a download source and test the default client and folder in Settings.",
                 )
             route = {
                 "actor": str(user.id),

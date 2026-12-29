@@ -5,7 +5,7 @@
 - Magazine search shows only titles containing every search word, as the same cover cards used on the shelves. The same issue from several sources appears once.
 - Every magazine has the ebook-style button on its cover: it downloads the issue, then opens it in the built-in reader. A second button jumps to back issues.
 - Back issues are listed by year from the Internet Archive and Google Books.
-- **Search all sources** files results under genres.
+- The search box searches every source on its own and files results under genres.
 - The Downloads count shows the real number of pending requests, beside the word when the sidebar is expanded. The sidebar wordmark is gone and the expand button is two arrows.
 - Scheduled book searches take the longest-waiting titles first, so queued books are no longer passed over.
 

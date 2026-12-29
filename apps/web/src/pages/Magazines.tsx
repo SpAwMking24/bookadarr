@@ -87,6 +87,12 @@ export default function Magazines({ admin }: { admin: boolean }) {
     directory.data?.[name]?.country || "Unclassified";
   const [guide, setGuide] = useState<string | null>(null);
   const term = query.trim();
+  // The search box asks every source once typing pauses.
+  useEffect(() => {
+    if (term.length < 2 || term.length > 120) return;
+    const timer = setTimeout(() => setCatalogue(term), 700);
+    return () => clearTimeout(timer);
+  }, [term]);
   const prefs = useDisplayPreferences();
   const { layout, cover } = areaLayout(prefs, "magazines");
   const grid = {
@@ -172,7 +178,7 @@ export default function Magazines({ admin }: { admin: boolean }) {
   }
   function clear(value = "") {
     setQuery(value);
-    setCatalogue("");
+    if (value.trim() !== term) setCatalogue("");
   }
   function open(name: string) {
     setPublication(name);
@@ -522,9 +528,7 @@ export default function Magazines({ admin }: { admin: boolean }) {
         term.length >= 2 && (
           <MagazineSearch
             admin={admin}
-            term={term}
             catalogue={catalogue}
-            setCatalogue={setCatalogue}
             open={open}
             grid={grid}
             genres={genres}

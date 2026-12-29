@@ -474,7 +474,12 @@ for (const role of ["admin", "viewer"]) {
     ).toBeLessThanOrEqual(375);
     await page.getByLabel("Search magazines and issues").fill("August");
     await expect(page.getByRole("article")).toHaveCount(1);
-    expect(searches).toEqual([]);
+    // Typing alone asks every source; there is no extra button.
+    await expect.poll(() => searches.length).toBe(role === "admin" ? 4 : 2);
+    await expect(
+      page.getByRole("button", { name: "Search all sources" }),
+    ).toHaveCount(0);
+    searches.length = 0;
     const search = page.getByLabel("Search magazines and issues");
     await search.fill("Science");
     await search.press("Enter");

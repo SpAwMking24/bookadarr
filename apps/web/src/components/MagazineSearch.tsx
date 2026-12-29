@@ -124,9 +124,7 @@ export default function MagazineSearch({
   open,
   grid,
   admin,
-  term,
   catalogue,
-  setCatalogue,
   genres,
   genre,
   genreOf,
@@ -134,9 +132,7 @@ export default function MagazineSearch({
   open: (name: string) => void;
   grid: Grid;
   admin: boolean;
-  term: string;
   catalogue: string;
-  setCatalogue: (q: string) => void;
   genres: string[];
   genre: string;
   genreOf: (title: string) => string;
@@ -178,23 +174,11 @@ export default function MagazineSearch({
   const active = !!catalogue;
   return (
     <section className="mag-lookup">
-      <div className="mag-results-actions">
-        <button
-          aria-pressed={active}
-          onClick={() => setCatalogue(active ? "" : term)}
-        >
-          {active ? "Hide results" : "Search all sources"}
-        </button>
-        {active && (
-          <span className="muted" role="status">
-            {searching
-              ? "Searching…"
-              : total
-                ? resultCount(total)
-                : "No matches"}
-          </span>
-        )}
-      </div>
+      {active && (
+        <p className="muted" role="status">
+          {searching ? "Searching…" : total ? resultCount(total) : "No matches"}
+        </p>
+      )}
       {failed && !searching && (
         <p className="muted">
           Some sources didn’t respond.{" "}

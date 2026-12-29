@@ -2,6 +2,8 @@
 
 ## 1.1.5 · unreleased
 
+- Magazine searches continue to the next four eligible indexers when no title matches all search words and exact issue numbers. Searches stop after the first matching group, on cooldown or when the list is exhausted.
+
 - Searches show gently glowing placeholder covers while loading. Partial results stay visible without source warnings or retry prompts.
 
 - Unified search uses the ebook cover grid for audiobooks, magazines and podcasts, keeping recording downloads on the cards.

@@ -15,7 +15,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from app.adapters.contracts import AdapterError
+from app.adapters.contracts import AdapterError, FailureKind
 from app.adapters.prowlarr import MagazineSearch
 from app.adapters.slskd import leaf_name
 from app.api.dependencies import Admin, CurrentUser, Database
@@ -235,6 +235,21 @@ def pdf_rows(releases, query):
     return rows
 
 
+def _title_words(text: str) -> list[str]:
+    # Keep the batch stopping rule in sync with hasWords in magazineResults.ts.
+    return re.findall(r"[^\W_]+", re.sub(r"\.(pdf|epub|cbz|cbr)$", "", text.lower()))
+
+
+def _matches_title(title: str, terms: list[str]) -> bool:
+    words = _title_words(title)
+    return all(
+        term in words
+        if term.isascii() and term.isdecimal()
+        else any(term in word for word in words)
+        for term in terms
+    )
+
+
 @router.post("/releases/{source}")
 async def releases(source: Literal["prowlarr", "slskd"], body: Search, user: Admin, db: Database):
     query = body.text()
@@ -272,7 +287,12 @@ async def releases(source: Literal["prowlarr", "slskd"], body: Search, user: Adm
             raise HTTPException(409, "No enabled source supports magazine searches.")
         rows = []
         warnings = []
-        for indexer in eligible[:4]:
+        terms = _title_words(query)
+        # Finish the first matching group, keeping the shared request pacing.
+        unique = {i.id: i for i in eligible}
+        for position, indexer in enumerate(unique.values()):
+            if position % 4 == 0 and rows:
+                break
             request = MagazineSearch(q=query, indexer_id=indexer.id, limit=25, comics=comics)
             try:
                 batch, _ = await prowlarr_call(
@@ -281,19 +301,17 @@ async def releases(source: Literal["prowlarr", "slskd"], body: Search, user: Adm
             except AdapterError as error:
                 if not warnings:
                     warnings.append("Some sources could not be searched.")
-                if error.retry_after:
+                if error.kind == FailureKind.RATE_LIMIT or error.retry_after:
                     break
                 continue
             for hit in batch.hits:
                 item = hit.release
                 if item.categories and not categories.intersection(item.categories):
                     continue
-                if private_label.search(item.title):
+                if private_label.search(item.title) or not _matches_title(item.title, terms):
                     continue
                 display = label if private_label.search(indexer.name) else indexer.name
                 rows.append({"title": item.title, "size": item.size_bytes, "source": display})
-        if len(eligible) > 4:
-            warnings.append("Limited to four indexers per search.")
         return {"items": rows, "warning": " ".join(warnings)}
     except AdapterError as exc:
         raise HTTPException(502, "Search unavailable. Check Settings → Download sources.") from exc

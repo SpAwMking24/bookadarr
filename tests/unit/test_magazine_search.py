@@ -5,6 +5,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from app.adapters.contracts import AdapterError, FailureKind
 from app.adapters.prowlarr import MagazineSearch, ProwlarrClient
 from app.api import magazine_search as search
 from app.api.dependencies import current_user, database
@@ -152,3 +153,56 @@ async def test_prowlarr_respects_exclusions_and_returns_only_public_fields(monke
     assert call.await_count == 2
     assert call.await_args.args[2].indexer_id == 2
     assert result["items"] == [{"title": "News Today", "size": 50, "source": "News"}]
+
+
+@pytest.mark.parametrize(
+    ("match_at", "limit_at", "checked"),
+    [(1, None, 4), (5, None, 8), (9, None, 10), (None, None, 10), (None, 6, 6)],
+)
+async def test_indexers_continue_only_after_no_visible_matches(
+    monkeypatch, match_at, limit_at, checked
+):
+    db = AsyncMock()
+    db.get.return_value = SimpleNamespace(enabled=True, deleted_at=None, generation=3)
+    indexers = [
+        SimpleNamespace(
+            id=i, enabled=True, supports_search=True, excluded=False, categories=[7010], name="News"
+        )
+        for i in range(1, 11)
+    ]
+    calls = []
+
+    async def lookup(actor, operation, request=None, *, expected_generation):
+        assert expected_generation == 3
+        if operation == "indexers":
+            return [indexers[0], *indexers], 3
+        i = request.indexer_id
+        calls.append(i)
+        if i == limit_at:
+            raise AdapterError(FailureKind.RATE_LIMIT, "Cooling down")
+        if i == 2:
+            raise AdapterError(FailureKind.TIMEOUT, "Unavailable")
+        titles = [
+            ("Airgun World 120", 7010),
+            ("Airgun 12", 7010),
+            ("Airgun World 12", 5000),
+            ("Airgun World 12 torrent", 7010),
+        ]
+        if i == match_at:
+            titles.append(("Airgun.World.Issue.12.pdf", 7010))
+        hits = [
+            SimpleNamespace(
+                release=SimpleNamespace(title=title, categories=[category], size_bytes=50)
+            )
+            for title, category in titles
+        ]
+        return SimpleNamespace(hits=hits), 3
+
+    monkeypatch.setattr(search, "prowlarr_call", lookup)
+    result = await search.releases(
+        "prowlarr", search.Search(q="air gun world 12"), SimpleNamespace(id=1), db
+    )
+    assert calls == list(range(1, checked + 1))
+    assert [r["title"] for r in result["items"]] == (
+        ["Airgun.World.Issue.12.pdf"] if match_at else []
+    )

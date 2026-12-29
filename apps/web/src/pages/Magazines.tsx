@@ -11,7 +11,7 @@ import { plainRequest } from "../api/readingApps";
 import { Empty, Loading, Notice as Message } from "../components";
 import { magazineText as safe } from "../magazineText";
 import { FilterSearch } from "../components/SectionSearch";
-import MagazineAccess from "../components/MagazineAccess";
+import MagazineAccess, { coverIssue } from "../components/MagazineAccess";
 import MagazineSearch, {
   CatalogueIssues,
   type Entry,
@@ -644,15 +644,44 @@ export default function Magazines({ admin }: { admin: boolean }) {
                 </p>
               )}
               <Notice error={history.error} />
-              <div className="mag-grid" {...grid}>
-                {previews.map((i) => (
-                  <article key={i.cover}>
-                    <Cover name={publication} issue={i} />
-                    <div className="mag-name">
-                      <strong>{i.label || publication}</strong>
-                    </div>
-                  </article>
-                ))}
+              <div className="mag-grid mag-shelf" {...grid}>
+                {previews.map((i) => {
+                  const label = i.label || publication;
+                  const file = coverIssue(i.label || "");
+                  const face = (
+                    <>
+                      <Cover name={publication} issue={i} />
+                      <span className="mag-name">
+                        <strong>{label}</strong>
+                      </span>
+                    </>
+                  );
+                  return (
+                    <article key={i.cover}>
+                      {file ? (
+                        <MagazineAccess
+                          publication={publication}
+                          title={file}
+                          label={publication + " " + label}
+                          genre={group(publication)}
+                          download={admin}
+                        >
+                          {face}
+                        </MagazineAccess>
+                      ) : (
+                        // No date to match a download on: look for it instead.
+                        <button
+                          type="button"
+                          className="mag-open"
+                          aria-label={"Find " + publication + " " + label}
+                          onClick={() => clear(publication + " " + label)}
+                        >
+                          {face}
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
             </>
           )}
@@ -674,27 +703,24 @@ export default function Magazines({ admin }: { admin: boolean }) {
               Issue history <small>{current.length}</small>
             </h2>
           )}
-          <div className="mag-grid" {...grid}>
-            {current.map((i) => {
-              return (
-                <article key={i.id} aria-label={publication + " " + i.title}>
-                  <div className="mag-art">
-                    <Cover name={publication} issue={i} />
-                    <MagazineAccess
-                      publication={publication}
-                      title={i.title}
-                      label={publication + " " + i.title}
-                      genre={group(publication)}
-                      download={admin}
-                    />
-                  </div>
-                  <div className="mag-name">
+          <div className="mag-grid mag-shelf" {...grid}>
+            {current.map((i) => (
+              <article key={i.id} aria-label={publication + " " + i.title}>
+                <MagazineAccess
+                  publication={publication}
+                  title={i.title}
+                  label={publication + " " + i.title}
+                  genre={group(publication)}
+                  download={admin}
+                >
+                  <Cover name={publication} issue={i} />
+                  <span className="mag-name">
                     <strong>{i.title}</strong>
                     {i.label && <span>{i.label}</span>}
-                  </div>
-                </article>
-              );
-            })}
+                  </span>
+                </MagazineAccess>
+              </article>
+            ))}
           </div>
           {older.length > 0 && (
             <section aria-label="Back issues" ref={backSection}>

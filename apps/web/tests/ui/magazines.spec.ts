@@ -146,6 +146,13 @@ test("genre shelves rank publications, expand independently and preserve filters
   await expect(
     page.getByText("Previous", { exact: true }).last(),
   ).toBeVisible();
+  // Undated covers are clickable too: they search every source.
+  await page
+    .getByRole("button", { name: "Find Food & Drink 11 Previous" })
+    .click();
+  await expect(page.getByLabel("Search magazines and issues")).toHaveValue(
+    "Food & Drink 11 Previous",
+  );
   await page.getByRole("button", { name: "Back to genres" }).click();
   await food.getByRole("button", { name: "Show less" }).click();
   await expect(food.getByRole("article")).toHaveCount(10);
@@ -532,3 +539,58 @@ for (const role of ["admin", "viewer"]) {
     );
   });
 }
+
+test("a newsstand cover downloads its issue and then opens it", async ({
+  page,
+}) => {
+  const asked: { title: string }[] = [];
+  await page.route("**/api/**", (route) => {
+    const path = decodeURIComponent(new URL(route.request().url()).pathname);
+    if (path === "/api/magazines/search/download") {
+      asked.push(route.request().postDataJSON());
+      return route.fulfill({ json: { state: "saved" } });
+    }
+    const data: Record<string, unknown> = {
+      "/api/auth/me": {
+        user: {
+          id: "reader",
+          role: "admin",
+          display_name: "Reader",
+          onboarding_status: "complete",
+          permissions: [],
+        },
+        csrf_token: "test",
+      },
+      "/api/setup/onboarding": { status: "completed" },
+      "/api/requests": { items: [], total: 0 },
+      "/api/magazines": asked.length
+        ? [{ id: "jan", publication: "Airgun World", title: "2027-01" }]
+        : [],
+      "/api/magazines/categories": {},
+      "/api/magazines/classification": {},
+      "/api/magazines/discovery": ["Sport"],
+      "/api/magazines/discovery/Sport": [
+        {
+          id: "1",
+          name: "Airgun World",
+          rank: 1,
+          label: "JAN 27",
+          cover: "/a.jpg",
+        },
+      ],
+    };
+    return route.fulfill({ json: data[path] ?? [] });
+  });
+  await page.goto("/magazines");
+  await page
+    .getByRole("button", { name: "View issues of Airgun World" })
+    .click();
+  // Click the cover itself, clear of the round button in its middle.
+  await page
+    .getByRole("button", { name: "Get Airgun World JAN 27" })
+    .click({ position: { x: 20, y: 20 } });
+  await expect(
+    page.getByRole("link", { name: "Open Airgun World JAN 27" }),
+  ).toHaveAttribute("href", "/read/magazine/jan");
+  expect(asked.map((body) => body.title)).toEqual(["2027-01"]);
+});

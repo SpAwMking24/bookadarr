@@ -5,6 +5,7 @@ import { SampleReader } from "./BookPreview";
 import MagazineAccess, { issueFile } from "./MagazineAccess";
 import Cover from "./MagazineCover";
 import { hasWords, searchCards } from "../magazineResults";
+import SearchPlaceholders, { PlaceholderCard } from "./SearchPlaceholders";
 
 export type Entry = {
   title: string;
@@ -165,11 +166,7 @@ export default function MagazineSearch({
       )
     : [];
   const searching = lookups.some((l) => l.isFetching);
-  const warnings = [indexed.data?.warning, soulseek.data?.warning];
-  const failed =
-    !!catalogue &&
-    (lookups.some((l) => l.error) ||
-      (!!releaseQuery && warnings.some(Boolean)));
+  const unavailable = lookups.length > 0 && lookups.every((l) => l.isError);
   const shelves = Array.from(new Set([...genres, "Other"]))
     .filter((g) => !genre || g === genre)
     .map((g) => ({ g, cards: cards.filter((c) => genreOf(c.name) === g) }))
@@ -194,17 +191,14 @@ export default function MagazineSearch({
           </div>
         </div>
       )}
-      {active && (!bookGrid || !total) && (
+      {active && searching && !total && <SearchPlaceholders />}
+      {active && !searching && (!bookGrid || !total) && (
         <p className="muted" role="status">
-          {searching ? "Searching…" : total ? resultCount(total) : "No matches"}
-        </p>
-      )}
-      {failed && !searching && (
-        <p className="muted">
-          Some sources didn’t respond.{" "}
-          <button onClick={() => lookups.forEach((l) => l.refetch())}>
-            Retry
-          </button>
+          {total
+            ? resultCount(total)
+            : unavailable
+              ? "No results available right now."
+              : "No matches"}
         </p>
       )}
       <div id="mag-source-results">
@@ -277,6 +271,12 @@ export default function MagazineSearch({
                     </article>
                   );
                 })}
+                {bookGrid &&
+                  searching &&
+                  Array.from(
+                    { length: Math.max(0, 6 - shelf.cards.length) },
+                    (_, i) => <PlaceholderCard key={"pending-" + i} />,
+                  )}
               </div>
             </section>
           );

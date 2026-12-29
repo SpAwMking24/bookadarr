@@ -6,6 +6,7 @@ import { podcastRequest, type PodcastResult } from "../api/podcasts";
 import { plainRequest } from "../api/readingApps";
 import { BookCard, Empty } from "../components";
 import DiscoverSearch from "../components/DiscoverSearch";
+import SearchPlaceholders from "../components/SearchPlaceholders";
 import { useScope } from "../components/SearchScope";
 import SearchAuthors, { matchingAuthors } from "../components/SearchAuthors";
 import SearchResultRow from "../components/SearchResultRow";
@@ -199,21 +200,10 @@ function Books({
           ))}
         </ul>
       )}
-      {search.isError ? (
-        <p role="alert">
-          The search did not get through. Try again in a moment.{" "}
-          <button
-            onClick={() =>
-              search.isFetchNextPageError
-                ? search.fetchNextPage()
-                : search.refetch()
-            }
-          >
-            Retry
-          </button>
-        </p>
-      ) : search.isFetching ? (
-        <p role="status">Searching…</p>
+      {search.isFetching && (!shown.length || search.isFetchingNextPage) ? (
+        <SearchPlaceholders />
+      ) : search.isError && !shown.length ? (
+        <p className="muted">No results available right now.</p>
       ) : items.length === 0 ? (
         <p className="muted">No additional matches</p>
       ) : null}
@@ -280,7 +270,7 @@ function Magazines({ q, admin }: { q: string; admin: boolean }) {
           genres={[]}
           genre=""
           genreOf={() => "Other"}
-          heading={matches.length ? "Other issues" : "Magazines"}
+          heading={matches.length ? "More magazines" : "Magazines"}
           open={(publication) =>
             navigate("/discover?view=magazines", { state: { publication } })
           }
@@ -319,13 +309,10 @@ function Podcasts({ q }: { q: string }) {
       </div>
       {q.length > 200 ? (
         <p>Use up to 200 characters for podcasts.</p>
-      ) : search.isError ? (
-        <p>
-          Podcast search unavailable.{" "}
-          <button onClick={() => search.refetch()}>Retry</button>
-        </p>
-      ) : search.isPending ? (
-        <p role="status">Searching…</p>
+      ) : search.isFetching && !items.length ? (
+        <SearchPlaceholders />
+      ) : search.isError && !items.length ? (
+        <p className="muted">No results available right now.</p>
       ) : items.length ? (
         <PodcastGrid bookGrid items={all ? items : items.slice(0, 6)} />
       ) : (

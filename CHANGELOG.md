@@ -2,6 +2,8 @@
 
 ## 1.1.5 · unreleased
 
+- Searches show gently glowing placeholder covers while loading. Partial results stay visible without source warnings or retry prompts.
+
 - Unified search uses the ebook cover grid for audiobooks, magazines and podcasts, keeping recording downloads on the cards.
 
 - Downloads has combinable filters in the Book, Format, Date added and Status headers, with one action to clear them.

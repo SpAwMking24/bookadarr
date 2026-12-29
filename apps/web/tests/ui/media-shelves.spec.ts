@@ -2,6 +2,78 @@ import { expect, test } from "../fixtures";
 
 test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
 
+test("Loading covers give way to partial magazine results without warnings", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const wait = new Promise<void>((done) => {
+    release = done;
+  });
+  let finish!: () => void;
+  const slow = new Promise<void>((done) => {
+    finish = done;
+  });
+  await page.addInitScript(() =>
+    localStorage.setItem("bookadarr:search-types:reader", '["magazines"]'),
+  );
+  await page.route("**/api/**", async (r) => {
+    const path = new URL(r.request().url()).pathname;
+    if (path === "/api/auth/me")
+      return r.fulfill({
+        json: {
+          user: {
+            id: "reader",
+            role: "admin",
+            display_name: "Reader",
+            onboarding_status: "complete",
+            permissions: [],
+          },
+          csrf_token: "test",
+        },
+      });
+    if (path === "/api/setup/onboarding")
+      return r.fulfill({ json: { status: "completed" } });
+    if (path === "/api/requests")
+      return r.fulfill({ json: { items: [], total: 0 } });
+    if (path.endsWith("/catalogue/google")) {
+      await wait;
+      return r.fulfill({
+        json: [{ title: "Ocean Monthly", url: "https://example.org/issue" }],
+      });
+    }
+    if (path.endsWith("/catalogue/archive")) {
+      await slow;
+      return r.fulfill({ status: 503, json: { detail: "Unavailable" } });
+    }
+    if (path.includes("/search/releases/"))
+      return r.fulfill({
+        json: { items: [], warning: "Limited to four indexers per search." },
+      });
+    return r.fulfill({ json: [] });
+  });
+  await page.goto("/search?q=Ocean");
+  await expect(
+    page.getByRole("status", { name: "Loading results" }),
+  ).toBeVisible();
+  await expect(page.locator(".pending-cover span").first()).toHaveCSS(
+    "animation-name",
+    "none",
+  );
+  release();
+  await expect(
+    page.getByRole("button", { name: "View issues of Ocean Monthly" }),
+  ).toBeVisible();
+  await expect(page.locator(".pending-cover")).toHaveCount(5);
+  finish();
+  await expect(page.locator(".pending-cover")).toHaveCount(0);
+  await expect(page.locator(".mag-lookup")).not.toContainText(
+    /sources|retry|indexers/i,
+  );
+  await expect(
+    page.getByRole("button", { name: "View issues of Ocean Monthly" }),
+  ).toBeVisible();
+});
+
 for (const access of [true, false])
   test(
     "Unified search respects formats and podcast access: " + access,

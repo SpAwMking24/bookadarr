@@ -239,7 +239,12 @@ for (const role of ["admin", "viewer"]) {
         subscribed = route.request().method() === "PUT";
         return route.fulfill({ status: 204 });
       }
-      if (path.includes("/magazines/search/")) searches.push(path);
+      // Opening a title loads its back issues; only typed searches are counted.
+      if (
+        path.includes("/magazines/search/") &&
+        !path.includes("/search/issues/")
+      )
+        searches.push(path);
       if (
         path === "/api/magazines/archive/HackSpace/one" &&
         route.request().method() === "POST"
@@ -305,6 +310,18 @@ for (const role of ["admin", "viewer"]) {
                 },
               ]
             : [],
+        "/api/magazines/search/issues/HackSpace": [
+          {
+            title: "Mar 2019 · Issue 16",
+            date: "2019-03",
+            year: 2019,
+            publisher: "",
+            description: "",
+            cover: "",
+            url: "https://archive.org/details/hs16",
+            sample: null,
+          },
+        ],
         "/api/magazines/archive/HackSpace": [
           { ...item, id: "early", title: "Issue 9", label: "July 2017" },
           item,
@@ -408,6 +425,9 @@ for (const role of ["admin", "viewer"]) {
     await page.getByLabel("Genre", { exact: true }).selectOption("");
     await open("HackSpace").click();
     await expect(page.getByText("July 2017").last()).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Back issues" }),
+    ).toContainText("Mar 2019 · Issue 16");
     await expect(page.getByRole("article").first()).toContainText("Issue 81");
     const follow = page.getByRole("button", { name: "Follow", exact: true });
     if (role === "admin") {

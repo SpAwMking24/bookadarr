@@ -289,3 +289,138 @@ async def releases(source: Literal["prowlarr", "slskd"], body: Search, user: Adm
         return {"items": rows, "warning": " ".join(warnings)}
     except AdapterError as exc:
         raise HTTPException(502, "Search unavailable. Check Settings → Download sources.") from exc
+
+
+MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+_MONTH = (
+    "(?:january|february|march|april|may|june|july|august|september|october|november|december|"
+    "jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)"
+)
+_ISSUE_START = (
+    rf"(?=$|\d|issue\b|vol(?:ume)?\b|no\b|number\b|#|{_MONTH}\b|"
+    r"(?:spring|summer|autumn|fall|winter|christmas)\b)"
+)
+
+
+def back_issue(name, row):
+    """Return (merge key, row) when a catalogue title is an issue of this publication."""
+    words = re.findall(r"[^\W_]+", re.sub(r"^the\s+", "", name, flags=re.I))
+    title = row["title"]
+    match = re.match(
+        r"(?:the\s+)?"
+        + r"[\W_]*".join(map(re.escape, words))
+        + r"(?![^\W\d_])[\W_]*(?:(?:magazine|monthly|weekly|uk|usa?)\b[\W_]*)*"
+        + _ISSUE_START,
+        title,
+        re.I,
+    )
+    if not match:
+        return None
+    rest = title[match.end() :]
+    year = month = day = 0
+    # Titles come first: the Internet Archive date is often the upload date.
+    named = re.search(
+        rf"(?:\b(\d{{1,2}})(?:st|nd|rd|th)?\s+)?({_MONTH})\b\.?[\s,_-]*"
+        r"(?:(\d{1,2})(?:st|nd|rd|th)?[\s,]+)?((?:19|20)\d\d)\b",
+        rest,
+        re.I,
+    )
+    numeric = re.search(r"\b((?:19|20)\d\d)(?:[ ./_-](0?[1-9]|1[0-2])(?:[./_-](\d\d))?)?\b", rest)
+    if named:
+        day = int(named[1] or named[3] or 0)
+        month = MONTHS.index(named[2][:3].lower()) + 1
+        year = int(named[4])
+    elif numeric:
+        year, month, day = (int(part or 0) for part in numeric.groups())
+    dated = re.fullmatch(r"((?:19|20)\d\d)(?:-(\d\d))?(?:-(\d\d))?", row["date"])
+    if dated and int(dated[1]) < datetime.now(UTC).year and (not year or int(dated[1]) == year):
+        # 1 January is how the Internet Archive records a bare year.
+        if not month and (dated[2], dated[3]) != ("01", "01"):
+            month, day = int(dated[2] or 0), int(dated[3] or 0)
+        year = year or int(dated[1])
+    if not 1 <= month <= 12:
+        month = day = 0
+    number = re.search(r"(?:\bissue|\bno\.?|\bnumber|#)\s*#?\s*0*(\d{1,4})\b", title, re.I)
+    number = number or re.search(r"\((?!(?:19|20)\d\d\))0*(\d{1,4})\)", rest)
+    issue = int(number[1]) if number else 0
+    # A lone "1st" is how monthly dates are usually recorded.
+    day = 0 if day == 1 else day
+    parts = []
+    if year:
+        when = [str(day)] if day else []
+        when += [MONTHS[month - 1].title()] if month else []
+        parts.append(" ".join([*when, str(year)]))
+    if issue:
+        parts.append(f"Issue {issue}")
+    key = (year, month, day) if month else ("issue", year, issue) if issue else row["url"]
+    return key, dict(
+        row,
+        title=" · ".join(parts) or title,
+        date="-".join(f"{n:02}" for n in (year, month, day) if n),
+        year=year,
+    )
+
+
+def merge_issues(name, *sources):
+    """One entry per issue; earlier sources win and later ones fill the gaps."""
+    issues = {}
+    for row in (row for rows in sources for row in rows):
+        found = back_issue(name, row)
+        if not found:
+            continue
+        key, entry = found
+        kept = issues.setdefault(key, entry)
+        for field in ("cover", "publisher", "description", "sample"):
+            kept[field] = kept[field] or entry[field]
+    return sorted(issues.values(), key=lambda row: (row["date"], row["title"]), reverse=True)
+
+
+async def google_issues(phrase, key):
+    rows = []
+    async with CatalogGateway("googlebooks", "public") as gateway:
+        for start in (0, 40):
+            params = {
+                "q": f'intitle:"{phrase}"',
+                "printType": "magazines",
+                "orderBy": "newest",
+                "maxResults": 40,
+                "startIndex": start,
+            }
+            if key:
+                params["key"] = key
+            items = (await gateway.request("GET", "volumes", params=params)).get("items", [])
+            rows += catalogue_rows(items, True, 40)
+            if len(items) < 40:
+                break
+    return rows
+
+
+async def archive_issues(phrase):
+    async with httpx.AsyncClient(timeout=20) as client:
+        result = await client.get(
+            "https://archive.org/advancedsearch.php",
+            params={
+                "q": f'mediatype:texts AND title:("{phrase}")',
+                "sort[]": "downloads desc",
+                "fl[]": ["identifier", "title", "date", "publisher"],
+                "rows": 1000,
+                "output": "json",
+            },
+        )
+        result.raise_for_status()
+        return catalogue_rows(result.json()["response"]["docs"], False, 1000)
+
+
+@router.get("/issues/{name}")
+async def back_issues(name: str, user: CurrentUser, db: Database):
+    words = re.findall(r"[^\W_]+", re.sub(r"^the\s+", "", name, flags=re.I))
+    if not 2 <= len(name) <= 100 or not words:
+        raise HTTPException(422, "Enter a magazine title.")
+    phrase = " ".join(words)
+    key = await google_books_key(db)
+    await db.rollback()
+    google, internet = await asyncio.gather(
+        snapshot("back:google:" + phrase.casefold(), lambda: google_issues(phrase, key)),
+        snapshot("back:archive:" + phrase.casefold(), lambda: archive_issues(phrase)),
+    )
+    return merge_issues(name, google, internet)

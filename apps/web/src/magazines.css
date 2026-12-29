@@ -354,3 +354,8 @@
   margin-top: 9px;
   gap: 4px;
 }
+.mag-year summary {
+  cursor: pointer;
+  padding: 10px 0;
+  font-weight: 600;
+}

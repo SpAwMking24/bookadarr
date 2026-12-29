@@ -427,6 +427,25 @@ export default function Magazines({ admin }: { admin: boolean }) {
           .filter((i) => matches([publication, i.title, i.date].join(" ")))
           .sort((a, b) => b.date.localeCompare(a.date))
       : [];
+  const back = useQuery({
+    queryKey: ["magazines", "back-issues", publication],
+    queryFn: () =>
+      plainRequest<(Entry & { year: number })[]>(
+        "/magazines/search/issues/" + encodeURIComponent(publication),
+      ),
+    enabled: !!publication && view === "Browse",
+    staleTime: 3600000,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const older =
+    view === "Browse" && publication
+      ? (back.data ?? []).filter((i) =>
+          matches([publication, i.title, i.date].join(" ")),
+        )
+      : [];
+  const years = Array.from(new Set(older.map((i) => i.year)));
+  const [openYears, setOpenYears] = useState<Record<string, boolean>>({});
   const byTitle = new Map<string, Issue[]>();
   for (const i of rows.values()) {
     if (!byTitle.has(i.publication)) byTitle.set(i.publication, []);
@@ -461,7 +480,8 @@ export default function Magazines({ admin }: { admin: boolean }) {
     archives.some((a) => a.isPending) ||
     discovery.isFetching ||
     shelves.some((s) => s.isFetching) ||
-    additions.some((s) => s.isFetching);
+    additions.some((s) => s.isFetching) ||
+    back.isFetching;
   function follow(name: string) {
     change.reset();
     setGuide(name);
@@ -806,11 +826,37 @@ export default function Magazines({ admin }: { admin: boolean }) {
               );
             })}
           </div>
+          {older.length > 0 && (
+            <section aria-label="Back issues">
+              <h2>
+                Back issues <small>{older.length}</small>
+              </h2>
+              {years.map((year, index) => {
+                const id = publication + year;
+                const shown = openYears[id] ?? (index === 0 || !!term);
+                const rows = older.filter((i) => i.year === year);
+                return (
+                  <details key={id} className="mag-year" open={shown}>
+                    <summary
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setOpenYears((p) => ({ ...p, [id]: !shown }));
+                      }}
+                    >
+                      {year || "Undated"} <small>{rows.length}</small>
+                    </summary>
+                    {shown && <CatalogueIssues entries={rows} />}
+                  </details>
+                );
+              })}
+            </section>
+          )}
         </>
       )}
       {!(publication ? current : visible).length &&
         !previews.length &&
         !external.length &&
+        !older.length &&
         !catalogue &&
         !sources &&
         (loading ? (

@@ -53,6 +53,7 @@ from app.api import (
     list_writeback_review,
     listen,
     lists,
+    magazine_discovery,
     magazine_search,
     magazines,
     metadata,
@@ -245,6 +246,7 @@ def create_app() -> FastAPI:
     app.include_router(acquisition_selections.router, prefix="/api")
     app.include_router(reading_apps.router, prefix="/api")
     app.include_router(podcasts.router, prefix="/api")
+    app.include_router(magazine_discovery.router, prefix="/api")
     app.include_router(magazines.router, prefix="/api")
     app.include_router(magazine_search.router, prefix="/api")
     # Reading apps expect the catalogue at a short address, outside the browser session API.

@@ -14,6 +14,7 @@ export default function MagazineGuide({
   initial,
   fixed,
   genre,
+  genres = [],
   country,
   busy,
   error,
@@ -23,6 +24,7 @@ export default function MagazineGuide({
   initial: string;
   fixed: boolean;
   genre: string;
+  genres?: string[];
   country: string;
   busy: boolean;
   error?: string;
@@ -93,22 +95,25 @@ export default function MagazineGuide({
                 disabled={fixed && genre !== "Other"}
                 onChange={(e) => setCategory(e.target.value)}
               >
-                {[
-                  "Technology",
-                  "Science",
-                  "Comics",
-                  "Gaming",
-                  "Photography",
-                  "Motoring",
-                  "History",
-                  "Home & Garden",
-                  "Food & Drink",
-                  "Sport",
-                  "Business",
-                  "Entertainment",
-                  "Travel",
-                  "Other",
-                ].map((g) => (
+                {Array.from(
+                  new Set([
+                    "Technology",
+                    "Science",
+                    "Comics",
+                    "Gaming",
+                    "Photography",
+                    "Motoring",
+                    "History",
+                    "Home & Garden",
+                    "Food & Drink",
+                    "Sport",
+                    "Business",
+                    "Entertainment",
+                    "Travel",
+                    ...genres,
+                    "Other",
+                  ]),
+                ).map((g) => (
                   <option key={g}>{g}</option>
                 ))}
               </select>

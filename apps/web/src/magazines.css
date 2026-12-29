@@ -126,8 +126,9 @@
 .mag-filters select {
   min-width: 0;
 }
-.magazines .mag-show-all {
-  margin-top: 14px;
+.app-shell .magazines h2 button.mag-show-all {
+  margin: 0 0 0 auto;
+  min-height: 36px;
   padding: 6px 0;
   color: var(--accent);
   background: none;

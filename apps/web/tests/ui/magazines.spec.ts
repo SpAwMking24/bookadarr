@@ -1,5 +1,74 @@
 import { expect, test } from "../fixtures";
 test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
+test("genre shelves rank publications, expand independently and preserve filters", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.route("**/api/**", (route) => {
+    const path = decodeURIComponent(new URL(route.request().url()).pathname);
+    const genres = ["Food & Drink", "Home & Garden"];
+    const data: Record<string, unknown> = {
+      "/api/auth/me": {
+        user: {
+          id: "reader",
+          role: "admin",
+          display_name: "Reader",
+          onboarding_status: "complete",
+          permissions: [],
+        },
+        csrf_token: "test",
+      },
+      "/api/setup/onboarding": { status: "completed" },
+      "/api/requests": { items: [], total: 0 },
+      "/api/magazines/discovery": genres,
+      "/api/magazines/categories": {},
+      "/api/magazines/classification": {
+        "Food & Drink 5": { country: "Canada" },
+      },
+      "/api/magazines/discovery/Food & Drink/11": [
+        { label: "Previous", cover: "/old.jpg" },
+      ],
+    };
+    for (const genre of genres)
+      data["/api/magazines/discovery/" + genre] = Array.from(
+        { length: 12 },
+        (_, n) => ({
+          id: String(n),
+          name: genre + " " + n,
+          rank: n === 11 ? 1 : 1000,
+          label: "Latest",
+          cover: "",
+        }),
+      );
+    return route.fulfill({ json: data[path] ?? [] });
+  });
+  await page.goto("/magazines");
+  const food = page.getByRole("region", { name: "Food & Drink" });
+  const home = page.getByRole("region", { name: "Home & Garden" });
+  await expect(food.getByRole("article")).toHaveCount(10);
+  await expect(food.getByRole("article").first()).toContainText(
+    "Food & Drink 11",
+  );
+  await food.getByRole("button", { name: "View all" }).click();
+  await expect(food.getByRole("article")).toHaveCount(12);
+  await expect(home.getByRole("article")).toHaveCount(10);
+  await food
+    .getByRole("button", { name: "View issues of Food & Drink 11" })
+    .click();
+  await expect(
+    page.getByText("Previous", { exact: true }).last(),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Back to genres" }).click();
+  await food.getByRole("button", { name: "Show less" }).click();
+  await expect(food.getByRole("article")).toHaveCount(10);
+  await page.getByLabel("Country", { exact: true }).selectOption("Canada");
+  await expect(food.getByRole("article")).toHaveCount(1);
+  await expect(food.getByRole("button", { name: "View all" })).toHaveCount(0);
+  await expect(home).toHaveCount(0);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
+});
 for (const role of ["admin", "viewer"]) {
   test(role + " magazine shelf, filters and access", async ({ page }, info) => {
     const item = {

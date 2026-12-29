@@ -1,6 +1,10 @@
 # Magazines
 
-Choose a genre and country together, for example **Comics → United Kingdom**. Each publication shows its latest known issue. Select the cover to see its history, newest first. **Saved** and **Missing** compare listed issues against the shared shelf. Unknown countries appear under **Unclassified**.
+Browse shows up to ten publications per genre. **View all** expands one shelf and **Show less** collapses it. The count is the number of matching publications, not issues. Search and country filters apply before the ten-title limit. Unknown countries appear under **Unclassified**.
+
+Bookadarr prioritises titles from the [Newsstand bestseller list](https://www.newsstand.co.uk/bestsellers/), then built-in, saved and followed titles, then the remaining [genre listings](https://www.newsstand.co.uk/). This is not a sales chart for each genre. Listings are cached for six hours. If the directory is unavailable, saved titles and the built-in archives still work.
+
+Open a cover to browse available issue covers. These are previews, not full copies. Administrators can follow a title to check configured sources. **Saved** and **Missing** compare known downloadable issues against the shared shelf, not cover-only listings.
 
 ## Publication sources
 
@@ -20,7 +24,7 @@ Automatic downloads must be enabled and the worker running. Publisher checks run
 
 ## Find other magazines
 
-Browse starts with ten publications plus your saved titles and subscriptions. The external catalogues are search-only and return up to 20 results each per search. These results can be individual issues of the same publication.
+Google Books and Internet Archive are additional search-only catalogues and return up to 20 results each per search. These results can be individual issues of the same publication.
 
 Typing filters the shelf without sending searches elsewhere. Enter at least two characters and press Enter or choose **Search catalogues** to look up issues in [Google Books](https://developers.google.com/books/docs/v1/using) and the [Internet Archive Magazine Rack](https://archive.org/details/magazine_rack). Each service receives the submitted search text. Covers, dates, descriptions and previews depend on the issue and on regional availability. **Read sample** opens an eligible Google preview inside Bookadarr. **View issue** opens the provider page. A catalogue entry does not imply a downloadable file.
 

@@ -22,6 +22,13 @@ import MagazineGuide from "../components/MagazineGuide";
 import { areaLayout, useDisplayPreferences } from "../displayPreferences";
 import "../magazines.css";
 
+type Listing = {
+  name: string;
+  id: string;
+  label: string;
+  cover: string;
+  rank: number;
+};
 type Issue = {
   id: string;
   publication: string;
@@ -44,7 +51,13 @@ const archive = (name: string) =>
 const followUrl = (name: string) =>
   "/magazines/subscriptions/" + encodeURIComponent(name);
 const sort = new Intl.Collator("en", { numeric: true });
-function Cover({ issue, name }: { issue?: Issue; name: string }) {
+function Cover({
+  issue,
+  name,
+}: {
+  issue?: { title?: string; label?: string; cover?: string };
+  name: string;
+}) {
   return (
     <span className="mag-cover">
       <span className="earth-issue" aria-hidden="true">
@@ -86,6 +99,7 @@ export default function Magazines({ admin }: { admin: boolean }) {
   const [publication, setPublication] = useState("");
   const [genre, setGenre] = useState("");
   const [country, setCountry] = useState("");
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const directory = useQuery({
     queryKey: ["magazines", "classification"],
     queryFn: () =>
@@ -111,6 +125,26 @@ export default function Magazines({ admin }: { admin: boolean }) {
   });
   const groups = categories.data ?? {};
   const publishers = Object.values(groups).flat();
+  const discovery = useQuery({
+    queryKey: ["magazines", "discovery"],
+    queryFn: () => plainRequest<string[]>("/magazines/discovery"),
+    staleTime: 21600000,
+    retry: false,
+  });
+  const sections = discovery.data ?? [];
+  const shelves = useQueries({
+    queries: sections.map((g) => ({
+      queryKey: ["magazines", "discovery", g],
+      queryFn: () =>
+        plainRequest<Listing[]>(
+          "/magazines/discovery/" + encodeURIComponent(g),
+        ),
+      enabled: view === "Browse" && (!genre || genre === g || !!publication),
+      staleTime: 21600000,
+      retry: false,
+      refetchOnWindowFocus: false,
+    })),
+  });
   const subscriptions = useQuery({
     queryKey: ["magazines", "subscriptions"],
     queryFn: () => plainRequest<Subscription[]>("/magazines/subscriptions"),
@@ -225,29 +259,74 @@ export default function Magazines({ admin }: { admin: boolean }) {
     ...archives.flatMap((a) => a.data ?? []),
   ])
     rows.set(i.id, { ...i, cover: i.cover || saved.get(i.id)?.cover });
-  const titles = Array.from(
+  const local = Array.from(
     new Set([
       ...publishers,
       ...follows.map((s) => s.publication),
       ...[...rows.values()].map((i) => i.publication),
     ]),
   );
+  const known = new Map(local.map((n) => [n.toLowerCase(), n]));
+  const listings = new Map<string, Listing & { genre: string }>();
+  sections.forEach((g, index) => {
+    for (const row of shelves[index]?.data ?? []) {
+      const key = row.name.toLowerCase();
+      const name = known.get(key) ?? row.name;
+      known.set(key, name);
+      if (!listings.has(name)) listings.set(name, { ...row, genre: g });
+    }
+  });
+  const titles = Array.from(new Set([...local, ...listings.keys()]));
+  const localNames = new Set(local);
+  const selected = publishers.includes(publication)
+    ? undefined
+    : listings.get(publication);
+  const history = useQuery({
+    queryKey: ["magazines", "history", selected?.genre, selected?.id],
+    queryFn: () =>
+      plainRequest<Pick<Listing, "cover" | "label">[]>(
+        "/magazines/discovery/" +
+          encodeURIComponent(selected!.genre) +
+          "/" +
+          selected!.id,
+      ),
+    enabled: !!selected && view === "Browse",
+    staleTime: 21600000,
+    retry: false,
+  });
+  const previews =
+    selected && view === "Browse"
+      ? [selected, ...(history.data ?? [])].filter(
+          (x, i, a) =>
+            a.findIndex(
+              (y) => y.cover.split("/").pop() === x.cover.split("/").pop(),
+            ) === i &&
+            [publication, x.label]
+              .join(" ")
+              .toLowerCase()
+              .includes(term.toLowerCase()),
+        )
+      : [];
   const sub = (name: string) => follows.find((s) => s.publication === name);
   const group = (name: string) =>
     Object.keys(groups).find((k) => groups[k].includes(name)) ||
     sub(name)?.genre ||
     directory.data?.[name]?.genre ||
+    listings.get(name)?.genre ||
     "Other";
   const genres = Array.from(
-    new Set([...Object.keys(groups), ...titles.map(group)]),
+    new Set([...Object.keys(groups), ...sections, ...titles.map(group)]),
   );
   const available = (i: Issue) =>
     view === "Browse" || (view === "Saved") === saved.has(i.id);
   const matches = (s: string) => s.toLowerCase().includes(term.toLowerCase());
+  const byTitle = new Map<string, Issue[]>();
+  for (const i of rows.values()) {
+    if (!byTitle.has(i.publication)) byTitle.set(i.publication, []);
+    byTitle.get(i.publication)!.push(i);
+  }
   const issues = (name: string) =>
-    [...rows.values()]
-      .filter((i) => i.publication === name)
-      .sort((a, b) => sort.compare(b.title, a.title));
+    (byTitle.get(name) ?? []).sort((a, b) => sort.compare(b.title, a.title));
   const visible = titles
     .map((name) => ({ name, all: issues(name) }))
     .filter(
@@ -257,7 +336,9 @@ export default function Magazines({ admin }: { admin: boolean }) {
         (all.some(
           (i) => available(i) && matches([name, i.title, i.label].join(" ")),
         ) ||
-          (view === "Browse" && matches(name) && sub(name))),
+          (view === "Browse" &&
+            matches(name) &&
+            (sub(name) || listings.has(name)))),
     );
   const current = issues(publication).filter(
     (i) => available(i) && matches([publication, i.title, i.label].join(" ")),
@@ -266,7 +347,9 @@ export default function Magazines({ admin }: { admin: boolean }) {
   const loading =
     shelf.isPending ||
     categories.isPending ||
-    archives.some((a) => a.isPending);
+    archives.some((a) => a.isPending) ||
+    discovery.isFetching ||
+    shelves.some((s) => s.isFetching);
   function follow(name: string) {
     change.reset();
     setGuide(name);
@@ -366,6 +449,16 @@ export default function Magazines({ admin }: { admin: boolean }) {
       </div>
       <Notice error={categories.error} />
       <Notice error={directory.error} />
+      {view === "Browse" &&
+        !publication &&
+        (discovery.isError ||
+          shelves.some(
+            (s, i) => s.isError && (!genre || genre === sections[i]),
+          )) && (
+          <p className="muted">
+            Some magazine listings are unavailable. Refresh to try again.
+          </p>
+        )}
       <Notice error={shelf.error} />
       <Notice error={save.error} />
       {admin && <Notice error={subscriptions.error} />}
@@ -395,46 +488,102 @@ export default function Magazines({ admin }: { admin: boolean }) {
         )}
       {!publication ? (
         genres.map((g) => {
-          const books = visible.filter((t) => group(t.name) === g);
+          const rank = (n: string) =>
+            Math.min(
+              listings.get(n)?.rank ?? 3000,
+              localNames.has(n) ? 500 : 3000,
+            );
+          const books = visible
+            .filter((t) => group(t.name) === g)
+            .sort((a, b) => rank(a.name) - rank(b.name));
+          const limited = view === "Browse" && books.length > 10;
           return books.length ? (
             <section key={g} aria-label={g}>
               <h2>
                 {g}
                 <small>{books.length}</small>
+                {limited && (
+                  <button
+                    className="mag-show-all"
+                    aria-expanded={!!expanded[g]}
+                    aria-controls={"shelf-" + genres.indexOf(g)}
+                    onClick={() =>
+                      setExpanded((prev) => ({ ...prev, [g]: !prev[g] }))
+                    }
+                  >
+                    {expanded[g] ? "Show less" : "View all"}
+                  </button>
+                )}
               </h2>
-              <div className="mag-grid mag-shelf" {...grid}>
-                {books.map(({ name, all }) => {
-                  const issue = all[0],
-                    s = sub(name);
-                  return (
-                    <article key={name}>
-                      <button
-                        className="mag-open"
-                        aria-label={"View issues of " + name}
-                        onClick={() => open(name)}
-                      >
-                        <Cover name={name} issue={issue} />
-                        <span className="mag-name">
-                          <strong>{name}</strong>
-                          {issue && (
-                            <span>
-                              {issue.label && issue.label !== "Annual edition"
-                                ? issue.label
-                                : issue.title}
-                            </span>
-                          )}
-                          {s && <span className="mag-watch">{status(s)}</span>}
-                        </span>
-                      </button>
-                    </article>
-                  );
-                })}
+              <div
+                id={"shelf-" + genres.indexOf(g)}
+                className="mag-grid mag-shelf"
+                {...grid}
+              >
+                {(limited && !expanded[g] ? books.slice(0, 10) : books).map(
+                  ({ name, all }) => {
+                    const issue =
+                        view === "Browse" &&
+                        !publishers.includes(name) &&
+                        listings.has(name)
+                          ? { ...listings.get(name)!, title: "" }
+                          : (all[0] ?? { ...listings.get(name), title: "" }),
+                      s = sub(name);
+                    return (
+                      <article key={name}>
+                        <button
+                          className="mag-open"
+                          aria-label={"View issues of " + name}
+                          onClick={() => open(name)}
+                        >
+                          <Cover name={name} issue={issue} />
+                          <span className="mag-name">
+                            <strong>{name}</strong>
+                            {issue && (
+                              <span>
+                                {issue.label && issue.label !== "Annual edition"
+                                  ? issue.label
+                                  : issue.title}
+                              </span>
+                            )}
+                            {s && (
+                              <span className="mag-watch">{status(s)}</span>
+                            )}
+                          </span>
+                        </button>
+                      </article>
+                    );
+                  },
+                )}
               </div>
             </section>
           ) : null;
         })
       ) : (
         <>
+          {previews.length > 0 && (
+            <>
+              <h2>
+                Issue covers <small>{previews.length}</small>
+              </h2>
+              {admin && !watching && (
+                <p className="muted">
+                  Follow this title to check your sources for available issues.
+                </p>
+              )}
+              <Notice error={history.error} />
+              <div className="mag-grid" {...grid}>
+                {previews.map((i) => (
+                  <article key={i.cover}>
+                    <Cover name={publication} issue={i} />
+                    <div className="mag-name">
+                      <strong>{i.label || publication}</strong>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
           {current.length > 0 && (
             <h2>
               Issue history <small>{current.length}</small>
@@ -484,6 +633,7 @@ export default function Magazines({ admin }: { admin: boolean }) {
         </>
       )}
       {!(publication ? current : visible).length &&
+        !previews.length &&
         !catalogue &&
         !sources &&
         (loading ? (
@@ -494,8 +644,9 @@ export default function Magazines({ admin }: { admin: boolean }) {
       {admin && guide !== null && (
         <MagazineGuide
           initial={guide}
-          fixed={!!publication}
-          genre={publishers.includes(guide) ? group(guide) : genre || "Other"}
+          fixed={!!publication && !selected}
+          genres={sections}
+          genre={titles.includes(guide) ? group(guide) : genre || "Other"}
           country={
             directory.data?.[guide]?.country ||
             (country === "Unclassified" ? "" : country)

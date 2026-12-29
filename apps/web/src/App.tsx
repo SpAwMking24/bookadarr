@@ -695,6 +695,10 @@ function Shell({ auth }: { auth: Auth }) {
                   />
                   <Route path="/read/:assetId" element={<EbookReader />} />
                   <Route
+                    path="/read/magazine/:assetId"
+                    element={<EbookReader magazineUser={auth.user.id} />}
+                  />
+                  <Route
                     path="/listen/:assetId"
                     element={<AudiobookPlayer />}
                   />

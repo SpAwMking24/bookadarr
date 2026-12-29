@@ -6,6 +6,12 @@ Bookadarr prioritises titles from the [Newsstand bestseller list](https://www.ne
 
 Open a cover to browse available issue covers. These are previews, not full copies. Administrators can follow a title to check configured sources. **Saved** and **Missing** compare known downloadable issues against the shared shelf, not cover-only listings.
 
+## Read a saved issue
+
+Select **Read** to open a saved magazine or converted comic in the built-in ebook reader. Use the arrows, page list or progress slider to move through the issue. Under **Appearance**, choose **Fit page** to see the whole page or **Fit width** for larger text. Magazine layouts preserve the printed design, so font changes are not available.
+
+Bookadarr renders one page at a time on the server. Reading positions are saved separately for each account in this browser when local storage is available. They do not sync across devices. **Back** returns to the publication. The download icon still saves the PDF.
+
 ## Publication sources
 
 - **Technology:** [HackSpace](https://magazine.raspberrypi.com/hackspace/issues), [PCLinuxOS Magazine](https://www.pclosmag.com/pdf.html), [Paged Out!](https://pagedout.institute/?page=issues.php) and the Computer History Museum's [Core](https://computerhistory.org/past-core-issues/).
@@ -44,4 +50,4 @@ Use the original filenames for matching: `HackSpace/Issue 81.pdf` or `NASA Spino
 
 Inspired by [Reading Discovery Manager](https://github.com/ItsNoted/RDM). Bookadarr reads the public publisher archives directly. Browsing uses a six-hour cache; subscription checks request fresh listings. Covers load from publisher sites. Publisher terms apply. Saved files remain available when a publisher is unreachable.
 
-Downloads have a 250 MiB limit and require 500 MiB free space. For manual publisher saves, wait for **Read** before leaving the page.
+Downloads have a 250 MiB limit and require 500 MiB free space. For manual publisher saves, wait for **Read** before leaving the page. The reader supports PDFs up to 250 MiB and 5,000 pages. For larger local files, use the download icon.

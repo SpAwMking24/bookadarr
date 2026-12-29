@@ -1,5 +1,60 @@
 import { expect, test } from "../fixtures";
 test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
+test("magazine pages use the built-in reader and resume locally", async ({
+  page,
+}) => {
+  const calls: string[] = [];
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    calls.push(path);
+    if (path.includes("/two/pages/"))
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="teal"/></svg>',
+      });
+    const data: Record<string, unknown> = {
+      "/api/auth/me": {
+        user: {
+          id: "reader",
+          role: "viewer",
+          display_name: "Reader",
+          onboarding_status: "complete",
+          permissions: [],
+        },
+        csrf_token: "test",
+      },
+      "/api/setup/onboarding": { status: "completed" },
+      "/api/requests": { items: [], total: 0 },
+      "/api/magazines/two/reader": {
+        publication: "Beano",
+        title: "Issue 12",
+        pages: 3,
+      },
+      "/api/magazines": [
+        { id: "two", publication: "Beano", title: "Issue 12" },
+      ],
+      "/api/magazines/categories": {},
+      "/api/magazines/classification": {},
+    };
+    return route.fulfill({ json: data[path] ?? [] });
+  });
+  await page.goto("/read/magazine/two");
+  await expect(page.locator("foliate-view")).toHaveCount(1);
+  await expect(page.getByText("Page 1 of 3")).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByText("Page 2 of 3")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Page 2 of 3")).toBeVisible();
+  await page.getByRole("button", { name: "Appearance settings" }).click();
+  await page.getByRole("button", { name: "Fit width" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Table of contents" }).click();
+  await page.getByRole("button", { name: "Page 3", exact: true }).click();
+  await expect(page.getByText("Page 3 of 3")).toBeVisible();
+  await page.getByRole("link", { name: "Back to magazines" }).click();
+  await expect(page.getByRole("heading", { name: "Beano" })).toBeVisible();
+  expect(calls.some((p) => p.includes("/reader/assets/"))).toBe(false);
+});
 test("genre shelves rank publications, expand independently and preserve filters", async ({
   page,
 }) => {
@@ -266,7 +321,7 @@ for (const role of ["admin", "viewer"]) {
     await open("NASA Spinoff").click();
     await expect(
       page.getByRole("link", { name: "Read", exact: true }),
-    ).toHaveAttribute("href", "/api/magazines/two/file");
+    ).toHaveAttribute("href", "/read/magazine/two");
     await back();
     await page.getByLabel("Genre", { exact: true }).selectOption("");
     await open("HackSpace").click();

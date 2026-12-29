@@ -2,6 +2,8 @@
 
 ## 1.1.1 · 29 December 2026
 
+- Open saved magazines and comics in the built-in ebook reader. Choose Fit page or Fit width, jump to a page and resume in the same browser.
+
 - Browse 23 magazine genres, with up to ten cover picks per shelf. View all expands a single genre without clearing your filters. Open a cover for available back issues or follow the publication.
 
 - Filter magazine shelves by genre and country. Open the latest cover for issue history. UK Comics includes Beano, 2000 AD and Phoenix Weekly.

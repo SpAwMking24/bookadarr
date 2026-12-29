@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import {
   useMutation,
   useQueries,
@@ -96,7 +97,10 @@ export default function Magazines({ admin }: { admin: boolean }) {
   const [catalogue, setCatalogue] = useState("");
   const [sources, setSources] = useState("");
   const [view, setView] = useState("Browse");
-  const [publication, setPublication] = useState("");
+  const location = useLocation();
+  const [publication, setPublication] = useState<string>(
+    location.state?.publication || "",
+  );
   const [genre, setGenre] = useState("");
   const [country, setCountry] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -601,10 +605,10 @@ export default function Magazines({ admin }: { admin: boolean }) {
                   </div>
                   {saved.has(i.id) ? (
                     <div className="mag-links">
-                      <a href={url} target="_blank" rel="noreferrer">
+                      <Link to={"/read/magazine/" + i.id}>
                         <BookOpen size={15} />
                         Read
-                      </a>
+                      </Link>
                       <a
                         href={url}
                         download={publication + " " + i.title + ".pdf"}

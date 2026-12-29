@@ -22,6 +22,8 @@ import {
   saveReadingProgress,
 } from "../api/reader";
 import { Loading } from "../components";
+import { magazineBook, magazineInfo } from "../api/magazineReader";
+import type { ReaderBook } from "../api/reader";
 import "../reader.css";
 
 import {
@@ -418,8 +420,17 @@ function PageCurlEdges({
   );
 }
 
-export default function EbookReader() {
+export default function EbookReader({
+  magazineUser,
+}: {
+  magazineUser?: string;
+}) {
   const { assetId = "" } = useParams();
+  const magazine = magazineUser !== undefined;
+  const positionKey = magazine
+    ? "magazine-page:" + magazineUser + ":" + assetId
+    : "";
+  const [zoom, setZoom] = useState("fit-page");
   const cache = useQueryClient();
   const [prefs, setPrefs] = useState<ReaderPrefs>(loadPrefs);
   const [tocOpen, setTocOpen] = useState(false);
@@ -446,11 +457,18 @@ export default function EbookReader() {
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
 
-  const book = useQuery({
-    queryKey: ["reader-book", assetId],
+  const book = useQuery<ReaderBook & { pages?: number }>({
+    queryKey: magazine
+      ? ["magazine-reader", positionKey]
+      : ["reader-book", assetId],
     enabled: !!assetId,
-    queryFn: ({ signal }) => fetchReaderBook(assetId, signal),
-    staleTime: 60_000,
+    queryFn: ({ signal }) =>
+      magazine
+        ? magazineInfo(assetId, positionKey)
+        : fetchReaderBook(assetId, signal),
+    staleTime: magazine ? Infinity : 60_000,
+    gcTime: magazine ? 0 : undefined,
+    retry: magazine ? false : undefined,
   });
 
   useEffect(() => {
@@ -475,6 +493,11 @@ export default function EbookReader() {
   useEffect(() => {
     if (bookReady) applyAppearance(viewRef.current, prefs);
   }, [bookReady, prefs, applyAppearance]);
+
+  useEffect(() => {
+    if (magazine && bookReady)
+      viewRef.current?.renderer.setAttribute("zoom", zoom);
+  }, [bookReady, magazine, zoom]);
 
   const flushProgress = useCallback(
     (keepalive = false) => {
@@ -507,6 +530,8 @@ export default function EbookReader() {
     let cancelled = false;
     const controller = new AbortController();
     const mount = mountRef.current;
+    const pages = book.data.pages;
+    const fixed = pages ? magazineBook(assetId, pages) : null;
 
     setBookReady(false);
     setRenderError(null);
@@ -519,11 +544,13 @@ export default function EbookReader() {
     async function load() {
       try {
         await import("foliate-js/view.js");
-        const file = await fetchReaderFile(
-          book.data!.asset_id,
-          book.data!.filename,
-          controller.signal,
-        );
+        const file =
+          fixed ??
+          (await fetchReaderFile(
+            book.data!.asset_id,
+            book.data!.filename,
+            controller.signal,
+          ));
         if (cancelled) return;
 
         mount.innerHTML = "";
@@ -535,7 +562,7 @@ export default function EbookReader() {
 
         const onRelocate = (event: Event) => {
           const detail = (event as CustomEvent<FoliateRelocateDetail>).detail;
-          if (!detail) return;
+          if (!detail || fixed) return;
           const nextFraction = Number.isFinite(detail.fraction)
             ? Math.min(1, Math.max(0, detail.fraction))
             : 0;
@@ -558,9 +585,31 @@ export default function EbookReader() {
         };
 
         const onLoad = (event: Event) => {
-          const detail = (event as CustomEvent<{ doc?: Document }>).detail;
+          const detail = (
+            event as CustomEvent<{ doc?: Document; index: number }>
+          ).detail;
           const doc = detail?.doc;
-          if (!doc) return;
+          if (!doc || cancelled) return;
+          if (pages) {
+            if (!doc.images[0]?.naturalWidth) {
+              setRenderError(
+                "Could not load this page. Try again or download the PDF.",
+              );
+              return;
+            }
+            setRenderError(null);
+            setChapter("Page " + (detail.index + 1) + " of " + pages);
+            setActiveHref("page-" + (detail.index + 1));
+            setFraction(pages === 1 ? 1 : detail.index / (pages - 1));
+            try {
+              localStorage.setItem(
+                positionKey,
+                JSON.stringify({ page: detail.index + 1 }),
+              );
+            } catch {
+              /* Storage is optional. */
+            }
+          }
           doc.addEventListener("keydown", (keyEvent) => {
             if (keyEvent.key === "ArrowRight" || keyEvent.key === "PageDown") {
               keyEvent.preventDefault();
@@ -616,8 +665,9 @@ export default function EbookReader() {
         viewRef.current = null;
       }
       mount.innerHTML = "";
+      fixed?.destroy();
     };
-  }, [book.data, applyAppearance, flushProgress]);
+  }, [book.data, applyAppearance, flushProgress, assetId, positionKey]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -657,9 +707,11 @@ export default function EbookReader() {
     }
   };
 
-  const backHref = book.data?.work_id
-    ? `/books/${book.data.work_id}`
-    : "/library";
+  const backHref = magazine
+    ? "/magazines"
+    : book.data?.work_id
+      ? `/books/${book.data.work_id}`
+      : "/library";
   const pct = Math.round(fraction * 100);
 
   return (
@@ -669,20 +721,26 @@ export default function EbookReader() {
       data-theme={prefs.theme}
       style={paletteStyle(prefs.theme)}
       role="application"
-      aria-label="Ebook reader"
+      aria-label={magazine ? "Magazine reader" : "Ebook reader"}
     >
       <header className="ebook-reader-topbar">
         <div className="ebook-reader-brand">
           <Link
             to={backHref}
+            state={
+              magazine ? { publication: book.data?.authors[0] } : undefined
+            }
             className="ebook-reader-icon-btn"
-            aria-label="Back to book"
+            aria-label={magazine ? "Back to magazines" : "Back to book"}
           >
             <ArrowLeft size={18} aria-hidden="true" />
             <span>Back</span>
           </Link>
           <div className="ebook-reader-titles">
-            <strong>{book.data?.title || "Loading book…"}</strong>
+            <strong>
+              {book.data?.title ||
+                (magazine ? "Loading issue…" : "Loading book…")}
+            </strong>
             <span>
               {chapter ||
                 (book.data?.authors.length
@@ -732,7 +790,7 @@ export default function EbookReader() {
       </header>
 
       <main className="ebook-reader-stage">
-        {prefs.flow === "paginated" && bookReady && (
+        {(magazine || prefs.flow === "paginated") && bookReady && (
           <button
             type="button"
             className="ebook-reader-nav-edge prev"
@@ -745,7 +803,7 @@ export default function EbookReader() {
 
         <div ref={mountRef} className="ebook-reader-canvas" />
 
-        {prefs.flow === "paginated" && bookReady && (
+        {(magazine || prefs.flow === "paginated") && bookReady && (
           <button
             type="button"
             className="ebook-reader-nav-edge next"
@@ -757,7 +815,9 @@ export default function EbookReader() {
         )}
 
         <PageCurlEdges
-          active={prefs.curl && prefs.flow === "paginated" && bookReady}
+          active={
+            prefs.curl && (magazine || prefs.flow === "paginated") && bookReady
+          }
           palette={THEME_PALETTE[prefs.theme]}
           next={() => void viewRef.current?.next()}
           prev={() => void viewRef.current?.prev()}
@@ -791,7 +851,7 @@ export default function EbookReader() {
         {(book.isPending || (!bookReady && !renderError && !book.error)) && (
           <div className="ebook-reader-state" role="status">
             <Loading />
-            <p>Opening ebook…</p>
+            <p>{magazine ? "Opening issue…" : "Opening ebook…"}</p>
           </div>
         )}
 
@@ -804,7 +864,7 @@ export default function EbookReader() {
                   : "Could not load this ebook.")}
             </p>
             <Link to={backHref} className="button-link">
-              Return to library
+              {magazine ? "Return to magazines" : "Return to library"}
             </Link>
           </div>
         )}
@@ -869,82 +929,101 @@ export default function EbookReader() {
               />
             </div>
 
-            <div className="ebook-reader-setting">
-              <span className="ebook-reader-setting-label">Text size</span>
-              <div className="ebook-reader-size-row">
-                <button
-                  type="button"
-                  aria-label="Decrease text size"
-                  disabled={prefs.fontSize <= 80}
-                  onClick={() =>
-                    setPrefs((p) => ({
-                      ...p,
-                      fontSize: Math.max(80, p.fontSize - 10),
-                    }))
-                  }
-                >
-                  A−
-                </button>
-                <span>{prefs.fontSize}%</span>
-                <button
-                  type="button"
-                  aria-label="Increase text size"
-                  disabled={prefs.fontSize >= 180}
-                  onClick={() =>
-                    setPrefs((p) => ({
-                      ...p,
-                      fontSize: Math.min(180, p.fontSize + 10),
-                    }))
-                  }
-                >
-                  A+
-                </button>
+            {magazine ? (
+              <div className="ebook-reader-setting">
+                <span className="ebook-reader-setting-label">Page size</span>
+                <div className="ebook-reader-segmented">
+                  {["fit-page", "fit-width"].map((z) => (
+                    <button
+                      key={z}
+                      type="button"
+                      aria-pressed={zoom === z}
+                      onClick={() => setZoom(z)}
+                    >
+                      {z === "fit-page" ? "Fit page" : "Fit width"}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="ebook-reader-setting">
+                  <span className="ebook-reader-setting-label">Text size</span>
+                  <div className="ebook-reader-size-row">
+                    <button
+                      type="button"
+                      aria-label="Decrease text size"
+                      disabled={prefs.fontSize <= 80}
+                      onClick={() =>
+                        setPrefs((p) => ({
+                          ...p,
+                          fontSize: Math.max(80, p.fontSize - 10),
+                        }))
+                      }
+                    >
+                      A−
+                    </button>
+                    <span>{prefs.fontSize}%</span>
+                    <button
+                      type="button"
+                      aria-label="Increase text size"
+                      disabled={prefs.fontSize >= 180}
+                      onClick={() =>
+                        setPrefs((p) => ({
+                          ...p,
+                          fontSize: Math.min(180, p.fontSize + 10),
+                        }))
+                      }
+                    >
+                      A+
+                    </button>
+                  </div>
+                </div>
 
-            <div className="ebook-reader-setting">
-              <span className="ebook-reader-setting-label">Font</span>
-              <div className="ebook-reader-segmented">
-                {(
-                  [
-                    ["publisher", "Book"],
-                    ["serif", "Serif"],
-                    ["sans", "Sans"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={prefs.font === value}
-                    onClick={() => setPrefs((p) => ({ ...p, font: value }))}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
+                <div className="ebook-reader-setting">
+                  <span className="ebook-reader-setting-label">Font</span>
+                  <div className="ebook-reader-segmented">
+                    {(
+                      [
+                        ["publisher", "Book"],
+                        ["serif", "Serif"],
+                        ["sans", "Sans"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={prefs.font === value}
+                        onClick={() => setPrefs((p) => ({ ...p, font: value }))}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-            <div className="ebook-reader-setting">
-              <span className="ebook-reader-setting-label">Layout</span>
-              <div className="ebook-reader-segmented">
-                {(
-                  [
-                    ["paginated", "Pages"],
-                    ["scrolled", "Scroll"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={prefs.flow === value}
-                    onClick={() => setPrefs((p) => ({ ...p, flow: value }))}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
+                <div className="ebook-reader-setting">
+                  <span className="ebook-reader-setting-label">Layout</span>
+                  <div className="ebook-reader-segmented">
+                    {(
+                      [
+                        ["paginated", "Pages"],
+                        ["scrolled", "Scroll"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={prefs.flow === value}
+                        onClick={() => setPrefs((p) => ({ ...p, flow: value }))}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
             <div className="ebook-reader-setting">
               <span className="ebook-reader-setting-label">Page turn</span>
               <div className="ebook-reader-segmented">
@@ -958,7 +1037,7 @@ export default function EbookReader() {
                     key={label}
                     type="button"
                     aria-pressed={prefs.curl === value}
-                    disabled={prefs.flow !== "paginated"}
+                    disabled={!magazine && prefs.flow !== "paginated"}
                     onClick={() => setPrefs((p) => ({ ...p, curl: value }))}
                   >
                     {label}
@@ -991,7 +1070,11 @@ export default function EbookReader() {
             onChange={(event) => {
               const next = Number(event.target.value) / 1000;
               setFraction(next);
-              void viewRef.current?.goToFraction(next);
+              if (book.data?.pages)
+                void viewRef.current?.goTo(
+                  Math.round(next * (book.data.pages - 1)),
+                );
+              else void viewRef.current?.goToFraction(next);
             }}
           />
           <span className="ebook-reader-pct">{pct}%</span>

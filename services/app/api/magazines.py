@@ -587,6 +587,81 @@ def cover(uid: str, user: CurrentUser):
     )
 
 
+@lru_cache(maxsize=128)
+def page_count(path, modified):
+    with _render_slots:
+        try:
+            result = subprocess.run(
+                ["pdfinfo", str(path)],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+                check=True,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise HTTPException(
+                422, "Could not read this magazine. Try downloading the PDF."
+            ) from exc
+    match = re.search(rb"^Pages:\s+(\d+)", result.stdout, re.M)
+    if not match or not 1 <= int(match[1]) <= 5000:
+        raise HTTPException(422, "Unsupported magazine page count.")
+    return int(match[1])
+
+
+def reader_issue(uid):
+    path = shelf().get(uid)
+    if not path:
+        raise HTTPException(404, "Magazine not found.")
+    stat = path.stat()
+    if stat.st_size > LIMIT:
+        raise HTTPException(
+            413, "This issue is too large for the reader. Download the PDF instead."
+        )
+    return path, page_count(path, stat.st_mtime_ns)
+
+
+@router.get("/{uid}/reader")
+def reader(uid: str, user: CurrentUser):
+    path, pages = reader_issue(uid)
+    return {"publication": path.parent.name, "title": path.stem, "pages": pages}
+
+
+@router.get("/{uid}/pages/{number}")
+def reader_page(uid: str, number: int, user: CurrentUser):
+    path, pages = reader_issue(uid)
+    if not 1 <= number <= pages:
+        raise HTTPException(404, "Page not found.")
+    with _render_slots:
+        try:
+            jpeg = subprocess.run(
+                [
+                    "pdftoppm",
+                    "-f",
+                    str(number),
+                    "-l",
+                    str(number),
+                    "-singlefile",
+                    "-scale-to",
+                    "2200",
+                    "-jpeg",
+                    "-jpegopt",
+                    "quality=88",
+                    str(path),
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+                check=True,
+            ).stdout
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise HTTPException(422, "Unable to render this page.") from exc
+    if not jpeg.startswith(b"\xff\xd8"):
+        raise HTTPException(422, "Unable to render this page.")
+    return Response(
+        jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"}
+    )
+
+
 @router.get("/{uid}/file")
 def read(uid: str, user: CurrentUser):
     path = shelf().get(uid)

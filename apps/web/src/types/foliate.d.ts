@@ -30,7 +30,13 @@ declare module "foliate-js/view.js" {
       dir?: string;
     };
     renderer: FoliateRenderer;
-    open: (target: File | Blob | string) => Promise<void>;
+    open: (
+      target:
+        | File
+        | Blob
+        | string
+        | ReturnType<typeof import("../api/magazineReader").magazineBook>,
+    ) => Promise<void>;
     init: (options: {
       lastLocation?: string;
       showTextStart?: boolean;

@@ -39,6 +39,15 @@ def test_cbz_pages(tmp_path, monkeypatch):
     pages = PdfReader(mag.ROOT / "Beano" / "Issue 12.pdf").pages
     assert len(pages) == 3
     assert pages[0].mediabox.width < pages[1].mediabox.width < pages[2].mediabox.width
+    import shutil
+
+    if shutil.which("pdfinfo") and shutil.which("pdftoppm"):
+        uid = next(iter(mag.shelf()))
+        assert mag.reader(uid, None)["pages"] == 3
+        assert mag.reader_page(uid, 2, None).body.startswith(b"\xff\xd8")
+        with pytest.raises(mag.HTTPException) as err:
+            mag.reader_page(uid, 4, None)
+        assert err.value.status_code == 404
 
 
 @pytest.mark.parametrize(

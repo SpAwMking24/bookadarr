@@ -1,5 +1,6 @@
 import { Check, Image, LockKeyhole, Pencil, RefreshCw } from "lucide-react";
 import { languageName } from "../components/LanguageSelect";
+import { bookDescription } from "../bookDescription";
 import { usePagedQuery } from "../hooks/usePagedQuery";
 import InfiniteScroll from "../components/InfiniteScroll";
 import { useEffect, useState } from "react";
@@ -263,7 +264,7 @@ export default function BookMetadata({
                   )}
                 </summary>
                 <p className="reader-prose">
-                  {work.description ||
+                  {bookDescription(work.description) ||
                     (admin
                       ? "No description yet. Edit details to add one."
                       : "No description available.")}

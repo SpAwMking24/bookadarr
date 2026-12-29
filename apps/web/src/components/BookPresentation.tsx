@@ -5,6 +5,7 @@ import { Heart, Pencil } from "lucide-react";
 import type { Work } from "../api/client";
 import type { components } from "../api/schema";
 import BookCover from "./BookCover";
+import { bookDescription } from "../bookDescription";
 import BookPreview, { AudioSample, SampleBook } from "./BookPreview";
 
 type ReaderDetails = components["schemas"]["ReaderDetails"];
@@ -128,7 +129,7 @@ export function BookHero({
   const splitTitle = longTitle && colon > 5 && colon < 90;
   const headline = splitTitle ? title.slice(0, colon) : title;
   const subtitle = splitTitle ? title.slice(colon + 2) : null;
-  const blurb = description || work?.description || null;
+  const blurb = bookDescription(description || work?.description);
   const coverWrap = useRef<HTMLDivElement>(null);
   const fitTitle = useFitLine<HTMLHeadingElement>([headline], 9);
   const fitSeries = useFitLine<HTMLDivElement>([series], 8);

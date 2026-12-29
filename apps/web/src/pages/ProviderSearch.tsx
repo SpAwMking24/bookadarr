@@ -1,4 +1,5 @@
 import SectionSearch from "../components/SectionSearch";
+import { bookDescription } from "../bookDescription";
 import SuggestInput, { suggestDiscover } from "../components/SuggestInput";
 import BookSearchInput from "../components/BookSearchInput";
 import InfiniteScroll from "../components/InfiniteScroll";
@@ -517,7 +518,7 @@ export function Preview({
           <h2>{book.title}</h2>
           <p>{(book.authors || []).join(", ")}</p>
           <p className="description">
-            {book.description || "No description provided."}
+            {bookDescription(book.description) || "No description provided."}
           </p>
           {(book.series || []).length > 0 && (
             <p className="muted">

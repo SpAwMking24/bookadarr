@@ -148,6 +148,7 @@
   line-height: 1.6;
 }
 .bs-description {
+  white-space: pre-line;
   font-size: 15px;
   display: -webkit-box;
   -webkit-line-clamp: 6;

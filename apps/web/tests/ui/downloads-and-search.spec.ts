@@ -305,7 +305,7 @@ test("book suggestions preview without adding, preserve focus and honour ownersh
           book: {
             ...book,
             description:
-              "A mysterious force in the Pacific leads Dirk Pitt to a remote island and a dangerous discovery.",
+              "<p><b>A <i>New York Times</i> bestseller</b><br />Ships &amp; mysteries</p><script>unwanted()</script><p>A mysterious force in the Pacific.</p>",
             series: [{ name: "Dirk Pitt", position: "13" }],
             editions: [
               {
@@ -339,6 +339,9 @@ test("book suggestions preview without adding, preserve focus and honour ownersh
     } else await list.getByRole("option").first().click();
     const dialog = page.getByRole("dialog", { name: "Book preview" });
     await expect(dialog).toContainText("Dirk Pitt #13");
+    expect(await dialog.locator(".bs-description").textContent()).toBe(
+      "A New York Times bestseller\nShips & mysteries\nA mysterious force in the Pacific.",
+    );
     await expect(dialog).toContainText("12h 43m");
     await expect(dialog.getByRole("button", { name: "Add ebook" })).toHaveCount(
       0,

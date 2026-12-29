@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { bookDescription } from "../bookDescription";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Search } from "lucide-react";
 import { api, result, type Work } from "../api/client";
@@ -117,7 +118,9 @@ export default function BookMatch({
                       .join(" · ")}
                   </small>
                   {book.description && (
-                    <p className="book-match-description">{book.description}</p>
+                    <p className="book-match-description">
+                      {bookDescription(book.description)}
+                    </p>
                   )}
                   {admin &&
                     (match.data?.status === "matched" ? (

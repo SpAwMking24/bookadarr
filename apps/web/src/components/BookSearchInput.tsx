@@ -22,6 +22,7 @@ import { api, result } from "../api/client";
 import type { components } from "../api/schema";
 import { coverImage } from "../coverImages";
 import BookDialog from "./BookDialog";
+import { bookDescription } from "../bookDescription";
 import QuickAdd from "./QuickAdd";
 import "./book-search.css";
 
@@ -75,8 +76,9 @@ function Preview({ match, close }: { match: Match; close: () => void }) {
     (e) => e.medium === "audio" && (e.runtime_minutes || e.narrators?.length),
   );
   const minutes = audio?.runtime_minutes;
-  const description =
-    book.description || work?.description || match.book.description;
+  const description = bookDescription(
+    book.description || work?.description || match.book.description,
+  );
   const year =
     book.publication_year ||
     match.book.publication_year ||

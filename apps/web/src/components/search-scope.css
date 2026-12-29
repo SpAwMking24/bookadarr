@@ -73,12 +73,106 @@
 .combined-results .section-heading h2 {
   margin: 0;
 }
-.combined-results .search-more {
-  display: block;
-  margin: 14px auto;
+.combined-results .search-count {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.combined-results .search-count button {
+  font-size: 12px;
+  padding: 5px 10px;
+  min-height: 30px;
 }
 .combined-results .mag-lookup {
   margin: 0;
+}
+.combined-results {
+  --result-shape: 2 / 3;
+}
+.combined-results[data-shape="square"] {
+  --result-shape: 1;
+}
+.combined-results
+  .explore-books
+  :is(.book-cover, .mag-cover, .mag-access, .podcast-art) {
+  aspect-ratio: var(--result-shape);
+}
+.combined-results .recording-card .book-cover img,
+.combined-results .explore-books .podcast-art,
+.combined-results .explore-books .mag-cover img {
+  object-fit: contain;
+  background-color: var(--surface-2, var(--surface));
+}
+.combined-results .explore-books .podcast-art,
+.combined-results .explore-books .mag-cover {
+  border-radius: 3px 8px 8px 3px;
+}
+.combined-results .explore-books.mag-shelf article {
+  position: relative;
+  min-width: 0;
+}
+.app-shell .combined-results .explore-books :is(.mag-open, .podcast-card) {
+  gap: 0;
+}
+.combined-results
+  .explore-books
+  :is(
+    .mag-name strong,
+    .mag-name span,
+    .podcast-card strong,
+    .podcast-card small
+  ) {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.combined-results .explore-books :is(.mag-name strong, .podcast-card strong) {
+  font-size: 14px;
+  font-weight: 700;
+  margin-top: 10px;
+}
+.combined-results .explore-books :is(.mag-name span, .podcast-card small) {
+  font-size: 12px;
+}
+.combined-results .explore-books .podcast-card small {
+  margin-top: 3px;
+}
+.recording-card .recording-action {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  z-index: 4;
+  max-width: calc(100% - 10px);
+}
+.app-shell .recording-action :is(.hero-button, .result-state) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 16px;
+  padding: 5px 7px;
+  font-size: 11px;
+  white-space: normal;
+}
+.app-shell .recording-action .hero-button:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+@media (max-width: 720px) {
+  .combined-results .explore-books :is(.mag-name strong, .podcast-card strong) {
+    font-size: 12px;
+    margin-top: 6px;
+  }
+  .combined-results .explore-books :is(.mag-name span, .podcast-card small) {
+    font-size: 11px;
+  }
 }
 @media (max-width: 720px) {
   .search-types summary span {

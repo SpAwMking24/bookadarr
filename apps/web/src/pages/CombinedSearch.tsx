@@ -14,7 +14,7 @@ import MagazineSearch from "../components/MagazineSearch";
 import Cover from "../components/MagazineCover";
 import type { components } from "../api/schema";
 import { PodcastGrid } from "../components/PodcastDiscover";
-import { areaLayout, useDisplayPreferences } from "../displayPreferences";
+import { useDisplayPreferences } from "../displayPreferences";
 import { hasWords } from "../magazineResults";
 import "../magazines.css";
 
@@ -22,6 +22,7 @@ export default function CombinedSearch({ admin }: { admin: boolean }) {
   const [params] = useSearchParams();
   const q = params.get("q")?.trim() || "";
   const { selected } = useScope();
+  const { ebookShape } = useDisplayPreferences();
   const ebook = selected.includes("ebook"),
     audio = selected.includes("audio");
   const local = useQuery({
@@ -52,13 +53,13 @@ export default function CombinedSearch({ admin }: { admin: boolean }) {
           Enter a title, author, ISBN or show name.
         </Empty>
       ) : (
-        <div className="combined-results" key={q}>
+        <div className="combined-results" data-shape={ebookShape} key={q}>
           {!!works.length && (
             <section>
               <div className="section-heading">
                 <h2>In your catalog</h2>
               </div>
-              <div className="book-grid">
+              <div className="explore-books">
                 {works.map((work) => (
                   <BookCard key={work.id} work={work} />
                 ))}
@@ -87,7 +88,7 @@ function Books({
   type Provider = "automatic" | components["schemas"]["BookData"]["provider"];
   const provider = audio ? "audible" : "automatic";
   const title = audio ? "Audiobooks" : "Ebooks";
-  const [limit, setLimit] = useState(audio ? 3 : 6);
+  const [limit, setLimit] = useState(6);
   const search = useInfiniteQuery({
     queryKey: ["provider-search", q, provider],
     initialPageParam: {
@@ -124,6 +125,23 @@ function Books({
     });
   const shown = items.slice(0, limit);
   const correction = pages[0]?.did_you_mean;
+  const controls = (
+    <div className="search-count">
+      {!!items.length && <span className="count">{items.length} loaded</span>}
+      {(items.length > limit || search.hasNextPage) && !search.isError && (
+        <button
+          aria-label={"More " + title.toLowerCase()}
+          disabled={search.isFetching}
+          onClick={() => {
+            if (items.length <= limit) void search.fetchNextPage();
+            setLimit((n) => n + 12);
+          }}
+        >
+          More
+        </button>
+      )}
+    </div>
+  );
   return (
     <section aria-label={title}>
       {correction && (
@@ -136,14 +154,15 @@ function Books({
       )}
       {!audio && <SearchAuthors authors={matchingAuthors(q, items)} />}
       {audio || !shown.length ? (
-        <div className="section-heading">
+        <div className="section-heading discovery-heading">
           <h2>{title}</h2>
+          {controls}
         </div>
       ) : (
         <DiscoveryShelf
           grid
           medium="ebook"
-          controls={<span className="count">{items.length} loaded</span>}
+          controls={controls}
           shelf={
             {
               title,
@@ -161,22 +180,24 @@ function Books({
           }
         />
       )}
-      {audio && (
-        <div className="result-list">
+      {audio && !!shown.length && (
+        <ul className="explore-books" aria-label={title}>
           {shown.map((book) => (
-            <SearchResultRow
-              key={book.external_id}
-              book={book}
-              known={known[book.external_id]}
-              format="audio"
-              to={
-                "/discover/books/audible/" +
-                encodeURIComponent(book.external_id)
-              }
-              state={{ search: "/search?q=" + encodeURIComponent(q) }}
-            />
+            <li key={book.external_id}>
+              <SearchResultRow
+                card
+                book={book}
+                known={known[book.external_id]}
+                format="audio"
+                to={
+                  "/discover/books/audible/" +
+                  encodeURIComponent(book.external_id)
+                }
+                state={{ search: "/search?q=" + encodeURIComponent(q) }}
+              />
+            </li>
           ))}
-        </div>
+        </ul>
       )}
       {search.isError ? (
         <p role="alert">
@@ -196,18 +217,6 @@ function Books({
       ) : items.length === 0 ? (
         <p className="muted">No additional matches</p>
       ) : null}
-      {(items.length > limit || search.hasNextPage) && !search.isError && (
-        <button
-          className="search-more"
-          disabled={search.isFetching}
-          onClick={() => {
-            if (items.length <= limit) void search.fetchNextPage();
-            setLimit((n) => n + 12);
-          }}
-        >
-          More {title.toLowerCase()}
-        </button>
-      )}
     </section>
   );
 }
@@ -215,10 +224,9 @@ function Books({
 function Magazines({ q, admin }: { q: string; admin: boolean }) {
   const navigate = useNavigate();
   const prefs = useDisplayPreferences();
-  const { layout, cover } = areaLayout(prefs, "magazines");
   const grid = {
-    "data-size": layout,
-    "data-style": cover === "default" ? prefs.coverStyle : cover,
+    "data-size": "default",
+    "data-style": prefs.coverStyle,
   };
   const [expanded, setExpanded] = useState(false);
   const saved = useQuery({
@@ -233,9 +241,11 @@ function Magazines({ q, admin }: { q: string; admin: boolean }) {
     saved.data?.filter((i) => hasWords(i.publication + " " + i.title, q)) ?? [];
   return (
     <section className="magazines">
-      <div className="section-heading">
-        <h2>Magazines</h2>
-      </div>
+      {(!!matches.length || q.length < 2 || q.length > 120) && (
+        <div className="section-heading discovery-heading">
+          <h2>Magazines</h2>
+        </div>
+      )}
       {!!matches.length && (
         <>
           <h3>
@@ -246,7 +256,7 @@ function Magazines({ q, admin }: { q: string; admin: boolean }) {
               </button>
             )}
           </h3>
-          <div className="mag-grid mag-shelf" {...grid}>
+          <div className="explore-books mag-shelf" {...grid}>
             {(expanded ? matches : matches.slice(0, 6)).map((i) => (
               <article key={i.id}>
                 <Link className="mag-open" to={"/read/magazine/" + i.id}>
@@ -263,13 +273,14 @@ function Magazines({ q, admin }: { q: string; admin: boolean }) {
       )}
       {q.length >= 2 && q.length <= 120 ? (
         <MagazineSearch
+          bookGrid
           admin={admin}
           catalogue={q}
           grid={grid}
           genres={[]}
           genre=""
           genreOf={() => "Other"}
-          heading="Issues"
+          heading={matches.length ? "Other issues" : "Magazines"}
           open={(publication) =>
             navigate("/discover?view=magazines", { state: { publication } })
           }
@@ -293,13 +304,18 @@ function Podcasts({ q }: { q: string }) {
   const items = search.data ?? [];
   return (
     <section>
-      <div className="section-heading">
+      <div className="section-heading discovery-heading">
         <h2>Podcasts</h2>
-        {items.length > 6 && (
-          <button onClick={() => setAll(!all)}>
-            {all ? "Show less" : "View all"}
-          </button>
-        )}
+        <div className="search-count">
+          {!!items.length && (
+            <span className="count">{items.length} loaded</span>
+          )}
+          {items.length > 6 && (
+            <button onClick={() => setAll(!all)}>
+              {all ? "Show less" : "View all"}
+            </button>
+          )}
+        </div>
       </div>
       {q.length > 200 ? (
         <p>Use up to 200 characters for podcasts.</p>
@@ -311,7 +327,7 @@ function Podcasts({ q }: { q: string }) {
       ) : search.isPending ? (
         <p role="status">Searching…</p>
       ) : items.length ? (
-        <PodcastGrid items={all ? items : items.slice(0, 6)} />
+        <PodcastGrid bookGrid items={all ? items : items.slice(0, 6)} />
       ) : (
         <p className="muted">No matches</p>
       )}

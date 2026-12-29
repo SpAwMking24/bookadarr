@@ -103,12 +103,18 @@ function PodcastCard({
   );
 }
 
-export function PodcastGrid({ items }: { items: PodcastResult[] }) {
+export function PodcastGrid({
+  items,
+  bookGrid = false,
+}: {
+  items: PodcastResult[];
+  bookGrid?: boolean;
+}) {
   const open = useOpenPodcast();
   return (
     <>
       <Notice error={open.error} />
-      <div className="podcast-grid">
+      <div className={bookGrid ? "explore-books" : "podcast-grid"}>
         {items.map((item) => (
           <PodcastCard key={item.feed_url} item={item} open={open} />
         ))}

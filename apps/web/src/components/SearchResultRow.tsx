@@ -45,7 +45,9 @@ export default function SearchResultRow({
   format,
   to,
   state,
+  card = false,
 }: {
+  card?: boolean;
   book: Book;
   known?: Work;
   format: "ebook" | "audio";
@@ -90,36 +92,63 @@ export default function SearchResultRow({
       work={known}
       preview={book}
       aria-label={`View ${book.title}`}
-      className="result-row"
+      className={
+        card ? "book-card discovery-book recording-card" : "result-row"
+      }
       to={to}
       state={state}
     >
-      <div className="result-cover">
-        <BookCover
-          title={book.title}
-          cover={book.cover_url}
-          work={known}
-          providerBook={book}
-          actions={false}
-        />
-      </div>
-      <div className="result-text">
-        <strong>{book.title}</strong>
-        <span>{(book.authors || []).join(", ") || "Author unknown"}</span>
-        <small>
-          <span className="result-kind">
-            <Icon size={13} aria-hidden="true" />
-            {format === "audio" ? "Audiobook" : "E-book"}
-          </span>
-          {quality.length > 0 && <span>{quality.join(" · ")}</span>}
-        </small>
-        {add.error && (
-          <small className="result-error" role="alert">
-            {add.error.message}
-          </small>
-        )}
-      </div>
-      <div className="result-action">
+      {card ? (
+        <>
+          <BookCover
+            title={book.title}
+            cover={book.cover_url}
+            work={known}
+            medium={format}
+            providerBook={book}
+            actions={false}
+            rating={book.rating}
+          />
+          <h3 title={book.title}>{book.title}</h3>
+          <p title={book.authors?.join(", ")}>
+            {book.authors?.join(", ") || "Author unknown"}
+          </p>
+          {add.error && (
+            <small role="alert" className="result-error">
+              {add.error.message}
+            </small>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="result-cover">
+            <BookCover
+              title={book.title}
+              cover={book.cover_url}
+              work={known}
+              providerBook={book}
+              actions={false}
+            />
+          </div>
+          <div className="result-text">
+            <strong>{book.title}</strong>
+            <span>{(book.authors || []).join(", ") || "Author unknown"}</span>
+            <small>
+              <span className="result-kind">
+                <Icon size={13} aria-hidden="true" />
+                {format === "audio" ? "Audiobook" : "E-book"}
+              </span>
+              {quality.length > 0 && <span>{quality.join(" · ")}</span>}
+            </small>
+            {add.error && (
+              <small className="result-error" role="alert">
+                {add.error.message}
+              </small>
+            )}
+          </div>
+        </>
+      )}
+      <div className={card ? "recording-action" : "result-action"}>
         {have ? (
           <span className="result-state owned">
             <Check size={15} aria-hidden="true" /> In library
@@ -139,11 +168,30 @@ export default function SearchResultRow({
           <button
             type="button"
             className="hero-button solid"
+            aria-label={
+              card
+                ? (add.isPending
+                    ? "Adding "
+                    : add.error
+                      ? "Retry "
+                      : "Download ") + book.title
+                : undefined
+            }
             disabled={add.isPending}
             onClick={() => add.mutate()}
           >
             <Download size={16} aria-hidden="true" />
-            {add.isPending ? "Adding…" : add.error ? "Retry" : "Download"}
+            {card
+              ? add.isPending
+                ? "…"
+                : add.error
+                  ? "Retry"
+                  : null
+              : add.isPending
+                ? "Adding…"
+                : add.error
+                  ? "Retry"
+                  : "Download"}
           </button>
         ) : null}
       </div>

@@ -18,10 +18,12 @@ for (const access of [true, false])
           "/api/auth/me": {
             user: {
               id: "reader",
-              role: "viewer",
+              role: access ? "member" : "viewer",
               display_name: "Reader",
               onboarding_status: "complete",
-              permissions: [],
+              permissions: access
+                ? ["request_audio", "auto_approve_audio"]
+                : [],
               podcast_access: access,
             },
             csrf_token: "test",
@@ -64,6 +66,28 @@ for (const access of [true, false])
           page.getByText(title, { exact: true }).last(),
         ).toBeVisible();
       expect(requests.includes("/api/podcasts/search")).toBe(access);
+      await expect(
+        page.getByRole("button", { name: "Download Ocean recording" }),
+      ).toHaveCount(access ? 1 : 0);
+      for (const width of [360, 1366]) {
+        await page.setViewportSize({ width, height: 780 });
+        const covers = page.locator(
+          ".combined-results .explore-books :is(.book-cover,.mag-cover,.podcast-art)",
+        );
+        await expect(covers).toHaveCount(access ? 4 : 3);
+        const sizes = await covers.evaluateAll((nodes) =>
+          nodes.map((node) => [node.clientWidth, node.clientHeight]),
+        );
+        for (const [w, h] of sizes) {
+          expect(Math.abs(w - sizes[0][0])).toBeLessThanOrEqual(1);
+          expect(Math.abs(h - sizes[0][1])).toBeLessThanOrEqual(1);
+        }
+        await page.screenshot({
+          path: test.info().outputPath("results-" + width + ".png"),
+          fullPage: true,
+        });
+      }
+      await page.setViewportSize({ width: 360, height: 780 });
       expect(requests.some((p) => p.includes("/releases/"))).toBe(false);
       const toggle = page.locator(".search-types summary");
       await toggle.click();

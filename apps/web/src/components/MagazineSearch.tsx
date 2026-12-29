@@ -129,7 +129,9 @@ export default function MagazineSearch({
   genre,
   genreOf,
   heading,
+  bookGrid = false,
 }: {
+  bookGrid?: boolean;
   heading?: string;
   open: (name: string) => void;
   grid: Grid;
@@ -176,7 +178,23 @@ export default function MagazineSearch({
   const active = !!catalogue;
   return (
     <section className="mag-lookup">
-      {active && (
+      {bookGrid && (
+        <div className="section-heading discovery-heading">
+          <h2>{heading}</h2>
+          <div className="search-count">
+            {!!total && <span className="count">{total} loaded</span>}
+            {total > 6 && (
+              <button
+                aria-expanded={!!expanded.Other}
+                onClick={() => setExpanded((old) => ({ Other: !old.Other }))}
+              >
+                {expanded.Other ? "Show less" : "View all"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {active && (!bookGrid || !total) && (
         <p className="muted" role="status">
           {searching ? "Searching…" : total ? resultCount(total) : "No matches"}
         </p>
@@ -191,30 +209,38 @@ export default function MagazineSearch({
       )}
       <div id="mag-source-results">
         {shelves.map((shelf) => {
-          const limited = shelf.cards.length > 10;
+          const limit = bookGrid ? 6 : 10;
+          const limited = shelf.cards.length > limit;
           return (
             <section
               key={shelf.g}
               aria-label={(heading ?? shelf.g) + " results"}
             >
-              <h2>
-                {heading ?? shelf.g}
-                <small>{shelf.cards.length}</small>
-                {limited && (
-                  <button
-                    className="mag-show-all"
-                    aria-expanded={!!expanded[shelf.g]}
-                    onClick={() =>
-                      setExpanded((p) => ({ ...p, [shelf.g]: !p[shelf.g] }))
-                    }
-                  >
-                    {expanded[shelf.g] ? "Show less" : "View all"}
-                  </button>
-                )}
-              </h2>
-              <div className="mag-grid mag-shelf" {...grid}>
+              {!bookGrid && (
+                <h2>
+                  {heading ?? shelf.g}
+                  <small>{shelf.cards.length}</small>
+                  {limited && (
+                    <button
+                      className="mag-show-all"
+                      aria-expanded={!!expanded[shelf.g]}
+                      onClick={() =>
+                        setExpanded((p) => ({ ...p, [shelf.g]: !p[shelf.g] }))
+                      }
+                    >
+                      {expanded[shelf.g] ? "Show less" : "View all"}
+                    </button>
+                  )}
+                </h2>
+              )}
+              <div
+                className={
+                  bookGrid ? "explore-books mag-shelf" : "mag-grid mag-shelf"
+                }
+                {...grid}
+              >
                 {(limited && !expanded[shelf.g]
-                  ? shelf.cards.slice(0, 10)
+                  ? shelf.cards.slice(0, limit)
                   : shelf.cards
                 ).map((card) => {
                   const label = [card.name, card.label]

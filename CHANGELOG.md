@@ -1,6 +1,6 @@
 # Bookadarr build notes
 
-## 1.1.4 · unreleased
+## 1.1.4 · 29 December 2026
 
 - Magazine pages turn like ebooks: swipe to slide, or Paper curl showing the next page.
 - The paper curl no longer stays on screen when reduced motion is on.
@@ -10,7 +10,7 @@
 - Magazine issues in PDF, CBZ, CBR, EPUB, MOBI and similar formats, from any source, open in the built-in reader.
 - Queued issues show the same animation as ebooks and are listed in Downloads with the type Magazine.
 - Missing issue covers use page 1 of your copy, or of a matching Internet Archive scan.
-- Searches that find nothing now wait longer before trying again (30 minutes up to a day), and use fewer lookups, so they no longer use up the hourly search allowance.
+- Magazine searches that find nothing wait 30 minutes to a day before retrying and use fewer lookups, leaving more of the hourly allowance for books.
 - Issue covers on a magazine page are clickable: they download the issue, then open it.
 - The search box searches every source on its own and files results under genres.
 

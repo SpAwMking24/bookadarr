@@ -14,9 +14,9 @@
 
 Search for a title, choose ebook or audio, and Bookadarr finds a matching release, downloads it and adds it to your library. Read, listen or save a copy for a journey. Each person in the household has their own shelves and progress.
 
-## What's new in 1.1.3
+## What's new in 1.1.4
 
-Magazine search now matches every word and shows results as cover cards. One button on each cover downloads an issue and then reads it, and another opens the back issues. Queued books are searched in turn.
+Magazine issues open inside the Android app. Swipe to turn pages, or choose **Appearance → Page turn → Paper curl** and drag from an edge to reveal the next page. Magazine downloads now share the book queue and leave it when they reach your library.
 
 **Magazines** groups titles by genre and country. Open a cover for issue history, follow a magazine or comic, or save one issue. All signed-in users can read the shared shelf. See [magazine titles, subscriptions, storage and access](docs/guide/magazines.md).
 

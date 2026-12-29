@@ -740,6 +740,27 @@ test("downloads show one status column and a bar only while transferring", async
     await expect(badge).toBeInViewport({ ratio: 0.99 });
   };
   await checkBadge();
+  const rail = page.locator(".sidebar");
+  const library = rail.locator('[data-label="Library"]');
+  await expect(rail).toHaveCSS("width", "68px");
+  await library.hover();
+  await expect(library).toHaveCSS("font-size", "0px");
+  await page.getByRole("button", { name: "Expand sidebar" }).click();
+  await expect(library).toHaveCSS("font-size", "14px");
+  await expect(rail.locator(".brand span")).toBeVisible();
+  await checkBadge();
+  await expect(page.locator(".workspace")).toHaveCSS("margin-left", "212px");
+  await page.reload();
+  const collapse = page.getByRole("button", { name: "Collapse sidebar" });
+  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  await expect(rail).toHaveCSS("width", "212px");
+  await page.screenshot({ path: testInfo.outputPath("expanded.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(collapse).toBeHidden();
+  await expect(library).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await collapse.click();
+  await expect(rail).toHaveCSS("width", "68px");
   const cog = (await page
     .locator("#main-navigation .nav-settings")
     .boundingBox())!;

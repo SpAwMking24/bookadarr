@@ -78,6 +78,21 @@ export default function DisplaySettings() {
         <label className="check-label">
           <input
             type="checkbox"
+            checked={display.expandedSidebar}
+            onChange={(event) =>
+              saveDisplayPreferences({
+                ...display,
+                expandedSidebar: event.target.checked,
+              })
+            }
+          />
+          Show labels in the desktop sidebar
+        </label>
+      </div>
+      <div className="display-opening">
+        <label className="check-label">
+          <input
+            type="checkbox"
             checked={display.openingAnimation}
             onChange={(event) =>
               saveDisplayPreferences({

@@ -9,6 +9,8 @@ import ConnectionHealth from "./components/ConnectionHealth";
 import LayoutMenu from "./components/LayoutMenu";
 import {
   oppositeTheme,
+  saveDisplayPreferences,
+  useDisplayPreferences,
   setTheme,
   showArea,
   useTheme,
@@ -22,6 +24,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Podcast,
   Newspaper,
+  PanelLeftOpen,
+  PanelLeftClose,
   Download,
   BookOpen,
   Compass,
@@ -345,6 +349,9 @@ function SignIn({ onSuccess }: { onSuccess: (auth: Auth) => void }) {
 }
 
 function Shell({ auth }: { auth: Auth }) {
+  const display = useDisplayPreferences();
+  const expanded = display.expandedSidebar;
+  const sidebarLabel = expanded ? "Collapse sidebar" : "Expand sidebar";
   const podcasts = usePodcastAccess();
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -434,7 +441,7 @@ function Shell({ auth }: { auth: Auth }) {
     );
   return (
     <AudioPlayerProvider>
-      <div className="app-shell">
+      <div className="app-shell" data-expanded-sidebar={expanded}>
         {!online && (
           <div role="status" className="offline-banner">
             <WifiOff size={15} aria-hidden="true" />
@@ -467,6 +474,26 @@ function Shell({ auth }: { auth: Auth }) {
             />
             <span>Bookadarr</span>
           </NavLink>
+          <button
+            type="button"
+            className="sidebar-toggle"
+            aria-label={sidebarLabel}
+            title={sidebarLabel}
+            aria-expanded={expanded}
+            aria-controls="main-navigation"
+            onClick={() =>
+              saveDisplayPreferences({ ...display, expandedSidebar: !expanded })
+            }
+          >
+            {expanded ? (
+              <>
+                <PanelLeftClose size={18} />
+                Collapse sidebar
+              </>
+            ) : (
+              <PanelLeftOpen size={18} />
+            )}
+          </button>
           <nav
             id="main-navigation"
             aria-label="Main navigation"

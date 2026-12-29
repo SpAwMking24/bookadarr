@@ -2,6 +2,8 @@
 
 ## 1.1.2 · 29 December 2026
 
+- The desktop sidebar starts with icons only. Expand it below the logo or in Settings → Display to keep navigation labels visible on this device.
+
 - Browse Google Books and Internet Archive magazines alongside existing genre picks without searching. Titles, issue listings and on-demand thumbnails are cached locally across restarts.
 
 - The opening logo cycles through Ebook, Audio, Podcast and Magazines. Tap to skip or disable it in Display settings.

@@ -7,6 +7,7 @@ type DisplayPreferences = {
   ebookShape: "square" | "portrait";
   coverStyle: CoverStyle;
   openingAnimation: boolean;
+  expandedSidebar: boolean;
   areas: Partial<Record<LayoutArea, AreaLayout>>;
 };
 export type CoverStyle = "flat" | "3d" | "angled";
@@ -28,6 +29,7 @@ const displayDefaults: DisplayPreferences = {
   ebookShape: "portrait",
   coverStyle: "3d",
   openingAnimation: true,
+  expandedSidebar: false,
   areas: {},
 };
 const key = "book-search:display:v1";
@@ -37,6 +39,7 @@ function read() {
     const saved = JSON.parse(localStorage.getItem(key) || "{}");
     snapshot = { ...displayDefaults };
     if (saved.openingAnimation === false) snapshot.openingAnimation = false;
+    snapshot.expandedSidebar = saved.expandedSidebar === true;
     for (const { id } of layoutAreas) {
       const area = saved.areas?.[id];
       if (

@@ -11,7 +11,7 @@ body.has-audio-player .workspace {
 .nn-player {
   position: fixed;
   z-index: 40;
-  left: 88px;
+  left: calc(var(--sidebar-width, 68px) + 20px);
   right: 20px;
   bottom: 16px;
   display: grid;

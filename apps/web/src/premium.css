@@ -730,38 +730,57 @@ a {
   }
 }
 
-/* Slim icon rail: 68px by default, expands smoothly on hover or focus */
+.sidebar-toggle {
+  display: none;
+}
 @media (min-width: 721px) {
-  .sidebar {
-    width: 68px;
-    padding: 22px 10px 16px;
-    overflow: hidden;
-    transition: width 200ms ease, box-shadow 200ms;
+  .app-shell {
+    --sidebar-width: 68px;
   }
-  .sidebar:hover,
-  .sidebar:focus-within {
-    width: 225px;
-    box-shadow: 18px 0 50px rgba(0, 0, 0, 0.5);
+  .app-shell[data-expanded-sidebar="true"] {
+    --sidebar-width: 212px;
+  }
+  .sidebar {
+    width: var(--sidebar-width);
+    padding: 22px 10px 16px;
+    overflow: visible;
   }
   .workspace {
-    margin-left: 68px;
+    margin-left: var(--sidebar-width);
   }
   .sidebar .brand {
-    padding: 0 6px;
+    justify-content: center;
+    gap: 0;
+    padding: 0;
   }
-  .sidebar .brand span {
-    opacity: 0;
-    transition: opacity 150ms;
+  .sidebar .brand span,
+  .sidebar .application-release {
+    display: none;
   }
-  .sidebar:hover .brand span,
-  .sidebar:focus-within .brand span {
-    opacity: 1;
+  .sidebar-toggle {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    margin-top: 10px;
+    min-height: 36px;
+    padding: 6px;
+    gap: 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .sidebar-toggle:hover {
+    background: var(--surface-2);
+    color: var(--text);
   }
   .sidebar nav {
     flex: 1;
     display: flex;
     flex-direction: column;
-    justify-content: center;
+    justify-content: safe center;
     gap: 8px;
   }
   .sidebar nav a {
@@ -769,20 +788,6 @@ a {
     gap: 0;
     padding: 12px;
     justify-content: center;
-  }
-  .sidebar:hover nav a,
-  .sidebar:focus-within nav a {
-    font-size: 14px;
-    gap: 13px;
-    padding: 11px 14px;
-    justify-content: flex-start;
-  }
-  .sidebar .application-release {
-    display: none;
-  }
-  .sidebar:hover .application-release,
-  .sidebar:focus-within .application-release {
-    display: revert;
   }
   .nav-theme {
     font-size: 0;
@@ -793,14 +798,39 @@ a {
     content: "\25D0";
     font-size: 16px;
   }
-  .sidebar:hover .nav-theme,
-  .sidebar:focus-within .nav-theme {
-    font-size: 13px;
+  [data-expanded-sidebar="true"] .sidebar .brand {
+    justify-content: flex-start;
+    gap: 10px;
+  }
+  [data-expanded-sidebar="true"] .sidebar .brand span {
+    display: inline;
+  }
+  [data-expanded-sidebar="true"] .sidebar nav a {
+    font-size: 14px;
+    gap: 22px;
     justify-content: flex-start;
   }
-  .sidebar:hover .nav-theme::before,
-  .sidebar:focus-within .nav-theme::before {
-    display: none;
+  [data-expanded-sidebar="true"] .sidebar nav a[data-label]::after {
+    content: none;
+  }
+  [data-expanded-sidebar="true"] .sidebar :is(.nav-theme, .sidebar-toggle) {
+    justify-content: flex-start;
+    padding-inline: 13px;
+    gap: 22px;
+    font-size: 13px;
+  }
+  @media (max-height: 580px) {
+    .app-shell .sidebar {
+      padding-top: 8px;
+      overflow-y: auto;
+      min-height: 0;
+    }
+    .app-shell .sidebar nav {
+      gap: 2px;
+    }
+    .app-shell .sidebar #main-navigation a {
+      padding-block: 7px;
+    }
   }
 }
 
@@ -1469,55 +1499,8 @@ a {
     height: 44px;
     border-radius: 12px;
   }
-  .sidebar:hover .brand,
-  .sidebar:focus-within .brand {
-    justify-content: flex-start;
-    padding: 0 6px;
-  }
 }
-
-/* Rail stays slim; hovering a button shows its name beside it */
 @media (min-width: 721px) {
-  .sidebar,
-  .sidebar:hover,
-  .sidebar:focus-within {
-    width: 68px;
-    overflow: visible;
-    box-shadow: none;
-  }
-  .sidebar:hover nav a,
-  .sidebar:focus-within nav a {
-    font-size: 0;
-    gap: 0;
-    padding: 12px;
-    justify-content: center;
-  }
-  .sidebar .brand span,
-  .sidebar:hover .brand span,
-  .sidebar:focus-within .brand span {
-    display: none;
-  }
-  .sidebar .brand,
-  .sidebar:hover .brand,
-  .sidebar:focus-within .brand {
-    justify-content: center;
-    padding: 0;
-    gap: 0;
-  }
-  .sidebar:hover .nav-theme,
-  .sidebar:focus-within .nav-theme {
-    font-size: 0;
-    justify-content: center;
-    padding: 10px;
-  }
-  .sidebar:hover .nav-theme::before,
-  .sidebar:focus-within .nav-theme::before {
-    display: inline;
-  }
-  .sidebar:hover .application-release,
-  .sidebar:focus-within .application-release {
-    display: none;
-  }
   .sidebar nav a {
     position: relative;
   }
@@ -1729,11 +1712,15 @@ a {
     inset: auto 10px 14px;
   }
 }
-@media (min-width: 721px) and (max-height: 540px) {
-  .app-shell .sidebar #main-navigation {
-    gap: 2px;
+@media (min-width: 721px) and (max-height: 475px) {
+  .app-shell .sidebar {
+    padding-bottom: 10px;
   }
-  .app-shell .sidebar #main-navigation a {
-    padding-block: 8px;
+  .app-shell .sidebar #main-navigation .nav-settings {
+    position: static;
+    margin-top: auto;
+  }
+  .app-shell .sidebar .nav-theme {
+    display: none;
   }
 }

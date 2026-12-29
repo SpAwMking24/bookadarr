@@ -808,6 +808,18 @@ test("downloads show one status column and a bar only while transferring", async
   await expect(automatic.getByText("Searching", { exact: true })).toBeVisible();
   await expect(automatic.getByRole("link", { name: /Manual/ })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("desktop.png") });
+  await table.getByLabel("Filter by book").fill("shock");
+  await table.getByLabel("Filter by format").selectOption("Audiobook");
+  await table.getByLabel("Filter by date added").fill("2026-12-24");
+  await table.getByLabel("Filter by status").selectOption("Searching");
+  await expect(table.locator(".request-ledger-row")).toHaveCount(1);
+  await expect(automatic).toContainText("Audiobook");
+  await table.getByLabel("Filter by status").selectOption("Queued");
+  await expect(
+    page.getByText("No downloads match these filters."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(table.getByRole("progressbar")).toHaveCount(3);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),

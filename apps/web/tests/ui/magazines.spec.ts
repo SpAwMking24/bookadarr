@@ -831,4 +831,9 @@ test("a queued issue shows the ebook animation and is listed in Downloads", asyn
   await page.screenshot({ path: info.outputPath("downloads.png") });
   await page.setViewportSize({ width: 375, height: 812 });
   await page.screenshot({ path: info.outputPath("downloads-phone.png") });
+  await page.getByLabel("Filter by format").selectOption("Magazine");
+  await page.getByLabel("Filter by status").selectOption("Queued");
+  await expect(list).toContainText("Amiga Format");
+  await expect(list).not.toContainText("Airgun World");
+  await expect(page.getByLabel("Filter by date added")).toBeInViewport();
 });

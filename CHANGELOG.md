@@ -2,6 +2,8 @@
 
 ## 1.1.5 · unreleased
 
+- Downloads has combinable filters in the Book, Format, Date added and Status headers, with one action to clear them.
+
 - Book previews and full details show readable descriptions instead of raw HTML tags and encoded punctuation.
 
 - Discover searches ebooks, audiobooks, magazines and podcasts together. The filter beside Search remembers your default formats on this device. Browse groups books, magazines and podcasts, and Calendar now lives in Library. Old calendar links still work.

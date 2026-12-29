@@ -30,8 +30,12 @@ import {
   processingLabel,
   statusLabel,
 } from "./requestStatus";
-import MagazineRows, { useMagazineDownloads } from "./MagazineDownloads";
+import MagazineRows, {
+  magazineStatus,
+  useMagazineDownloads,
+} from "./MagazineDownloads";
 import { plainSource } from "../magazineText";
+import "./download-columns.css";
 
 type Request = components["schemas"]["RequestView"];
 type Target = components["schemas"]["TargetView"];
@@ -110,6 +114,57 @@ function expectedStatus(request: Request) {
   return "pending" as const;
 }
 
+const clearColumns = { book: "", format: "", date: "", state: "" };
+
+function localDay(value?: string | null) {
+  if (!value) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10);
+}
+
+function rowState(request: Request, target: Target) {
+  if (request.can_decide) return "Pending";
+  if (target.needs_review) return "Needs review";
+  const stage = processingLabel(target);
+  if (stage) return stage;
+  if (downloading(target))
+    return target.client_state === "stalledDL" ? "Stalled" : "Downloading";
+  const automatic = automaticStatus(request, target);
+  if (automatic) return automatic;
+  if (request.can_open_book && target.next_action === "search")
+    return "Manual selection";
+  return statusLabel(request, target);
+}
+
+function ColumnChoice({
+  name,
+  value,
+  choices,
+  change,
+}: {
+  name: string;
+  value: string;
+  choices: string[];
+  change: (value: string) => void;
+}) {
+  return (
+    <select
+      aria-label={"Filter by " + name}
+      value={value}
+      onChange={(e) => change(e.target.value)}
+    >
+      <option value="" label="All" />
+      {choices.map((choice) => (
+        <option key={choice} value={choice} label={choice} />
+      ))}
+    </select>
+  );
+}
+
 export default function ActivityRequests({
   canManage,
   admin = false,
@@ -124,12 +179,58 @@ export default function ActivityRequests({
   q?: string;
 }) {
   const cache = useQueryClient();
-  const { requests, visible, total, bounded } = useRequestBoard(
-    status,
-    sort,
-    q,
+  const {
+    requests,
+    visible: books,
+    total,
+    bounded,
+  } = useRequestBoard(status, sort, q);
+  const issues = useMagazineDownloads(!!admin, status, q ?? "");
+  const [columns, setColumns] = useState(clearColumns);
+  const filtered = Object.values(columns).some(Boolean);
+  const change = (key: keyof typeof columns, value: string) =>
+    setColumns((old) => ({ ...old, [key]: value }));
+  const words = columns.book.toLowerCase().trim().split(/\s+/);
+  const matches = (name: string, date?: string | null) =>
+    (!columns.date || localDay(date) === columns.date) &&
+    words.every((word) => name.toLowerCase().includes(word));
+  const states = new Set([
+    "Queued",
+    "Searching",
+    "Downloading",
+    "Waiting for source",
+    "Download not started",
+    "Manual selection",
+    "Stalled",
+    "Inspecting",
+    "Importing",
+    "Needs review",
+    "Pending",
+  ]);
+  if (columns.state) states.add(columns.state);
+  function accepts(format: string, state: string) {
+    states.add(state);
+    return (
+      (!columns.format || columns.format === format) &&
+      (!columns.state || columns.state === state)
+    );
+  }
+  const magazines = issues.filter(
+    (item) =>
+      accepts(
+        "Magazine",
+        item.state === "downloading" ? "Downloading" : magazineStatus(item),
+      ) && matches(item.publication + " " + item.title, item.date),
   );
-  const magazines = useMagazineDownloads(!!admin, status, q ?? "");
+  const visible = books.flatMap((request) => {
+    const active = request.targets.filter((t) => t.state !== "satisfied");
+    const targets = (active.length ? active : request.targets).filter((t) =>
+      accepts(mediumLabel(t.slot), rowState(request, t)),
+    );
+    return targets.length && matches(request.work_title, request.created_at)
+      ? [{ request, targets }]
+      : [];
+  });
   const rows = visible.length + magazines.length;
   const refresh = async () => {
     await Promise.all(
@@ -219,28 +320,86 @@ export default function ActivityRequests({
       )}
       {requests.data && (
         <>
-          <p className="requests-count muted" role="status" hidden={!rows}>
-            {requestCountLabel(
-              rows,
-              total + magazines.length,
-              bounded,
-              requests.hasNextPage,
+          <div className="ledger-count-line">
+            <p className="requests-count muted" role="status" hidden={!rows}>
+              {requestCountLabel(
+                rows,
+                total + magazines.length,
+                bounded || filtered,
+                requests.hasNextPage,
+              )}
+            </p>
+            {filtered && (
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => setColumns(clearColumns)}
+              >
+                Clear filters
+              </button>
             )}
-          </p>
+          </div>
           {!rows && !requests.hasNextPage && (
-            <p className="requests-empty">{emptyCopy[status]}</p>
+            <p className="requests-empty">
+              {filtered
+                ? "No downloads match these filters."
+                : emptyCopy[status]}
+            </p>
           )}
-          <div className="request-ledger-scroll" hidden={!rows}>
+          <div className="request-ledger-scroll" hidden={!rows && !filtered}>
             <table className="request-ledger">
               <caption className="sr-only">
                 Book requests and download activity
               </caption>
               <thead>
                 <tr>
-                  <th>Book</th>
-                  <th>Format</th>
-                  <th>Date added</th>
-                  <th>Status</th>
+                  <th scope="col">
+                    Book
+                    <input
+                      aria-label="Filter by book"
+                      type="search"
+                      placeholder="Filter titles"
+                      value={columns.book}
+                      onChange={(e) => change("book", e.target.value)}
+                    />
+                  </th>
+                  <th scope="col">
+                    Format
+                    <ColumnChoice
+                      name="format"
+                      value={columns.format}
+                      choices={[
+                        "Ebook",
+                        "Audiobook",
+                        ...(admin ? ["Magazine"] : []),
+                        ...(columns.format === "Either" ||
+                        books.some((b) =>
+                          b.targets.some((t) => t.slot === "either"),
+                        )
+                          ? ["Either"]
+                          : []),
+                      ]}
+                      change={(v) => change("format", v)}
+                    />
+                  </th>
+                  <th scope="col">
+                    Date added
+                    <input
+                      type="date"
+                      aria-label="Filter by date added"
+                      value={columns.date}
+                      onChange={(e) => change("date", e.target.value)}
+                    />
+                  </th>
+                  <th scope="col">
+                    Status
+                    <ColumnChoice
+                      name="status"
+                      value={columns.state}
+                      choices={Array.from(states).sort()}
+                      change={(v) => change("state", v)}
+                    />
+                  </th>
                 </tr>
               </thead>
               {magazines.length > 0 && (
@@ -252,8 +411,9 @@ export default function ActivityRequests({
                   )}
                 />
               )}
-              {visible.map((request) => (
+              {visible.map(({ request, targets }) => (
                 <RequestCard
+                  targets={targets}
                   key={request.id}
                   request={request}
                   canManage={canManage}
@@ -548,6 +708,7 @@ function RequestReview({
 /** "Not this book": block the release and search for a replacement with the same requirements. */
 function RequestCard({
   request,
+  targets,
   canManage,
   admin,
   busy,
@@ -557,6 +718,7 @@ function RequestCard({
   refresh,
 }: {
   request: Request;
+  targets: Target[];
   canManage: boolean;
   admin: boolean;
   busy: boolean;
@@ -596,10 +758,7 @@ function RequestCard({
       id={`request-${request.id}`}
       aria-label={`${request.work_title} request`}
     >
-      {(request.targets.some((t) => t.state !== "satisfied")
-        ? request.targets.filter((t) => t.state !== "satisfied")
-        : request.targets
-      ).map((target, index) => {
+      {targets.map((target, index) => {
         const isExpanded = expanded === target.slot;
         const plan = targetPlan(
           request,

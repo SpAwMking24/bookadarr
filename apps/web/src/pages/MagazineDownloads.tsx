@@ -22,7 +22,7 @@ const shown: Partial<Record<RequestFilter, MagazineDownload["state"][]>> = {
 };
 
 /** The same words ebook rows use. */
-function status(item: MagazineDownload) {
+export function magazineStatus(item: MagazineDownload) {
   if (item.state === "downloading") {
     return item.progress === null
       ? "Downloading"
@@ -48,7 +48,7 @@ export function useMagazineDownloads(
     enabled,
   });
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const all = Array.isArray(downloads.data) ? downloads.data : [];
+  const all = enabled && Array.isArray(downloads.data) ? downloads.data : [];
   return all.filter((item) => {
     const text = `${item.publication} ${item.title}`.toLowerCase();
     return (
@@ -129,7 +129,7 @@ export default function MagazineRows({
                 className="muted"
                 title={magazineText(item.message ?? "") || undefined}
               >
-                {status(item)}
+                {magazineStatus(item)}
               </span>
               <button
                 type="button"

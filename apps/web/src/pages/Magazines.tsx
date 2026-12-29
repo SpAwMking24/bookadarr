@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   useMutation,
@@ -187,6 +187,10 @@ export default function Magazines({ admin }: { admin: boolean }) {
         ? 30000
         : false,
   });
+  // A one-off download removes its subscription when the file arrives.
+  useEffect(() => {
+    void cache.invalidateQueries({ queryKey: ["magazines", "saved"] });
+  }, [cache, follows.length]);
   const archives = useQueries({
     queries: publishers.map((name) => ({
       queryKey: ["magazines", "archive", name],
@@ -269,6 +273,34 @@ export default function Magazines({ admin }: { admin: boolean }) {
               : archive(i.publication) + "/" + i.id,
             { method: "POST" },
           ),
+    onSuccess: () =>
+      Promise.all(
+        ["saved", "subscriptions"].map((key) =>
+          cache.invalidateQueries({ queryKey: ["magazines", key] }),
+        ),
+      ),
+  });
+  // Fetches the latest issue without leaving the shelf.
+  const grab = useMutation({
+    mutationFn: ({
+      name,
+      category,
+      location,
+    }: {
+      name: string;
+      category: string;
+      location: string;
+    }) =>
+      plainRequest<void>(
+        followUrl(name) +
+          "?" +
+          new URLSearchParams({
+            mode: "once",
+            genre: category,
+            country: location,
+          }),
+        { method: "PUT" },
+      ),
     onSuccess: () =>
       Promise.all(
         ["saved", "subscriptions"].map((key) =>
@@ -368,6 +400,24 @@ export default function Magazines({ admin }: { admin: boolean }) {
   const genres = Array.from(
     new Set([...Object.keys(groups), ...sections, ...titles.map(group)]),
   );
+  // Search results name an issue, not a publication: match the longest known title
+  // it starts with, then a genre named in it.
+  const words = (s: string) =>
+    " " + s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ") + " ";
+  const genreOf = (title: string) => {
+    const text = words(title);
+    const name = titles
+      .filter((n) => words(n).trim() && text.startsWith(words(n)))
+      .sort((a, b) => b.length - a.length)[0];
+    if (name && group(name) !== "Other") return group(name);
+    return (
+      genres.find((g) =>
+        words(g)
+          .split(" ")
+          .some((w) => w.length > 3 && text.includes(" " + w + " ")),
+      ) || "Other"
+    );
+  };
   const available = (i: Issue) =>
     view === "Browse" || (view === "Saved") === saved.has(i.id);
   const matches = (s: string) => s.toLowerCase().includes(term.toLowerCase());
@@ -537,6 +587,9 @@ export default function Magazines({ admin }: { admin: boolean }) {
             setCatalogue={setCatalogue}
             setSources={setSources}
             follow={follow}
+            genres={genres}
+            genre={publication ? "" : genre}
+            genreOf={genreOf}
           />
         )
       )}
@@ -590,7 +643,18 @@ export default function Magazines({ admin }: { admin: boolean }) {
                         listings.has(name)
                           ? { ...listings.get(name)!, title: "" }
                           : (all[0] ?? { ...listings.get(name), title: "" }),
-                      s = sub(name);
+                      s = sub(name),
+                      file = all.find((i) => saved.has(i.id)),
+                      latest = all[0];
+                    const busy =
+                      (grab.isPending && grab.variables.name === name) ||
+                      (save.isPending && save.variables.publication === name);
+                    const failed =
+                      grab.variables?.name === name
+                        ? grab.error
+                        : save.variables?.publication === name
+                          ? save.error
+                          : null;
                     return (
                       <article key={name}>
                         <button
@@ -613,6 +677,48 @@ export default function Magazines({ admin }: { admin: boolean }) {
                             )}
                           </span>
                         </button>
+                        {file ? (
+                          <div className="mag-links">
+                            <a
+                              href={"/api/magazines/" + file.id + "/file"}
+                              download={name + " " + file.title + ".pdf"}
+                              aria-label={"Download " + name}
+                            >
+                              <Download size={15} />
+                              Download
+                            </a>
+                          </div>
+                        ) : (
+                          admin &&
+                          !s && (
+                            <button
+                              aria-label={"Download " + name}
+                              disabled={
+                                busy ||
+                                grab.isPending ||
+                                save.isPending ||
+                                !shelf.data ||
+                                !subscriptions.data
+                              }
+                              onClick={() => {
+                                grab.reset();
+                                save.reset();
+                                if (latest) save.mutate(latest);
+                                else
+                                  grab.mutate({
+                                    name,
+                                    category: g,
+                                    location:
+                                      directory.data?.[name]?.country || "",
+                                  });
+                              }}
+                            >
+                              <Download size={15} />
+                              {busy ? "Adding…" : "Download"}
+                            </button>
+                          )
+                        )}
+                        {failed && <Notice error={failed} />}
                       </article>
                     );
                   },

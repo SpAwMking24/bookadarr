@@ -41,50 +41,6 @@ function useLookup<T>(path: string, q: string) {
   });
 }
 
-function Listings({
-  follow,
-  name,
-  source,
-  query,
-  find,
-}: {
-  name: string;
-  source: string;
-  query: string;
-  find?: (q: string) => void;
-  follow?: (name: string) => void;
-}) {
-  const result = useLookup<Entry[]>("catalogue/" + source, query);
-  if (!query) return null;
-  return (
-    <section>
-      <h2>
-        {name}
-        <small>
-          {result.isFetching
-            ? "Searching…"
-            : result.data?.length
-              ? resultCount(result.data.length)
-              : result.error
-                ? "Unavailable"
-                : "No matches"}
-        </small>
-      </h2>
-      {result.error && (
-        <p className="muted" role="status">
-          {magazineText(result.error.message)}{" "}
-          <button onClick={() => result.refetch()}>Retry</button>
-        </p>
-      )}
-      <CatalogueIssues
-        entries={result.data ?? []}
-        follow={follow}
-        find={find}
-      />
-    </section>
-  );
-}
-
 export function CatalogueIssues({
   entries,
   follow,
@@ -180,51 +136,17 @@ export function CatalogueIssues({
   );
 }
 
-function Releases({
-  name,
-  source,
-  query,
-}: {
-  name: string;
-  source: string;
-  query: string;
-}) {
-  const result = useLookup<Results>("releases/" + source, query);
-  if (!query) return null;
-  return (
-    <section>
-      <h2>
-        {name}
-        <small>
-          {result.isFetching
-            ? "Searching…"
-            : result.error
-              ? "Unavailable"
-              : result.data?.items.length
-                ? resultCount(result.data.items.length)
-                : "No matches"}
-        </small>
-      </h2>
-      {result.error && (
-        <p className="muted" role="status">
-          {magazineText(result.error.message)}{" "}
-          <button onClick={() => result.refetch()}>Retry</button>
-        </p>
-      )}
-      {result.data?.warning && (
-        <p className="muted">{magazineText(result.data.warning)}</p>
-      )}
-      {result.data?.items.map((row, index) => (
-        <div className="mag-release" key={index}>
-          <span>{row.title}</span>
-          <small>
-            {/prowlarr/i.test(row.source) ? "Download source" : row.source}
-            {row.size ? " · " + (row.size / 1048576).toFixed(1) + " MB" : ""}
-          </small>
-        </div>
-      ))}
-    </section>
-  );
+type Release = Results["items"][number];
+
+const normal = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/\.(pdf|epub|cbz|cbr)$/, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+function unique<T>(rows: T[], key: (row: T) => string) {
+  return Array.from(new Map(rows.map((row) => [key(row), row])).values());
 }
 
 export default function MagazineSearch({
@@ -235,6 +157,9 @@ export default function MagazineSearch({
   sources,
   setCatalogue,
   setSources,
+  genres,
+  genre,
+  genreOf,
 }: {
   admin: boolean;
   follow: (name: string) => void;
@@ -243,50 +168,114 @@ export default function MagazineSearch({
   sources: string;
   setCatalogue: (q: string) => void;
   setSources: (q: string) => void;
+  genres: string[];
+  genre: string;
+  genreOf: (title: string) => string;
 }) {
+  // One search asks every source; "Find releases" narrows the releases to one issue.
+  const releaseQuery = admin ? sources || catalogue : "";
+  const google = useLookup<Entry[]>("catalogue/google", catalogue);
+  const internet = useLookup<Entry[]>("catalogue/archive", catalogue);
+  const indexed = useLookup<Results>("releases/prowlarr", releaseQuery);
+  const soulseek = useLookup<Results>("releases/slskd", releaseQuery);
+  const lookups = [
+    ...(catalogue ? [google, internet] : []),
+    ...(releaseQuery ? [indexed, soulseek] : []),
+  ];
+  const entries = unique(
+    catalogue ? [...(google.data ?? []), ...(internet.data ?? [])] : [],
+    (e) => normal(e.title) + "|" + e.date,
+  );
+  const releases = unique<Release>(
+    releaseQuery
+      ? [...(indexed.data?.items ?? []), ...(soulseek.data?.items ?? [])]
+      : [],
+    (r) => normal(r.title) + "|" + Math.round((r.size ?? 0) / 1048576),
+  );
+  const searching = lookups.some((l) => l.isFetching);
+  const problems = Array.from(
+    new Set(
+      [
+        ...lookups.map((l) => l.error?.message),
+        ...(releaseQuery
+          ? [indexed.data?.warning, soulseek.data?.warning]
+          : []),
+      ].flatMap((m) => (m ? [magazineText(m)] : [])),
+    ),
+  );
+  const shelves = Array.from(new Set([...genres, "Other"]))
+    .filter((g) => !genre || g === genre)
+    .map((g) => ({
+      g,
+      entries: entries.filter((e) => genreOf(e.title) === g),
+      releases: releases.filter((r) => genreOf(r.title) === g),
+    }))
+    .filter((shelf) => shelf.entries.length || shelf.releases.length);
+  const total = shelves.reduce(
+    (n, shelf) => n + shelf.entries.length + shelf.releases.length,
+    0,
+  );
+  const active = !!(catalogue || sources);
   return (
     <section className="mag-lookup">
       <div className="mag-results-actions">
         <button
-          aria-pressed={!!catalogue}
-          onClick={() => setCatalogue(catalogue ? "" : term)}
+          aria-pressed={active}
+          onClick={() => {
+            setCatalogue(active ? "" : term);
+            setSources("");
+          }}
         >
-          {catalogue ? "Hide catalogues" : "Search catalogues"}
+          {active ? "Hide results" : "Search all sources"}
         </button>
-        {admin && (
-          <button
-            aria-pressed={!!sources}
-            onClick={() => setSources(sources ? "" : term)}
-          >
-            {sources ? "Hide sources" : "Search download sources"}
-          </button>
+        {active && (
+          <span className="muted" role="status">
+            {searching
+              ? "Searching…"
+              : total
+                ? resultCount(total)
+                : "No matches"}
+          </span>
         )}
       </div>
-      {admin && (
-        <div id="mag-source-results">
-          {sources && (
-            <p className="muted">
-              Release matches for “{sources}” · Search only
-            </p>
-          )}
-          <Releases source="prowlarr" name="Indexed releases" query={sources} />
-          <Releases source="slskd" name="Soulseek" query={sources} />
-        </div>
+      {active && problems.length > 0 && (
+        <p className="muted">
+          {problems.join(" ")}{" "}
+          <button
+            onClick={() =>
+              lookups.filter((l) => l.error).forEach((l) => l.refetch())
+            }
+          >
+            Retry
+          </button>
+        </p>
       )}
-      <Listings
-        follow={admin ? follow : undefined}
-        source="google"
-        name="Google Books"
-        query={catalogue}
-        find={admin ? setSources : undefined}
-      />
-      <Listings
-        follow={admin ? follow : undefined}
-        source="archive"
-        name="Internet Archive"
-        query={catalogue}
-        find={admin ? setSources : undefined}
-      />
+      <div id="mag-source-results">
+        {sources && (
+          <p className="muted">Release matches for “{sources}” · Search only</p>
+        )}
+        {shelves.map((shelf) => (
+          <section key={shelf.g} aria-label={shelf.g + " results"}>
+            <h2>
+              {shelf.g}
+              <small>{shelf.entries.length + shelf.releases.length}</small>
+            </h2>
+            <CatalogueIssues
+              entries={shelf.entries}
+              follow={admin ? follow : undefined}
+              find={admin ? setSources : undefined}
+            />
+            {shelf.releases.map((row, index) => (
+              <div className="mag-release" key={index}>
+                <span>{row.title}</span>
+                {!!row.size && (
+                  <small>{(row.size / 1048576).toFixed(1)} MB</small>
+                )}
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
     </section>
   );
 }

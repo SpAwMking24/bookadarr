@@ -156,6 +156,57 @@ test("genre shelves rank publications, expand independently and preserve filters
   ).toBeLessThanOrEqual(375);
 });
 for (const role of ["admin", "viewer"]) {
+  test(role + " downloads a magazine from its shelf card", async ({ page }) => {
+    const puts: string[] = [];
+    let done = false;
+    await page.route("**/api/**", (route) => {
+      const url = new URL(route.request().url());
+      const path = decodeURIComponent(url.pathname);
+      if (route.request().method() === "PUT") {
+        puts.push(path + url.search);
+        done = true;
+        return route.fulfill({ status: 204 });
+      }
+      const data: Record<string, unknown> = {
+        "/api/auth/me": {
+          user: {
+            id: "reader",
+            role,
+            display_name: "Reader",
+            onboarding_status: "complete",
+            permissions: [],
+          },
+          csrf_token: "test",
+        },
+        "/api/setup/onboarding": { status: "completed" },
+        "/api/requests": { items: [], total: 0 },
+        "/api/magazines": done
+          ? [{ id: "new", publication: "Kitchen", title: "2026-12" }]
+          : [],
+        "/api/magazines/categories": {},
+        "/api/magazines/classification": {},
+        "/api/magazines/discovery": ["Food"],
+        "/api/magazines/discovery/Food": [
+          { id: "1", name: "Kitchen", rank: 1, label: "Latest", cover: "" },
+        ],
+      };
+      return route.fulfill({ json: data[path] ?? [] });
+    });
+    await page.goto("/magazines");
+    await expect(page.getByRole("article")).toHaveCount(1);
+    const button = page.getByRole("button", { name: "Download Kitchen" });
+    if (role === "viewer") return await expect(button).toHaveCount(0);
+    await button.click();
+    // The finished one-off subscription is gone; the card now offers the file.
+    await expect(
+      page.getByRole("link", { name: "Download Kitchen" }),
+    ).toHaveAttribute("href", "/api/magazines/new/file");
+    expect(puts).toEqual([
+      "/api/magazines/subscriptions/Kitchen?mode=once&genre=Food&country=",
+    ]);
+  });
+}
+for (const role of ["admin", "viewer"]) {
   test(role + " magazine shelf, filters and access", async ({ page }, info) => {
     const item = {
       id: "one",
@@ -385,13 +436,18 @@ for (const role of ["admin", "viewer"]) {
       page.getByRole("dialog", { name: "Sample of Science Weekly" }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Close sample" }).click();
-    expect(searches).toHaveLength(2);
+    // One search asks every source and files the results under genres.
+    expect(searches).toHaveLength(role === "admin" ? 4 : 2);
+    await expect(
+      page.getByRole("region", { name: "Science results" }),
+    ).toContainText("Science Archives");
+    await expect(
+      page.getByRole("heading", { name: /Google|Soulseek/ }),
+    ).toHaveCount(0);
     if (role === "admin") {
       await page.getByRole("button", { name: "Find releases" }).first().click();
-      await expect(page.getByText("Science Weekly 2024.pdf")).toBeVisible();
-      await expect(
-        page.getByText("Science Weekly 2024", { exact: true }),
-      ).toBeVisible();
+      // The same release offered by two sources is listed once.
+      await expect(page.locator(".mag-release")).toHaveCount(1);
     } else {
       await expect(page.getByText("Find releases")).toHaveCount(0);
       await expect(page.getByText("Search download sources")).toHaveCount(0);

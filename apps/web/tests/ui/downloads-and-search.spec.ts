@@ -236,6 +236,11 @@ test("section toolbar fits phones and desktop", async ({ page }, info) => {
       await expect(menu).toBeVisible();
       const rect = await field.boundingBox();
       const btn = await menu.boundingBox();
+      if (width > 720) {
+        const bar = await header.locator("form:visible").first().boundingBox();
+        expect(bar!.width, path).toBeLessThanOrEqual(680);
+        expect(btn!.x, path).toBeGreaterThan(width - 130);
+      }
       expect(rect!.width, path).toBeGreaterThan(90);
       expect(
         Math.abs(rect!.y + rect!.height / 2 - btn!.y - btn!.height / 2),

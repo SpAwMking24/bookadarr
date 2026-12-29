@@ -71,6 +71,15 @@
   background: var(--surface);
   box-shadow: none;
 }
+@media (min-width: 721px) {
+  #section-search,
+  .app-shell .workspace > .topbar > .search {
+    max-width: 680px;
+  }
+  .app-shell .topbar .topbar-actions {
+    margin-left: auto;
+  }
+}
 #section-search form:focus-within,
 .app-shell .workspace > .topbar > .search:focus-within {
   border-color: var(--accent);

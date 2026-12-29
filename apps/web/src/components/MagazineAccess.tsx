@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, BookOpen, LoaderCircle } from "lucide-react";
+import { Archive, Newspaper, LoaderCircle } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { plainRequest } from "../api/readingApps";
 import { magazineText } from "../magazineText";
@@ -182,7 +182,7 @@ export default function MagazineAccess({
               state={{ fromLibrary }}
               aria-label={"Read " + label}
             >
-              <BookOpen size={18} aria-hidden="true" />
+              <Newspaper size={18} aria-hidden="true" />
             </Link>
           ) : download ? (
             <button
@@ -194,7 +194,7 @@ export default function MagazineAccess({
               {busy ? (
                 <LoaderCircle size={18} className="spin" aria-hidden="true" />
               ) : (
-                <BookOpen size={18} aria-hidden="true" />
+                <Newspaper size={18} aria-hidden="true" />
               )}
             </button>
           ) : null}

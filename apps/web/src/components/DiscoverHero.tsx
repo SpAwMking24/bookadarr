@@ -167,6 +167,7 @@ export default function DiscoverHero() {
               <span className="hero-ribbon">Trending</span>
               <BookCover
                 title={book.title}
+                author={book.authors[0]}
                 providerBook={
                   book.external_id
                     ? { provider: book.provider, external_id: book.external_id }

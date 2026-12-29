@@ -2,7 +2,7 @@ import SectionSearch from "../components/SectionSearch";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Search, X } from "lucide-react";
+import { Podcast, Search, X } from "lucide-react";
 import { Empty, Loading, Notice } from "../components";
 import { PodcastArt } from "./PodcastEpisodes";
 import ShelfPagination from "./ShelfPagination";
@@ -81,7 +81,7 @@ export function PodcastSearch({ query = "" }: { query?: string }) {
   );
 }
 
-function PodcastCard({
+export function PodcastCard({
   item,
   open,
 }: {
@@ -96,7 +96,10 @@ function PodcastCard({
       aria-busy={open.isPending && open.variables === item.feed_url}
       onClick={() => open.mutate(item.feed_url)}
     >
-      <PodcastArt url={item.artwork_url} />
+      <span className="show-art">
+        <PodcastArt url={item.artwork_url} />
+        <Podcast className="result-medium" aria-hidden="true" />
+      </span>
       <strong>{item.title}</strong>
       <small className="muted">{item.author}</small>
     </button>
@@ -158,9 +161,10 @@ function PodcastRow({
   );
 }
 
-function useDiscovery(category = "") {
+export function useDiscovery(category = "", enabled = true) {
   return useQuery({
     queryKey: ["podcast-discover", category],
+    enabled,
     staleTime: 600_000,
     retry: false,
     queryFn: () =>

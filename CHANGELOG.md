@@ -2,6 +2,12 @@
 
 ## 1.1.5 · unreleased
 
+- For you mixes ebooks, audiobooks, magazines and podcasts in one shelf. Genre tiles open magazine and podcast categories directly.
+
+- Search cards show only their own format icon and download action. Podcast downloads remain per episode.
+
+- Missing or broken book artwork on cards and previews now falls back to a title-and-author match from Google Books without replacing stored covers.
+
 - Magazine searches continue to the next four eligible indexers when no title matches all search words and exact issue numbers. Searches stop after the first matching group, on cooldown or when the list is exhausted.
 
 - Searches show gently glowing placeholder covers while loading. Partial results stay visible without source warnings or retry prompts.

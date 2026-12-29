@@ -19,6 +19,36 @@ def item(title, authors, url):
     )
 
 
+async def test_card_art_checks_identity_and_skips_dead_images(client, admin, monkeypatch):
+    from fastapi import HTTPException, Response
+
+    checked = []
+
+    async def search(name, title, author, api_key=None):
+        assert (name, title, author) == ("googlebooks", "Blue Gold", "Clive Cussler")
+        return [
+            item(title, ["Other Author"], "wrong"),
+            item("Study Guide: Blue Gold", [author], "guide"),
+            item(title, [author], DEAD),
+            item(title, [author], GOOD),
+        ]
+
+    async def cached(db, url, size, etag):
+        checked.append(url)
+        if url == DEAD:
+            raise HTTPException(404)
+        return Response(b"art", media_type="image/jpeg")
+
+    monkeypatch.setattr(missing_covers, "search", search)
+    monkeypatch.setattr(cover_cache, "cached_cover", cached)
+    params = {"title": "Blue Gold", "author": "Clive Cussler"}
+    response = await client.get("/api/catalog/book-art", params=params)
+    assert response.status_code == 200 and response.content == b"art"
+    assert checked == [DEAD, GOOD]
+    params["author"] = " "
+    assert (await client.get("/api/catalog/book-art", params=params)).status_code == 404
+
+
 async def test_missing_and_dead_covers_are_filled(client, admin, database, monkeypatch):
     async with database() as db, db.begin():
         missing, _, _ = await add(db, "Atlantis Found (1999)", medium="audio")

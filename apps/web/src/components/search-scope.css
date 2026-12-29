@@ -139,6 +139,37 @@
 .combined-results .explore-books .podcast-card small {
   margin-top: 3px;
 }
+.podcast-card .show-art {
+  display: block;
+  position: relative;
+  width: 100%;
+}
+.result-medium {
+  display: none;
+}
+:is(.combined-results, .mixed-picks) :is(.mag-cover, .show-art) .result-medium {
+  display: block;
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  border-radius: 50%;
+  background: #303640ed;
+  color: #eee;
+  pointer-events: none;
+}
+.combined-results
+  article:is(:hover, :focus-within):has(.mag-access :is(button, a))
+  .result-medium {
+  display: none;
+}
+@media (hover: none) {
+  .combined-results article:has(.mag-access :is(button, a)) .result-medium {
+    display: none;
+  }
+}
 .recording-card .recording-action {
   position: absolute;
   top: 5px;

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Newspaper } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { plainRequest } from "../api/readingApps";
 import { coverImage } from "../coverImages";
@@ -57,6 +58,7 @@ export default function Cover({
           onError={() => setFailed((old) => [...old, src])}
         />
       )}
+      <Newspaper className="result-medium" aria-hidden="true" />
     </span>
   );
 }

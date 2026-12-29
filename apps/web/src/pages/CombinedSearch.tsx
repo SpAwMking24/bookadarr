@@ -62,7 +62,11 @@ export default function CombinedSearch({ admin }: { admin: boolean }) {
               </div>
               <div className="explore-books">
                 {works.map((work) => (
-                  <BookCard key={work.id} work={work} />
+                  <BookCard
+                    key={work.id}
+                    work={work}
+                    medium={ebook && audio ? "any" : audio ? "audio" : "ebook"}
+                  />
                 ))}
               </div>
             </section>

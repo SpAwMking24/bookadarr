@@ -22,6 +22,7 @@ import FollowedLists, {
 } from "../components/FollowedLists";
 import DiscoverHero from "../components/DiscoverHero";
 import DiscoverHighlights from "../components/DiscoverHighlights";
+import MixedShelf from "../components/MixedShelf";
 import PageTabs from "../components/PageTabs";
 import DiscoverSearch from "../components/DiscoverSearch";
 import SectionSearch from "../components/SectionSearch";
@@ -390,6 +391,7 @@ function Home({ canEdit }: { canEdit: boolean }) {
         }
       />
       <DiscoverSearch />
+      {!layout.isPending && <MixedShelf hidden={hidden} />}
       {customizing &&
         (sources.collections.isFetching || sources.lists.isFetching) && (
           <p role="status">Loading available shelves…</p>

@@ -1196,6 +1196,32 @@ a {
   overflow: hidden;
 }
 
+.mixed-picks .discovery-shelf :is(.book-cover, .mag-cover, .podcast-art) {
+  aspect-ratio: 2 / 3;
+  border-radius: 3px 8px 8px 3px;
+}
+.mixed-picks .discovery-shelf :is(.podcast-art, .book-cover img) {
+  object-fit: contain;
+}
+.mixed-picks .podcast-card {
+  width: 100%;
+}
+.mixed-picks .podcast-card strong {
+  margin-top: 10px;
+}
+.nn-genre-tile.media-genre {
+  height: auto;
+  min-height: 112px;
+  overflow-wrap: anywhere;
+}
+.media-genre .nn-genre-label small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
 .nn-genres {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

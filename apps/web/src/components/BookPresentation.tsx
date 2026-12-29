@@ -182,6 +182,7 @@ export function BookHero({
             detail
             actions={false}
             title={title}
+            author={authors?.[0]}
             providerBook={providerBook}
             cover={cover}
             work={work}

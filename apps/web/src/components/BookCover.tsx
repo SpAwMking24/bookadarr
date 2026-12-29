@@ -1,4 +1,4 @@
-import { coverImage, coverImageSet } from "../coverImages";
+import { bookArt, coverImage, coverImageSet } from "../coverImages";
 import { useState } from "react";
 import { BookOpen, Headphones, Star } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -20,9 +20,12 @@ type Props = {
   providerBook?: { provider: string; external_id: string };
   actions?: boolean;
   title: string;
+  author?: string | null;
+  language?: string | null;
   cover?: string | null;
   work?: Work | null;
   medium?: "any" | "ebook" | "audio";
+  hideFormatBadge?: boolean;
   rating?: number | null;
   detail?: boolean;
   /** Show a "Sample" ribbon when Google Books offers a sample. */
@@ -30,11 +33,14 @@ type Props = {
 };
 export default function BookCover({
   title,
+  author,
+  language,
   providerBook,
   actions = true,
   cover,
   work,
   medium = "any",
+  hideFormatBadge = false,
   rating,
   detail = false,
   sampleAuthor,
@@ -129,10 +135,18 @@ export default function BookCover({
       ? [libraryCover, work?.cover_url, cover]
       : [work?.cover_url, cover, libraryCover]
   ).filter((url): url is string => !!url && !failed.includes(url));
-  const src =
+  const primary =
     shape === "portrait"
       ? candidates.find((url) => !nonPortrait.includes(url)) || candidates[0]
       : candidates[0];
+  const fallback = primary
+    ? ""
+    : bookArt(
+        title,
+        author || work?.authors?.[0] || sampleAuthor,
+        language || work?.language,
+      );
+  const src = primary || (!failed.includes(fallback) ? fallback : "");
   return (
     <div
       className={`book-cover cover-${shape}`}
@@ -162,7 +176,7 @@ export default function BookCover({
         />
       ) : (
         <div className="type-cover">
-          <BookOpen size={28} aria-hidden="true" />
+          {medium === "any" && <BookOpen size={28} aria-hidden="true" />}
           <span>{title}</span>
           <small>Cover unavailable</small>
         </div>
@@ -174,6 +188,7 @@ export default function BookCover({
           }
           workId={work?.id}
           resolveWork={resolveWork}
+          coverMedium={medium}
           coverFormats={{
             ebook: !!availability?.ebook,
             audio: !!availability?.audio,
@@ -195,16 +210,17 @@ export default function BookCover({
       )}
       {(() => {
         if (!progress) return null;
-        const hasWater =
-          (progress.ebook ?? 0) > 0 || (progress.audio ?? 0) > 0;
+        const hasWater = (progress.ebook ?? 0) > 0 || (progress.audio ?? 0) > 0;
         const isWaiting =
           !hasWater &&
-          (progress.pending ||
-            progress.ebook === 0 ||
-            progress.audio === 0);
+          (progress.pending || progress.ebook === 0 || progress.audio === 0);
         if (isWaiting) {
           return (
-            <div className="cover-download-waiting" role="status" aria-live="polite">
+            <div
+              className="cover-download-waiting"
+              role="status"
+              aria-live="polite"
+            >
               <span>Searching</span>
             </div>
           );
@@ -235,6 +251,8 @@ export default function BookCover({
       })()}
       <div className="cover-formats">
         {(["ebook", "audio"] as const).map((kind) => {
+          if (hideFormatBadge || (medium !== "any" && kind !== medium))
+            return null;
           const owned = availability?.[kind];
           const versions =
             availability?.[

@@ -1,5 +1,10 @@
 import { useEffect, useState, useRef } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import {
   useMutation,
   useQueries,
@@ -83,7 +88,14 @@ export default function Magazines({
   const [publication, setPublication] = useState<string>(
     location.state?.publication || "",
   );
-  const [genre, setGenre] = useState("");
+  const [params, setParams] = useSearchParams();
+  const genre = library ? "" : params.get("genre") || "";
+  function setGenre(value: string) {
+    const next = new URLSearchParams(params);
+    if (value) next.set("genre", value);
+    else next.delete("genre");
+    setParams(next, { replace: true, state: location.state });
+  }
   const [country, setCountry] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const directory = useQuery({

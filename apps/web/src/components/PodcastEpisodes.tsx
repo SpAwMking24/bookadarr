@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, CloudCheck, CloudDownload, Pause, Play } from "lucide-react";
+import { Check, CloudCheck, Podcast, Pause, Play } from "lucide-react";
 import { episodeAsset } from "../api/reader";
 import {
   isFinished,
@@ -124,7 +124,7 @@ function SaveEpisode({ episode }: { episode: Episode }) {
         ) : saved ? (
           <CloudCheck size={17} aria-hidden="true" />
         ) : (
-          <CloudDownload size={17} aria-hidden="true" />
+          <Podcast size={17} aria-hidden="true" />
         )}
       </button>
       {error && (

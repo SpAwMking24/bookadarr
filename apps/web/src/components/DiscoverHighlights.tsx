@@ -5,6 +5,8 @@ import { api, result } from "../api/client";
 import { browseCache } from "../queryPolicies";
 import { coverImage } from "../coverImages";
 import { useCollections } from "./DiscoveryCollections";
+import { useMediaGenres } from "./MixedShelf";
+import { Newspaper, Podcast } from "lucide-react";
 
 export const GENRES = [
   {
@@ -155,6 +157,30 @@ export function authorHasGenre(author: TrendingAuthor, slug: string) {
 
 /** NovelNest-style Authors avatar strip and 4x2 coloured Genre tiles. */
 export default function DiscoverHighlights() {
+  const { magazines, shows } = useMediaGenres();
+  const [expanded, setExpanded] = useState(false);
+  const media = [
+    ...magazines.map((name) => ({
+      name,
+      type: "Magazines",
+      Icon: Newspaper,
+      to: "/discover?view=magazines&genre=" + encodeURIComponent(name),
+    })),
+    ...shows.map((name) => ({
+      name,
+      type: "Podcasts",
+      Icon: Podcast,
+      to: "/discover?view=podcasts&category=" + encodeURIComponent(name),
+    })),
+  ];
+  const extra =
+    expanded || media.length <= 4
+      ? media
+      : media.filter(
+          (_, i) =>
+            i < Math.min(magazines.length, 2) ||
+            (i >= magazines.length && i < magazines.length + 2),
+        );
   const trending = useQuery({
     queryKey: ["discover-hero"],
     ...browseCache,
@@ -226,11 +252,36 @@ export default function DiscoverHighlights() {
       <section className="nn-section" aria-label="Browse genres">
         <div className="nn-section-head">
           <h2>Genres</h2>
+          {media.length > 4 && (
+            <button
+              className="shelf-action"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? "Show less" : "View all"}
+            </button>
+          )}
           <Link className="shelf-action" to="/discover?view=browse">
-            View all
+            All books
           </Link>
         </div>
         <div className="nn-genres">
+          {extra.map(({ type, name, Icon, to }, idx) => (
+            <Link
+              key={to}
+              to={to}
+              className="nn-genre-tile media-genre"
+              style={{ background: GENRES[(idx + 2) % GENRES.length].bg }}
+            >
+              <span className="nn-genre-label">
+                <small>
+                  <Icon size={15} aria-hidden="true" />
+                  {type}
+                </small>
+                {name}
+              </span>
+            </Link>
+          ))}
           {GENRES.map((genre, idx) => {
             const covers = coversForGenre(genre.slug, idx);
             return (

@@ -102,9 +102,12 @@ export default function SearchResultRow({
         <>
           <BookCover
             title={book.title}
+            author={book.authors?.[0]}
+            language={book.language}
             cover={book.cover_url}
             work={known}
             medium={format}
+            hideFormatBadge={allowed && !have && !add.isSuccess}
             providerBook={book}
             actions={false}
             rating={book.rating}
@@ -124,8 +127,11 @@ export default function SearchResultRow({
           <div className="result-cover">
             <BookCover
               title={book.title}
+              author={book.authors?.[0]}
+              language={book.language}
               cover={book.cover_url}
               work={known}
+              medium={format}
               providerBook={book}
               actions={false}
             />
@@ -180,7 +186,11 @@ export default function SearchResultRow({
             disabled={add.isPending}
             onClick={() => add.mutate()}
           >
-            <Download size={16} aria-hidden="true" />
+            {card ? (
+              <Icon size={16} aria-hidden="true" />
+            ) : (
+              <Download size={16} aria-hidden="true" />
+            )}
             {card
               ? add.isPending
                 ? "…"

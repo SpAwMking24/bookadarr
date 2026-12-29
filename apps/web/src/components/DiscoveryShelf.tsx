@@ -88,6 +88,7 @@ export default function DiscoveryShelf({
                 >
                   <BookCover
                     title={item.book.title}
+                    author={item.book.authors[0]}
                     providerBook={
                       item.book.external_id
                         ? {

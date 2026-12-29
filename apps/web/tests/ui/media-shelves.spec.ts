@@ -1,6 +1,105 @@
-import { expect, test } from "../fixtures";
+import { emptyDiscoveryHome, expect, test } from "../fixtures";
 
 test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
+
+for (const access of [true, false])
+  test(
+    "For you mixes available formats and routes genres: " + access,
+    async ({ page }) => {
+      const requests: string[] = [];
+      await page.route("**/api/**", (r) => {
+        const url = new URL(r.request().url());
+        const p = url.pathname;
+        requests.push(p);
+        const medium = url.searchParams.get("medium") || "ebook";
+        const book = {
+          title: medium === "audio" ? "Ocean audio" : "Ocean book",
+          authors: ["Alex"],
+          provider: "local",
+          genres: [],
+        };
+        const data: Record<string, unknown> = {
+          "/api/auth/me": {
+            user: {
+              id: "reader",
+              role: "member",
+              display_name: "Reader",
+              permissions: [],
+              onboarding_status: "complete",
+              podcast_access: access,
+            },
+            csrf_token: "test",
+          },
+          "/api/setup/onboarding": { status: "completed" },
+          "/api/discovery/home": emptyDiscoveryHome(),
+          "/api/metadata/account": { enabled: false },
+          "/api/discovery/library": {
+            items: [
+              {
+                book,
+                work: {
+                  ...book,
+                  id: medium,
+                  availability: { owned: true, [medium]: true },
+                },
+              },
+            ],
+            status: "ready",
+          },
+          "/api/magazines/categories": {},
+          "/api/magazines/classification": {},
+          "/api/magazines/discovery": ["Science", "Food & Drink", "Travel"],
+          "/api/podcasts/discover": {
+            categories: ["Arts & Culture", "Music", "History"],
+            suggested: [],
+            popular: [
+              { title: "Ocean talk", feed_url: "https://example.org/feed" },
+            ],
+          },
+        };
+        if (p.startsWith("/api/magazines/discovery/"))
+          return r.fulfill({
+            json: [{ name: "Ocean Weekly", label: "May", id: "9", rank: 1 }],
+          });
+        return r.fulfill({
+          json:
+            data[p] ?? (p.includes("magazines") ? [] : { items: [], total: 0 }),
+        });
+      });
+      await page.goto("/discover");
+      const mix = page.getByRole("region", { name: "Your mix" });
+      for (const kind of [
+        "ebook",
+        "magazine",
+        "audio",
+        ...(access ? ["podcast"] : []),
+      ])
+        await expect(mix.locator('[data-kind="' + kind + '"]')).toHaveCount(1);
+      const genres = page.getByRole("region", { name: "Browse genres" });
+      if (access) {
+        await genres.getByRole("button", { name: "View all" }).click();
+        await expect(
+          genres.getByRole("link", { name: "Podcasts History" }),
+        ).toBeVisible();
+        await genres
+          .getByRole("link", { name: "Podcasts Arts & Culture" })
+          .click();
+        await expect(
+          page.getByRole("button", { name: "Arts & Culture" }),
+        ).toHaveAttribute("aria-pressed", "true");
+        await page.goBack();
+      } else {
+        await expect(genres.getByText("Podcasts")).toHaveCount(0);
+        expect(requests.includes("/api/podcasts/discover")).toBe(false);
+      }
+      await genres
+        .getByRole("link", { name: "Magazines Food & Drink" })
+        .click();
+      await expect(
+        page.getByRole("combobox", { name: "Genre", exact: true }),
+      ).toHaveValue("Food & Drink");
+    },
+  );
 
 test("Loading covers give way to partial magazine results without warnings", async ({
   page,
@@ -94,7 +193,12 @@ for (const access of [true, false])
               display_name: "Reader",
               onboarding_status: "complete",
               permissions: access
-                ? ["request_audio", "auto_approve_audio"]
+                ? [
+                    "request_audio",
+                    "auto_approve_audio",
+                    "request_ebook",
+                    "auto_approve_ebook",
+                  ]
                 : [],
               podcast_access: access,
             },
@@ -138,6 +242,21 @@ for (const access of [true, false])
           page.getByText(title, { exact: true }).last(),
         ).toBeVisible();
       expect(requests.includes("/api/podcasts/search")).toBe(access);
+      const ebooks = page.getByRole("region", { name: "Ebooks" });
+      await expect(
+        ebooks.locator(".cover-format .lucide-book-open"),
+      ).toHaveCount(1);
+      await expect(ebooks.locator(".lucide-headphones")).toHaveCount(0);
+      await expect(ebooks.locator(".cover-quick-formats button")).toHaveCount(
+        access ? 1 : 0,
+      );
+      const recording = page.locator(".recording-card");
+      await expect(recording.locator(".lucide-book-open")).toHaveCount(0);
+      await expect(recording.locator(".lucide-headphones")).toHaveCount(1);
+      await expect(page.locator(".mag-cover .lucide-newspaper")).toHaveCount(1);
+      await expect(page.locator(".show-art .lucide-podcast")).toHaveCount(
+        access ? 1 : 0,
+      );
       await expect(
         page.getByRole("button", { name: "Download Ocean recording" }),
       ).toHaveCount(access ? 1 : 0);

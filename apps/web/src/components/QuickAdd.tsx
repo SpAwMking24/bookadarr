@@ -41,12 +41,14 @@ export default function QuickAdd({
   title,
   resolveWork,
   coverFormats,
+  coverMedium = "any",
   owned,
   actionLabel = "Quick add",
 }: {
   /** Formats already in the library are not offered again. */
   owned?: { ebook: boolean; audio: boolean };
   coverFormats?: { ebook: boolean; audio: boolean };
+  coverMedium?: "any" | "ebook" | "audio";
   workId?: string;
   title?: string;
   resolveWork?: () => Promise<string>;
@@ -292,54 +294,60 @@ export default function QuickAdd({
         onMouseEnter={() => setEngaged(true)}
         onFocus={() => setEngaged(true)}
       >
-        <button
-          type="button"
-          aria-label="Quick add from cover"
-          className="primary"
-          disabled={busy || !eitherDownload}
-          onClick={() => choose(undefined)}
-          title={
-            !eitherDownload
-              ? "Choose a format you can download"
-              : preferenceUnset
-                ? "Quick add preference not set"
-                : `${actionLabel} · ${label}. Uses your saved format priorities.`
-          }
-        >
-          <Download size={16} aria-hidden="true" />
-          {busy ? "Adding…" : actionLabel}
-        </button>
+        {coverMedium === "any" && (
+          <button
+            type="button"
+            aria-label="Quick add from cover"
+            className="primary"
+            disabled={busy || !eitherDownload}
+            onClick={() => choose(undefined)}
+            title={
+              !eitherDownload
+                ? "Choose a format you can download"
+                : preferenceUnset
+                  ? "Quick add preference not set"
+                  : `${actionLabel} · ${label}. Uses your saved format priorities.`
+            }
+          >
+            <Download size={16} aria-hidden="true" />
+            {busy ? "Adding…" : actionLabel}
+          </button>
+        )}
         <div className="cover-quick-formats">
-          <button
-            type="button"
-            className={coverFormats.ebook ? "is-owned" : undefined}
-            disabled={!coverFormats.ebook && (busy || !ebookDownload)}
-            aria-label={
-              coverFormats.ebook
-                ? "Ebook in library, open book"
-                : "Quick download ebook"
-            }
-            onClick={(event) =>
-              coverFormats.ebook ? openOwned(event) : choose("ebook")
-            }
-          >
-            <BookOpen size={18} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={coverFormats.audio ? "is-owned" : undefined}
-            disabled={!coverFormats.audio && (busy || !audioDownload)}
-            aria-label={
-              coverFormats.audio
-                ? "Audiobook in library, open book"
-                : "Quick download audiobook"
-            }
-            onClick={(event) =>
-              coverFormats.audio ? openOwned(event) : choose("audio")
-            }
-          >
-            <Headphones size={18} aria-hidden="true" />
-          </button>
+          {coverMedium !== "audio" && (
+            <button
+              type="button"
+              className={coverFormats.ebook ? "is-owned" : undefined}
+              disabled={!coverFormats.ebook && (busy || !ebookDownload)}
+              aria-label={
+                coverFormats.ebook
+                  ? "Ebook in library, open book"
+                  : "Quick download ebook"
+              }
+              onClick={(event) =>
+                coverFormats.ebook ? openOwned(event) : choose("ebook")
+              }
+            >
+              <BookOpen size={18} aria-hidden="true" />
+            </button>
+          )}
+          {coverMedium !== "ebook" && (
+            <button
+              type="button"
+              className={coverFormats.audio ? "is-owned" : undefined}
+              disabled={!coverFormats.audio && (busy || !audioDownload)}
+              aria-label={
+                coverFormats.audio
+                  ? "Audiobook in library, open book"
+                  : "Quick download audiobook"
+              }
+              onClick={(event) =>
+                coverFormats.audio ? openOwned(event) : choose("audio")
+              }
+            >
+              <Headphones size={18} aria-hidden="true" />
+            </button>
+          )}
         </div>
         {missingPreference && <PreferencePrompt cover />}
         {(starting ||

@@ -200,3 +200,46 @@ async def cover_image(
     from app.domain.cover_cache import cached_cover
 
     return await cached_cover(db, url, size, if_none_match)
+
+
+@router.get("/book-art", response_class=Response, include_in_schema=False)
+async def book_art(
+    user: CurrentUser,
+    db: Database,
+    title: str = Query(min_length=1, max_length=600),
+    author: str = Query(min_length=1, max_length=300),
+    language: str | None = Query(default=None, max_length=20),
+    if_none_match: str | None = Header(default=None),
+):
+    """Display-only fallback, using the catalogue budget and validated image cache."""
+    from app.adapters.contracts import AdapterError
+    from app.api.metadata import google_books_key
+    from app.domain import missing_covers
+    from app.domain.cover_cache import cached_cover
+
+    missing = Response(status_code=404, headers={"Cache-Control": "private, max-age=900"})
+    author = author.strip()
+    title = missing_covers.clean_title(title.strip(), [author])
+    known = missing_covers.identity_authors([author])[0]
+    if not title or not author or not known:
+        return missing
+    key = await google_books_key(db)
+    await db.rollback()
+    try:
+        items = await missing_covers.search("googlebooks", title, known[0], key)
+    except AdapterError:
+        return Response(status_code=503, headers={"Cache-Control": "private, max-age=60"})
+    checked = set()
+    for item in items:
+        url = item.cover_url
+        if not url or url in checked or not missing_covers.matches(title, [author], language, item):
+            continue
+        checked.add(url)
+        try:
+            return await cached_cover(db, url, 640, if_none_match)
+        except HTTPException as exc:
+            if exc.status_code not in (404, 422):
+                raise
+            if len(checked) >= 3:
+                break
+    return missing

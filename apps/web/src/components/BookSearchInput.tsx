@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { api, result } from "../api/client";
 import type { components } from "../api/schema";
-import { coverImage } from "../coverImages";
+import { bookArt, coverImage } from "../coverImages";
 import BookDialog from "./BookDialog";
 import { bookDescription } from "../bookDescription";
 import QuickAdd from "./QuickAdd";
@@ -31,13 +31,27 @@ type Work = components["schemas"]["WorkView"];
 type Match = { book: Book; work?: Work };
 type Choice = Match | { author: string } | { all: true };
 
-function Cover({ book, work }: Match) {
-  const url = book.cover_url || work?.cover_url;
-  const [failed, setFailed] = useState("");
+function Cover({ book, work, preview = false }: Match & { preview?: boolean }) {
+  const [failed, setFailed] = useState<string[]>([]);
+  const url = [
+    book.cover_url,
+    work?.cover_url,
+    preview
+      ? bookArt(
+          book.title,
+          book.authors?.[0] || work?.authors?.[0],
+          book.language,
+        )
+      : null,
+  ].find((u) => u && !failed.includes(u));
   return (
     <span className="bs-cover">
-      {url && failed !== url ? (
-        <img src={coverImage(url)} alt="" onError={() => setFailed(url)} />
+      {url ? (
+        <img
+          src={coverImage(url)}
+          alt=""
+          onError={() => setFailed((old) => [...old, url])}
+        />
       ) : (
         <BookOpen size={20} aria-hidden />
       )}
@@ -92,6 +106,7 @@ function Preview({ match, close }: { match: Match; close: () => void }) {
     <BookDialog title="Book preview" className="bs-dialog" close={close}>
       <div className="bs-lead">
         <Cover
+          preview
           book={{ ...book, cover_url: book.cover_url || match.book.cover_url }}
           work={work}
         />

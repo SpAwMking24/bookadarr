@@ -37,21 +37,21 @@ export default function OpeningLogo() {
       onClick={() => setVisible(false)}
     >
       <OpeningMark />
-      <span className="opening-name">Bookadarr</span>
       <div className="opening-kinds">
         <span>
           <BookOpen size={20} /> Ebook
         </span>
         <span>
-          <Headphones size={20} /> Audio
+          <Headphones size={20} /> Audiobook
         </span>
         <span>
           <Podcast size={20} /> Podcast
         </span>
         <span>
-          <Newspaper size={20} /> Magazines
+          <Newspaper size={20} /> Magazine
         </span>
       </div>
+      <span className="opening-name">Bookadarr</span>
     </div>
   );
 }

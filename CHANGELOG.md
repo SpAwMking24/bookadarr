@@ -1,5 +1,9 @@
 # Bookadarr build notes
 
+## 1.1.5 · unreleased
+
+- The opening logo shows Ebook, Audiobook, Podcast and Magazine in turn, then reveals Bookadarr.
+
 ## 1.1.4 · 29 December 2026
 
 - Magazine pages turn like ebooks: swipe to slide, or Paper curl showing the next page.

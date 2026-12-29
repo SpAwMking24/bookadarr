@@ -76,6 +76,25 @@ test("genre shelves rank publications, expand independently and preserve filters
       "/api/setup/onboarding": { status: "completed" },
       "/api/requests": { items: [], total: 0 },
       "/api/magazines/discovery": genres,
+      "/api/magazines/search/browse/archive/Food & Drink": [
+        {
+          name: "Kitchen",
+          title: "Kitchen Issue 5",
+          date: "2005",
+          url: "https://archive.org/details/k5",
+          cover: "https://archive.org/services/img/k5",
+        },
+      ],
+      "/api/magazines/search/browse/google/Food & Drink": [
+        {
+          name: "kitchen",
+          title: "Kitchen Issue 6",
+          date: "2006",
+          url: "https://books.google.com/books?id=k6",
+          cover: "https://books.google.com/books/content?id=k6",
+          sample: "k6",
+        },
+      ],
       "/api/magazines/categories": {},
       "/api/magazines/classification": {
         "Food & Drink 5": { country: "Canada" },
@@ -105,7 +124,19 @@ test("genre shelves rank publications, expand independently and preserve filters
     "Food & Drink 11",
   );
   await food.getByRole("button", { name: "View all" }).click();
-  await expect(food.getByRole("article")).toHaveCount(12);
+  await expect(food.getByRole("article")).toHaveCount(13);
+  const kitchen = food.getByRole("button", { name: /View issues of kitchen/i });
+  await expect(kitchen).toContainText("2006");
+  await expect(kitchen.locator("img")).toHaveAttribute(
+    "src",
+    /cover-image\?size=320.*k6/,
+  );
+  await kitchen.click();
+  await expect(page.getByRole("button", { name: "Read sample" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "View issue", exact: true }),
+  ).toHaveAttribute("href", "https://archive.org/details/k5");
+  await page.getByRole("button", { name: "Back to genres" }).click();
   await expect(home.getByRole("article")).toHaveCount(10);
   await food
     .getByRole("button", { name: "View issues of Food & Drink 11" })

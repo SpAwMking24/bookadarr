@@ -15,10 +15,14 @@ import {
   Check,
 } from "lucide-react";
 import { plainRequest } from "../api/readingApps";
+import { coverImage } from "../coverImages";
 import { Empty, Loading, Notice as Message } from "../components";
 import { magazineText as safe } from "../magazineText";
 import { FilterSearch } from "../components/SectionSearch";
-import MagazineSearch from "../components/MagazineSearch";
+import MagazineSearch, {
+  CatalogueIssues,
+  type Entry,
+} from "../components/MagazineSearch";
 import MagazineGuide from "../components/MagazineGuide";
 import { areaLayout, useDisplayPreferences } from "../displayPreferences";
 import "../magazines.css";
@@ -72,7 +76,7 @@ function Cover({
           loading="lazy"
           referrerPolicy="no-referrer"
           alt=""
-          src={issue.cover}
+          src={coverImage(issue.cover)}
           onError={(e) => (e.currentTarget.hidden = true)}
         />
       )}
@@ -145,6 +149,22 @@ export default function Magazines({ admin }: { admin: boolean }) {
         ),
       enabled: view === "Browse" && (!genre || genre === g || !!publication),
       staleTime: 21600000,
+      retry: false,
+      refetchOnWindowFocus: false,
+    })),
+  });
+  const feeds = sections.flatMap((g) =>
+    ["google", "archive"].map((source) => ({ g, source })),
+  );
+  const additions = useQueries({
+    queries: feeds.map(({ g, source }) => ({
+      queryKey: ["magazines", "browse", source, g],
+      queryFn: () =>
+        plainRequest<(Entry & { name: string })[]>(
+          "/magazines/search/browse/" + source + "/" + encodeURIComponent(g),
+        ),
+      enabled: view === "Browse" && (!genre || genre === g || !!publication),
+      staleTime: 300000,
       retry: false,
       refetchOnWindowFocus: false,
     })),
@@ -280,11 +300,38 @@ export default function Magazines({ admin }: { admin: boolean }) {
       if (!listings.has(name)) listings.set(name, { ...row, genre: g });
     }
   });
+  const extra = new Map<string, Map<string, Entry>>();
+  const active = publication.toLowerCase();
+  additions.forEach(({ data }, index) => {
+    for (const entry of data ?? []) {
+      const key = entry.name.toLowerCase();
+      const name = known.get(key) ?? entry.name;
+      known.set(key, name);
+      if (!extra.has(key)) extra.set(key, new Map());
+      extra.get(key)!.set(entry.url, entry);
+      const existing = listings.get(name);
+      if (
+        !existing ||
+        (!existing.id &&
+          entry.cover &&
+          (!existing.cover || entry.date > existing.label))
+      ) {
+        listings.set(name, {
+          name,
+          id: "",
+          genre: existing?.genre ?? feeds[index].g,
+          rank: 1500,
+          label: entry.date,
+          cover: entry.cover,
+        });
+      }
+    }
+  });
   const titles = Array.from(new Set([...local, ...listings.keys()]));
   const localNames = new Set(local);
   const selected = publishers.includes(publication)
     ? undefined
-    : listings.get(publication);
+    : listings.get(known.get(active) ?? publication);
   const history = useQuery({
     queryKey: ["magazines", "history", selected?.genre, selected?.id],
     queryFn: () =>
@@ -294,12 +341,12 @@ export default function Magazines({ admin }: { admin: boolean }) {
           "/" +
           selected!.id,
       ),
-    enabled: !!selected && view === "Browse",
+    enabled: !!selected?.id && view === "Browse",
     staleTime: 21600000,
     retry: false,
   });
   const previews =
-    selected && view === "Browse"
+    selected?.id && view === "Browse"
       ? [selected, ...(history.data ?? [])].filter(
           (x, i, a) =>
             a.findIndex(
@@ -324,6 +371,12 @@ export default function Magazines({ admin }: { admin: boolean }) {
   const available = (i: Issue) =>
     view === "Browse" || (view === "Saved") === saved.has(i.id);
   const matches = (s: string) => s.toLowerCase().includes(term.toLowerCase());
+  const external =
+    view === "Browse"
+      ? Array.from(extra.get(active)?.values() ?? [])
+          .filter((i) => matches([publication, i.title, i.date].join(" ")))
+          .sort((a, b) => b.date.localeCompare(a.date))
+      : [];
   const byTitle = new Map<string, Issue[]>();
   for (const i of rows.values()) {
     if (!byTitle.has(i.publication)) byTitle.set(i.publication, []);
@@ -341,7 +394,11 @@ export default function Magazines({ admin }: { admin: boolean }) {
           (i) => available(i) && matches([name, i.title, i.label].join(" ")),
         ) ||
           (view === "Browse" &&
-            matches(name) &&
+            (matches(name) ||
+              (!!term &&
+                Array.from(extra.get(name.toLowerCase())?.values() ?? []).some(
+                  (i) => matches(i.title + " " + i.date),
+                ))) &&
             (sub(name) || listings.has(name)))),
     );
   const current = issues(publication).filter(
@@ -353,7 +410,8 @@ export default function Magazines({ admin }: { admin: boolean }) {
     categories.isPending ||
     archives.some((a) => a.isPending) ||
     discovery.isFetching ||
-    shelves.some((s) => s.isFetching);
+    shelves.some((s) => s.isFetching) ||
+    additions.some((s) => s.isFetching);
   function follow(name: string) {
     change.reset();
     setGuide(name);
@@ -588,6 +646,14 @@ export default function Magazines({ admin }: { admin: boolean }) {
               </div>
             </>
           )}
+          {external.length > 0 && (
+            <section>
+              <h2>
+                Catalogue issues <small>{external.length}</small>
+              </h2>
+              <CatalogueIssues entries={external} />
+            </section>
+          )}
           {current.length > 0 && (
             <h2>
               Issue history <small>{current.length}</small>
@@ -638,6 +704,7 @@ export default function Magazines({ admin }: { admin: boolean }) {
       )}
       {!(publication ? current : visible).length &&
         !previews.length &&
+        !external.length &&
         !catalogue &&
         !sources &&
         (loading ? (

@@ -19,6 +19,31 @@ def cover_url(value) -> str | None:
     try:
         url = urlsplit(value)
         host = url.hostname or ""
+        if re.fullmatch(
+            r"https://(?:www\.newsstand\.co\.uk/issueimages/\d+x\d+/\d+\.jpg"
+            r"|archive\.org/services/img/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,155})",
+            value,
+        ):
+            return value
+        if (
+            url.scheme == "https"
+            and url.netloc
+            in {
+                "magazine.raspberrypi.com",
+                "storage.raspberrypi.com",
+                "magazines-assets.raspberrypi.com",
+                "spinoff.nasa.gov",
+                "ntts-prod.s3.amazonaws.com",
+                "www.pclosmag.com",
+                "pagedout.institute",
+                "computerhistory.org",
+                "d1yx3ys82bpsa0.cloudfront.net",
+                "cerncourier.com",
+                "assets.science.nasa.gov",
+            }
+            and url.path.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
+        ):
+            return value
         # Only known image hosts; untrusted provider URLs never become arbitrary requests.
         if (
             url.scheme == "https"

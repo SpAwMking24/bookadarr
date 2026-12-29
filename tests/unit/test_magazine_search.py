@@ -11,6 +11,49 @@ from app.api.dependencies import current_user, database
 from tests.prowlarr_fixture import release
 
 
+async def test_browse_snapshots_and_independent_catalogues(monkeypatch):
+    from app.api.magazine_discovery import SHELVES
+    from app.domain import magazine_cache
+
+    assert search.TOPICS.keys() == SHELVES.keys()
+    store = {}
+
+    async def cached(key, load, *, fresh_for):
+        assert fresh_for.total_seconds() == 21600
+        if key not in store:
+            store[key] = await load()
+        return store[key], False
+
+    monkeypatch.setattr(magazine_cache, "read_through", cached)
+    monkeypatch.setattr(search, "google_books_key", AsyncMock(return_value=None))
+    monkeypatch.setattr(search, "_cooldown", {})
+    lookup = AsyncMock(
+        side_effect=[
+            httpx.ReadTimeout("offline"),
+            [{"title": "Astronomy Issue 123"}, {"title": "Astronomy (December 2001)"}],
+        ]
+    )
+    monkeypatch.setattr(search, "lookup", lookup)
+    assert await search.additions("google", "Science", None, AsyncMock()) == []
+    for _ in range(2):
+        rows = await search.additions("archive", "Science", None, AsyncMock())
+        assert [r["name"] for r in rows] == ["Astronomy", "Astronomy"]
+    assert lookup.await_count == 2
+    assert search.publication("2000 AD") == "2000 AD"
+
+
+def test_magazine_thumbnail_routes():
+    from app.adapters.catalog_types import cover_url
+
+    for url in [
+        "https://www.newsstand.co.uk/issueimages/220x306/12.jpg",
+        "https://archive.org/services/img/abc-123",
+    ]:
+        assert cover_url(url) == url
+        assert not cover_url(url + "/other")
+        assert not cover_url(url.replace(".org/", ".org.invalid/").replace(".uk/", ".uk.invalid/"))
+
+
 def test_magazine_samples_follow_google_access_and_format():
     info = {
         "title": "Popular Science",

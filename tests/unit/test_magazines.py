@@ -102,6 +102,7 @@ PDF = b"%PDF-1.7\nexample\n%%EOF"
 
 
 async def test_shared_shelf_access_and_duplicate_saves(tmp_path, monkeypatch):
+    monkeypatch.setattr(mag, "snapshot", lambda key, fetch: fetch())
     monkeypatch.setattr(mag, "ROOT", tmp_path / "shared")
     issues = list(mag.parse("HackSpace", MARKUP))
     assert len(issues) == 1

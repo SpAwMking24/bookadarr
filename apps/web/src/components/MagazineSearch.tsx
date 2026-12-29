@@ -2,10 +2,11 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Newspaper } from "lucide-react";
 import { plainRequest } from "../api/readingApps";
+import { coverImage } from "../coverImages";
 import { SampleReader } from "./BookPreview";
 import { magazineText } from "../magazineText";
 
-type Entry = {
+export type Entry = {
   title: string;
   date: string;
   publisher: string;
@@ -54,7 +55,6 @@ function Listings({
   follow?: (name: string) => void;
 }) {
   const result = useLookup<Entry[]>("catalogue/" + source, query);
-  const [sample, setSample] = useState<Entry | null>(null);
   if (!query) return null;
   return (
     <section>
@@ -76,8 +76,29 @@ function Listings({
           <button onClick={() => result.refetch()}>Retry</button>
         </p>
       )}
+      <CatalogueIssues
+        entries={result.data ?? []}
+        follow={follow}
+        find={find}
+      />
+    </section>
+  );
+}
+
+export function CatalogueIssues({
+  entries,
+  follow,
+  find,
+}: {
+  entries: Entry[];
+  follow?: (name: string) => void;
+  find?: (q: string) => void;
+}) {
+  const [sample, setSample] = useState<Entry | null>(null);
+  return (
+    <>
       <div className="mag-catalogue">
-        {result.data?.map((entry) => (
+        {entries.map((entry) => (
           <article key={entry.url}>
             <a
               href={entry.url}
@@ -92,7 +113,7 @@ function Listings({
                   loading="lazy"
                   referrerPolicy="no-referrer"
                   alt=""
-                  src={entry.cover}
+                  src={coverImage(entry.cover)}
                   onError={(e) => (e.currentTarget.hidden = true)}
                 />
               )}
@@ -155,7 +176,7 @@ function Listings({
           close={() => setSample(null)}
         />
       )}
-    </section>
+    </>
   );
 }
 

@@ -2,6 +2,8 @@
 
 ## 1.1.2 · 29 December 2026
 
+- Browse Google Books and Internet Archive magazines alongside existing genre picks without searching. Titles, issue listings and on-demand thumbnails are cached locally across restarts.
+
 - The opening logo cycles through Ebook, Audio, Podcast and Magazines. Tap to skip or disable it in Display settings.
 - The Downloads count sits in a circular badge on the icon. Settings is at the bottom of the desktop sidebar.
 

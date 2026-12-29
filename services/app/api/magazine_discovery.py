@@ -12,6 +12,7 @@ from bs4 import BeautifulSoup
 from fastapi import APIRouter, HTTPException
 
 from app.api.dependencies import CurrentUser, Database
+from app.domain.magazine_cache import snapshot
 
 router = APIRouter(prefix="/magazines/discovery", include_in_schema=False)
 BASE = "https://www.newsstand.co.uk"
@@ -135,14 +136,16 @@ def genres(user: CurrentUser):
     return list(SHELVES)
 
 
+async def directory(genre):
+    return await snapshot("directory:" + genre, lambda: asyncio.to_thread(catalogue, genre))
+
+
 @router.get("/{genre}")
 async def browse(genre: str, user: CurrentUser, db: Database):
     if genre not in SHELVES:
         raise HTTPException(404, "Unknown genre")
     await db.rollback()
-    rows, best = await asyncio.gather(
-        asyncio.to_thread(catalogue, genre), asyncio.to_thread(catalogue, "best")
-    )
+    rows, best = await asyncio.gather(directory(genre), directory("best"))
     if not rows:
         raise HTTPException(503, "Magazine listings temporarily unavailable.")
     ranks = {r["id"]: n for n, r in enumerate(best)}
@@ -175,11 +178,11 @@ async def issues(genre: str, uid: int, user: CurrentUser, db: Database):
     if genre not in SHELVES:
         raise HTTPException(404, "Unknown genre")
     await db.rollback()
-    rows = await asyncio.to_thread(catalogue, genre)
+    rows = await directory(genre)
     item = next((r for r in rows if r["id"] == str(uid)), None)
     if not item:
         raise HTTPException(404, "Publication not listed")
-    try:
-        return await asyncio.to_thread(history, item["url"], int(time.time() // 21600))
-    except (httpx.HTTPError, ValueError) as exc:
-        raise HTTPException(503, "Issue history temporarily unavailable.") from exc
+    return await snapshot(
+        "history:" + item["url"],
+        lambda: asyncio.to_thread(history, item["url"], int(time.time() // 21600)),
+    )

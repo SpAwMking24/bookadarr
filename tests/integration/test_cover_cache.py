@@ -11,6 +11,36 @@ pytestmark = pytest.mark.integration
 URL = "https://i.gr-assets.com/books/123.jpg"
 
 
+async def test_magazine_shelf_persists_and_survives_outage(client, admin, database, monkeypatch):
+    import httpx
+
+    from app.api import magazine_search
+
+    calls = []
+
+    async def lookup(source, query, key, *, browse):
+        calls.append(source)
+        if len(calls) > 1:
+            raise httpx.ReadTimeout("offline")
+        return [
+            {"title": "Astronomy Issue 123", "cover": "https://archive.org/services/img/astro123"}
+        ]
+
+    monkeypatch.setattr(magazine_search, "lookup", lookup)
+    monkeypatch.setattr(magazine_search, "_cooldown", {})
+    path = "/api/magazines/search/browse/archive/Science"
+    first = await client.get(path)
+    assert first.status_code == 200 and first.json()[0]["name"] == "Astronomy"
+    assert (await client.get(path)).json() == first.json()
+    assert calls == ["archive"]
+    async with database() as db:
+        cached = (await db.scalars(select(ProviderCache))).one()
+        cached.expires_at = datetime.now(UTC) - timedelta(hours=1)
+        await db.commit()
+    assert (await client.get(path)).json() == first.json()
+    assert calls == ["archive", "archive"]
+
+
 async def test_cover_is_durable_and_browser_cacheable(client, admin, database, monkeypatch):
     from app.domain import cover_cache
 

@@ -27,9 +27,7 @@ async def test_discovery_ranking_and_validated_history(monkeypatch):
         dict(name=str(n), id=str(n), cover="cover", label="June", unavailable=False, url="test")
         for n in range(12)
     ]
-    monkeypatch.setattr(
-        discovery, "catalogue", lambda genre: rows[-1:] if genre == "best" else rows
-    )
+    monkeypatch.setattr(discovery, "directory", AsyncMock(side_effect=[rows, rows[-1:], rows]))
     results = await discovery.browse("Science", None, AsyncMock())
     assert len(results) == 12
     assert results[-1]["rank"] == 0 and results[0]["rank"] > 0

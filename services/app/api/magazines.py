@@ -25,6 +25,7 @@ from sqlalchemy import func, select
 from app.api.dependencies import Admin, CurrentUser, Database
 from app.config import get_settings
 from app.db.models import MagazineSubscription
+from app.domain.magazine_cache import snapshot
 from app.domain.operations import transaction_lock
 from app.jobs.queue import enqueue
 
@@ -321,8 +322,19 @@ async def classification(user: CurrentUser, db: Database):
 
 
 @router.get("/archive/{name}")
-def discover(name: str, user: CurrentUser):
-    return [{k: v for k, v in issue.items() if k != "pdf"} for issue in archive(name)]
+async def discover(name: str, user: CurrentUser, db: Database):
+    if name not in _locks:
+        raise HTTPException(404, "Unknown archive")
+    await db.rollback()
+
+    async def fetch():
+        issues = await asyncio.to_thread(archive, name)
+        return [{k: v for k, v in issue.items() if k != "pdf"} for issue in issues]
+
+    rows = await snapshot("publisher:" + name, fetch)
+    if not rows:
+        raise HTTPException(502, f"{name} is unavailable. Try again later.")
+    return rows
 
 
 @router.get("/subscriptions")

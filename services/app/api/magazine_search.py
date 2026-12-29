@@ -1,6 +1,8 @@
 """Separate magazine catalogue and release lookups. No automatic release selection."""
 
+import asyncio
 import re
+import time
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -17,6 +19,7 @@ from app.api.metadata import google_books_key
 from app.db.models import SourceConnection
 from app.domain import slskd_connection
 from app.domain.catalog_network import CatalogGateway
+from app.domain.magazine_cache import snapshot
 from app.domain.prowlarr_network import prowlarr_call
 
 router = APIRouter(prefix="/magazines/search", include_in_schema=False)
@@ -40,9 +43,9 @@ def plain(value):
     return " ".join(BeautifulSoup(value[:4000], "html.parser").get_text(" ").split())[:650]
 
 
-def catalogue_rows(items, google):
+def catalogue_rows(items, google, limit=20):
     rows = []
-    for item in items[:20]:
+    for item in items[:limit]:
         if not isinstance(item, dict):
             continue
         info = item.get("volumeInfo") if google else item
@@ -85,38 +88,48 @@ def catalogue_rows(items, google):
     return rows
 
 
+async def lookup(source, query, key, *, browse=False):
+    limit = (40 if source == "google" else 80) if browse else 20
+    if source == "google":
+        params = {"q": query, "printType": "magazines", "maxResults": limit}
+        if key:
+            params["key"] = key
+        async with CatalogGateway("googlebooks", "public") as gateway:
+            data = await gateway.request("GET", "volumes", params=params)
+        return catalogue_rows(data.get("items", []), True, limit)
+    words = re.findall(r"[^\W_]+", query)
+    if not words:
+        return []
+    terms = query if browse else " AND ".join(f'"{word}"' for word in words)
+    suffix = (
+        f" AND year:[1900 TO {datetime.now(UTC).year}] AND -collection:magazine_packs"
+        if browse
+        else ""
+    )
+    async with httpx.AsyncClient(timeout=12) as client:
+        result = await client.get(
+            "https://archive.org/advancedsearch.php",
+            params={
+                "q": f"collection:magazine_rack AND mediatype:texts AND title:({terms}){suffix}",
+                **({"sort[]": "downloads desc"} if browse else {}),
+                "fl[]": ["identifier", "title", "date", "description", "publisher"],
+                "rows": limit,
+                "output": "json",
+            },
+        )
+        result.raise_for_status()
+        return catalogue_rows(result.json()["response"]["docs"], False, limit)
+
+
 @router.post("/catalogue/{source}")
 async def catalogue(
     source: Literal["google", "archive"], body: Search, user: CurrentUser, db: Database
 ):
     query = body.text()
     try:
-        if source == "google":
-            key = await google_books_key(db)
-            await db.rollback()
-            params = {"q": query, "printType": "magazines", "maxResults": 20}
-            if key:
-                params["key"] = key
-            async with CatalogGateway("googlebooks", "public") as gateway:
-                data = await gateway.request("GET", "volumes", params=params)
-            return catalogue_rows(data.get("items", []), True)
+        key = await google_books_key(db) if source == "google" else None
         await db.rollback()
-        words = re.findall(r"[^\W_]+", query)
-        if not words:
-            return []
-        terms = " AND ".join(f'"{word}"' for word in words)
-        async with httpx.AsyncClient(timeout=12) as client:
-            result = await client.get(
-                "https://archive.org/advancedsearch.php",
-                params={
-                    "q": f"collection:magazine_rack AND mediatype:texts AND title:({terms})",
-                    "fl[]": ["identifier", "title", "date", "description", "publisher"],
-                    "rows": 20,
-                    "output": "json",
-                },
-            )
-            result.raise_for_status()
-            return catalogue_rows(result.json()["response"]["docs"], False)
+        return await lookup(source, query, key)
     except (AdapterError, httpx.HTTPError, TypeError, ValueError, KeyError, AttributeError) as exc:
         message = (
             "Google Books unavailable. Check the key or quota in Settings → Metadata."
@@ -124,6 +137,75 @@ async def catalogue(
             else "Internet Archive is unavailable. Try again later."
         )
         raise HTTPException(502, message) from exc
+
+
+TOPICS = {
+    "Technology": "technology computer computing linux",
+    "Science": "science astronomy scientific",
+    "Comics": "comics comic manga beano",
+    "Gaming": "gaming xbox playstation nintendo",
+    "Photography": "photography photographer camera",
+    "Motoring": "automobiles cars motor motorcycle",
+    "History": "history historical military",
+    "Food & Drink": "cooking food wine",
+    "Home & Garden": "gardening garden homes interiors",
+    "Sport": "sports sport football cricket",
+    "Business": "business finance money",
+    "Entertainment": "film cinema movies television",
+    "Travel": "travel traveller tourist",
+    "Music": "music guitar piano",
+    "Crafts & Hobbies": "crafts knitting woodworking hobby",
+    "Health & Fitness": "health fitness running",
+    "Nature & Animals": "nature wildlife animals",
+    "Fashion": "fashion vogue glamour",
+    "News & Politics": "politics news affairs",
+    "Puzzles": "puzzles crossword sudoku",
+    "Children": "children kids junior",
+    "Outdoors": "outdoors camping hiking fishing",
+    "Art & Design": "art design illustration",
+}
+_slots = {"google": asyncio.Semaphore(2), "archive": asyncio.Semaphore(3)}
+_cooldown = {}
+
+
+def publication(title):
+    # Keep numbers in names like 2000 AD and Formula 1.
+    name = re.split(
+        r"[\s,:(#–—-]+(?:(?:issue|vol(?:ume)?|no|number)\.?\s*#?\s*\d|"
+        r"(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|spring|summer|fall|autumn|winter)[a-z]*[\s,-]+)?"
+        r"(?:19|20)\d{2}\b|\d{3}\s*$|#\d+)",
+        title,
+        maxsplit=1,
+        flags=re.I,
+    )[0].strip()
+    return name or title
+
+
+@router.get("/browse/{source}/{genre}")
+async def additions(
+    source: Literal["google", "archive"], genre: str, user: CurrentUser, db: Database
+):
+    if genre not in TOPICS:
+        raise HTTPException(404, "Unknown genre")
+    key = await google_books_key(db) if source == "google" else None
+    await db.rollback()
+
+    async def fetch():
+        words = TOPICS[genre].split()
+        query = "subject:" + words[0] if source == "google" else " OR ".join(words)
+        async with _slots[source]:
+            if _cooldown.get(source, 0) > time.monotonic():
+                return []
+            try:
+                rows = await lookup(source, query, key, browse=True)
+            except (AdapterError, httpx.HTTPError, TypeError, ValueError, KeyError, AttributeError):
+                _cooldown[source] = time.monotonic() + 300
+                raise
+        return [
+            dict(row, name=publication(row["title"])) for row in rows if len(row["title"]) <= 120
+        ]
+
+    return await snapshot(f"{source}:{genre}", fetch)
 
 
 def pdf_rows(releases, query):

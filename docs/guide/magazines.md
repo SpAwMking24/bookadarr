@@ -30,7 +30,9 @@ Automatic downloads must be enabled and the worker running. Publisher checks run
 
 ## Find other magazines
 
-Google Books and Internet Archive are additional search-only catalogues and return up to 20 results each per search. These results can be individual issues of the same publication.
+Browse automatically adds Google Books and Internet Archive magazines to genre shelves. Open a title for the catalogue issues found, newest first. View all expands the shelf. These are selected results, not a complete archive. Manual searches return up to 20 results per catalogue.
+
+Bookadarr stores public titles and issue listings in its local database for six hours and can reuse the last successful listing for up to seven more days during outages. Thumbnails are cached locally as you browse, for up to a year. They survive container updates with the database and do not require a writable magazine download folder. Cached previews are not saved issues.
 
 Typing filters the shelf without sending searches elsewhere. Enter at least two characters and press Enter or choose **Search catalogues** to look up issues in [Google Books](https://developers.google.com/books/docs/v1/using) and the [Internet Archive Magazine Rack](https://archive.org/details/magazine_rack). Each service receives the submitted search text. Covers, dates, descriptions and previews depend on the issue and on regional availability. **Read sample** opens an eligible Google preview inside Bookadarr. **View issue** opens the provider page. A catalogue entry does not imply a downloadable file.
 

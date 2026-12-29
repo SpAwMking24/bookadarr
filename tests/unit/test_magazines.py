@@ -10,6 +10,37 @@ from app.api.dependencies import current_user
 from app.domain.magazine_torrents import import_pdf, issue_key
 
 
+def test_comic_history():
+    image = '<img alt="Beano Magazine Issue 12/12/2026" data-src="https://www.newsstand.co.uk/issueimages/230x320/2831408.jpg">'
+    issues = list(
+        mag.comic_rows(
+            "Beano",
+            image * 2 + image.replace("2831408.jpg", "placeholder.jpg").replace("12/12", "05/12"),
+        )
+    )
+    assert [i["title"] for i in issues] == ["2026-12-12"]
+    assert issues[0]["indexed"] and "pdf" not in issues[0]
+
+
+def test_cbz_pages(tmp_path, monkeypatch):
+    from zipfile import ZipFile
+
+    from PIL import Image
+    from pypdf import PdfReader
+
+    monkeypatch.setattr(mag, "ROOT", tmp_path / "shelf")
+    path = tmp_path / "Beano.cbz"
+    with ZipFile(path, "w") as comic:
+        for n in (10, 2, 1):
+            page = BytesIO()
+            Image.new("RGB", (300 + n * 10, 500), "red").save(page, "PNG")
+            comic.writestr(f"{n}.png", page.getvalue())
+    import_pdf(tmp_path, "Beano", dict(path=path.name, size=path.stat().st_size, title="Issue 12"))
+    pages = PdfReader(mag.ROOT / "Beano" / "Issue 12.pdf").pages
+    assert len(pages) == 3
+    assert pages[0].mediabox.width < pages[1].mediabox.width < pages[2].mediabox.width
+
+
 @pytest.mark.parametrize(
     ("text", "expected"),
     [

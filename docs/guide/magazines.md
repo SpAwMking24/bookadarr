@@ -1,35 +1,22 @@
 # Magazines
 
-Open **Magazines** and choose a publication, or search by title, date or issue number. **Saved** shows the shared collection. **Missing** lists published issues from the supported archives that are not saved under their expected filenames. It does not infer gaps in issue numbering.
+Choose a genre and country together, for example **Comics → United Kingdom**. Each publication shows its latest known issue. Select the cover to see its history, newest first. **Saved** and **Missing** compare listed issues against the shared shelf. Unknown countries appear under **Unclassified**.
 
-Administrators can select **Save issue** to download a PDF to the server. **Read** opens a saved file in the browser or the device's PDF handler. The download icon saves a copy to your device. No separate magazine service is required.
-
-## Technology and Science
-
-Use **All categories** to switch between Technology and Science. Choose **Show all issues** or select one publication to browse its full archive. The overview shows up to four issues per publication; searching includes older issues too. Use **All categories** to include your own uncategorised PDF folders.
+## Publication sources
 
 - **Technology:** [HackSpace](https://magazine.raspberrypi.com/hackspace/issues), [PCLinuxOS Magazine](https://www.pclosmag.com/pdf.html), [Paged Out!](https://pagedout.institute/?page=issues.php) and the Computer History Museum's [Core](https://computerhistory.org/past-core-issues/).
 - **Science:** [NASA Spinoff](https://spinoff.nasa.gov/spinoff/archives), [CERN Courier](https://cerncourier.com/p/magazine/) and NASA's [The Earth Observer](https://science.nasa.gov/earth-science/the-earth-observer/archives/).
+- **Comics:** Newsstand provides issue dates or numbers and cover images for [Beano](https://www.newsstand.co.uk/106-general-magazines/60-subscribe-to-beano-magazine-subscription.aspx), [2000 AD](https://www.newsstand.co.uk/554-teenage-boys-magazines/29-subscribe-to-2000-ad-wkly-magazine-subscription.aspx) and [Phoenix Weekly](https://www.newsstand.co.uk/106-General-Magazines/19351-Subscribe-to-PHOENIX-WEEKLY-Magazine-Subscription.aspx). Listings are not full copies or a guarantee of availability.
 
-All seven titles support subscriptions. Historical collections only receive new downloads if the publisher adds a newer issue. The Earth Observer uses a date card instead of a publisher cover.
+## Follow a publication
 
-## Subscribe to a publication
+1. As an administrator, select **Follow** on a publication or **Follow magazine** to enter a title, genre and country. Include any edition in the title, but leave out the issue number and date.
+2. Choose **Latest and future issues**, **Future issues only**, **All available and future issues**, or **Latest issue only**. Review and confirm. For one older issue, open the history and choose **Add issue**.
+3. Look for status on the shelf. Use **Read** to open a saved PDF. **Unfollow** stops checks and keeps saved copies. Transfers already sent to a client can still finish.
 
-As an administrator, select **Magazines → Browse**, choose a publication and press **Subscribe**. The subscription applies to the shared server shelf, not just your account. The background worker queues the latest PDF immediately and checks for newer issues roughly hourly, even with the browser closed. It does not download the back catalogue. To add an older issue, use **Save issue**.
+The seven Technology and Science archives use free publisher PDFs first. For indexed titles and publisher outages, configure Prowlarr under **Settings → Download sources** and test your ebook download defaults under **Settings → Downloaders**. For Usenet, use SABnzbd or NZBGet with a completed folder mapped into the worker. Only use sources you have permission to download from.
 
-The worker skips existing filenames, processes missed issues in order and retries a failed transfer after about 15 minutes. The publication heading shows the last check or error. The worker must be running and automatic downloads enabled. **Unsubscribe** stops future checks and retains saved files. A transfer already in progress may finish.
-
-The ordinary **Subscribe** button uses publisher PDFs only. For [PCLinuxOS Magazine](https://www.pclosmag.com/pdf.html), monthly PDFs use names such as `PCLinuxOS Magazine/2026-12.pdf`.
-
-## Subscribe via Prowlarr
-
-1. Enable Prowlarr under **Settings → Download sources** and test a shared qBittorrent client under **Settings → Downloaders**. Map its download folder so the worker can read completed files. Use only sources authorised for downloading and sharing on your server.
-2. Open **Magazines → Subscribe via Prowlarr** as an administrator. Enter the exact publication name, including an edition such as UK where relevant, without a date or issue number. Select the client and press **Subscribe**. To change sources for an existing subscription, unsubscribe first.
-3. Look under **Browse → All categories** for status and progress. The first search targets the latest matching issue. Subsequent searches run roughly every 30 minutes within the shared Prowlarr budget. The worker polls pending transfers on its five-minute schedule.
-
-Bookadarr checks up to four eligible torrent indexers in category 7010. Both the release and its single PDF must identify the same title and issue, for example `Example Monthly December 2025`, `Example Monthly 2025-12-20` or `Example Monthly Issue 42`. The subscription keeps the first date-based or numbered sequence. Packs, unrecognised names, known zero-seed results, direct magnet-only listings and PDFs over 250 MiB are skipped. Coverage depends on your indexers.
-
-The worker verifies the qBittorrent tag, torrent identity, folder, category and complete file before copying the PDF to the shelf. If submission is uncertain, it checks for the original transfer rather than sending another. Check the client if confirmation stays pending. Unsubscribing stops monitoring and future imports, not an already submitted torrent. Original files and seeding are left alone. Soulseek is still search-only.
+Automatic downloads must be enabled and the worker running. Publisher checks run roughly hourly and indexed checks about every 30 minutes. Coverage depends on matching titles, dates or issue numbers and the results returned by your sources. Supported single-issue files include PDF and CBZ. Bookadarr converts verified CBZ pages to PDF for reading and keeps the original download intact.
 
 ## Find other magazines
 
@@ -51,4 +38,4 @@ Use the original filenames for matching: `HackSpace/Issue 81.pdf` or `NASA Spino
 
 Inspired by [Reading Discovery Manager](https://github.com/ItsNoted/RDM). Bookadarr reads the public publisher archives directly. Browsing uses a six-hour cache; subscription checks request fresh listings. Covers load from publisher sites. Publisher terms apply. Saved files remain available when a publisher is unreachable.
 
-Downloads run one at a time per server process, with a 250 MiB limit and a minimum of 500 MiB free space before starting. For manual saves wait for **Read** before leaving the page. This version does not queue bulk downloads or sync PDF page positions.
+Downloads have a 250 MiB limit and require 500 MiB free space. For manual publisher saves, wait for **Read** before leaving the page.

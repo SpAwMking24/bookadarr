@@ -5,11 +5,19 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { BookOpen, Download, Newspaper, RefreshCw } from "lucide-react";
+import {
+  BookOpen,
+  Download,
+  RefreshCw,
+  ArrowLeft,
+  Plus,
+  Check,
+} from "lucide-react";
 import { plainRequest } from "../api/readingApps";
 import { Empty, Loading, Notice } from "../components";
 import { FilterSearch } from "../components/SectionSearch";
 import MagazineSearch from "../components/MagazineSearch";
+import MagazineGuide from "../components/MagazineGuide";
 import { areaLayout, useDisplayPreferences } from "../displayPreferences";
 import "../magazines.css";
 
@@ -17,44 +25,85 @@ type Issue = {
   id: string;
   publication: string;
   title: string;
-  cover?: string;
   label?: string;
+  cover?: string;
+  indexed?: boolean;
 };
 type Subscription = {
-  source?: string;
-  status?: string;
   publication: string;
-  checked_at: string | null;
-  next_check: string;
-  error: string | null;
+  genre?: string;
+  issues?: Issue[];
+  mode?: string;
+  status?: string;
+  checked_at?: string;
+  error?: string;
 };
-const root = "/magazines";
 const archive = (name: string) =>
   "/magazines/archive/" + encodeURIComponent(name);
-
+const followUrl = (name: string) =>
+  "/magazines/subscriptions/" + encodeURIComponent(name);
+const sort = new Intl.Collator("en", { numeric: true });
+function Cover({ issue, name }: { issue?: Issue; name: string }) {
+  return (
+    <span className="mag-cover">
+      <span className="earth-issue" aria-hidden="true">
+        <span>{name === "The Earth Observer" ? "NASA" : "MAGAZINE"}</span>
+        <strong>{name}</strong>
+        <span>{issue?.label || issue?.title}</span>
+      </span>
+      {issue?.cover && (
+        <img
+          key={issue.cover}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          alt=""
+          src={issue.cover}
+          onError={(e) => (e.currentTarget.hidden = true)}
+        />
+      )}
+    </span>
+  );
+}
+function safe(text: string) {
+  return /torrent|magnet|infohash/i.test(text)
+    ? "Check your download settings and try again."
+    : text;
+}
+function status(s: Subscription) {
+  return s.error
+    ? safe(s.error)
+    : s.status
+      ? safe(s.status)
+      : s.checked_at
+        ? "Following"
+        : "Checking latest issue…";
+}
 export default function Magazines({ admin }: { admin: boolean }) {
   const cache = useQueryClient();
   const [query, setQuery] = useState("");
   const [catalogue, setCatalogue] = useState("");
   const [sources, setSources] = useState("");
-  const term = query.trim();
   const [view, setView] = useState("Browse");
   const [publication, setPublication] = useState("");
-  const [category, setCategory] = useState("");
-  const [adding, setAdding] = useState(false);
-  const [title, setTitle] = useState("");
-  const [downloader, setDownloader] = useState("");
-  const clients = useQuery({
-    queryKey: ["magazines", "clients"],
-    enabled: admin && adding,
+  const [genre, setGenre] = useState("");
+  const [country, setCountry] = useState("");
+  const directory = useQuery({
+    queryKey: ["magazines", "classification"],
     queryFn: () =>
-      plainRequest<
-        { id: string; name: string; kind: string; enabled: boolean }[]
-      >("/downloaders"),
+      plainRequest<Record<string, { country?: string; genre?: string }>>(
+        "/magazines/classification",
+      ),
   });
-  const qbits =
-    clients.data?.filter((c) => c.enabled && c.kind === "qbittorrent") ?? [];
-  const selected = qbits.find((c) => c.id === downloader)?.id ?? qbits[0]?.id;
+  const origin = (name: string) =>
+    directory.data?.[name]?.country || "Unclassified";
+  const [guide, setGuide] = useState<string | null>(null);
+  const term = query.trim();
+  const prefs = useDisplayPreferences();
+  const { layout, cover } = areaLayout(prefs, "magazines");
+  const grid = {
+    "data-size": layout,
+    "data-style": cover === "default" ? prefs.coverStyle : cover,
+  };
   const categories = useQuery({
     queryKey: ["magazines", "categories"],
     queryFn: () =>
@@ -62,58 +111,23 @@ export default function Magazines({ admin }: { admin: boolean }) {
     staleTime: 3600000,
   });
   const groups = categories.data ?? {};
-  const publishers = category
-    ? (groups[category] ?? [])
-    : Object.values(groups).flat();
-  const prefs = useDisplayPreferences();
-  const { layout, cover } = areaLayout(prefs, "magazines");
+  const publishers = Object.values(groups).flat();
   const subscriptions = useQuery({
     queryKey: ["magazines", "subscriptions"],
     queryFn: () => plainRequest<Subscription[]>("/magazines/subscriptions"),
     enabled: admin,
-    refetchInterval: (query) =>
-      query.state.data?.some((s) => !s.checked_at) ? 5000 : 60000,
+    refetchInterval: (q) =>
+      q.state.data?.some((s) => !s.checked_at) ? 5000 : 30000,
   });
-  const changeSubscription = useMutation({
-    mutationFn: ({
-      name,
-      remove,
-      client,
-    }: {
-      name: string;
-      remove: boolean;
-      client?: string;
-    }) =>
-      plainRequest<void>(
-        "/magazines/subscriptions/" +
-          encodeURIComponent(name) +
-          (client ? "?downloader=" + encodeURIComponent(client) : ""),
-        { method: remove ? "DELETE" : "PUT" },
-      ),
-    onSuccess: (_, variables) => {
-      if (variables.client) {
-        setAdding(false);
-        setTitle("");
-        setCategory("");
-        setPublication("");
-        setView("Browse");
-        setQuery("");
-        setSources("");
-        setCatalogue("");
-      }
-      return cache.invalidateQueries({
-        queryKey: ["magazines", "subscriptions"],
-      });
-    },
-  });
+  const follows = admin ? (subscriptions.data ?? []) : [];
   const shelf = useQuery({
     queryKey: ["magazines", "saved"],
-    queryFn: () => plainRequest<Issue[]>(root),
+    queryFn: () => plainRequest<Issue[]>("/magazines"),
     refetchOnMount: "always",
-    refetchInterval: subscriptions.data?.some((s) => !s.checked_at)
+    refetchInterval: follows.some((s) => !s.checked_at)
       ? 5000
-      : subscriptions.data?.length
-        ? 60000
+      : follows.length
+        ? 30000
         : false,
   });
   const archives = useQueries({
@@ -124,202 +138,241 @@ export default function Magazines({ admin }: { admin: boolean }) {
       retry: false,
     })),
   });
-  const save = useMutation({
-    mutationFn: (issue: Issue) =>
-      plainRequest<void>(archive(issue.publication) + "/" + issue.id, {
-        method: "POST",
-      }),
-    onSuccess: () =>
-      cache.invalidateQueries({ queryKey: ["magazines", "saved"] }),
+  function refresh() {
+    return cache.invalidateQueries({ queryKey: ["magazines"] });
+  }
+  function clear(value = "") {
+    setQuery(value);
+    setCatalogue("");
+    setSources("");
+  }
+  function open(name: string) {
+    setPublication(name);
+    clear();
+    setView("Browse");
+    window.scrollTo(0, 0);
+  }
+  const change = useMutation({
+    mutationFn: ({
+      name,
+      mode,
+      category,
+      location,
+    }: {
+      name: string;
+      mode?: string;
+      category?: string;
+      location?: string;
+    }) =>
+      plainRequest<void>(
+        followUrl(name) +
+          (mode
+            ? "?" +
+              new URLSearchParams({
+                mode,
+                genre: category || "Other",
+                country: location || "",
+              })
+            : ""),
+        { method: mode ? "PUT" : "DELETE" },
+      ),
+    onSuccess: async (_, v) => {
+      await cache.invalidateQueries({
+        queryKey: ["magazines", "subscriptions"],
+      });
+      setGuide(null);
+      void cache.invalidateQueries({
+        queryKey: ["magazines", "classification"],
+      });
+      if (v.mode) {
+        setGenre("");
+        setCountry("");
+        open(
+          v.name.toLowerCase() === "the beano"
+            ? "Beano"
+            : publishers.find(
+                (p) => p.toLowerCase() === v.name.toLowerCase(),
+              ) || v.name,
+        );
+      }
+    },
   });
-  const saved = new Set(shelf.data?.map((i) => i.id));
-  const rows = new Map<string, Issue>();
-  for (const issue of [
-    ...archives.flatMap((result) => result.data ?? []),
-    ...(shelf.data ?? []),
+  const save = useMutation({
+    mutationFn: (i: Issue) =>
+      i.indexed && !sub(i.publication)
+        ? plainRequest<void>(
+            followUrl(i.publication) +
+              "?mode=once&genre=Comics&issue=" +
+              encodeURIComponent(i.id),
+            { method: "PUT" },
+          )
+        : plainRequest<void>(
+            i.indexed
+              ? followUrl(i.publication) + "/issues/" + i.id
+              : archive(i.publication) + "/" + i.id,
+            { method: "POST" },
+          ),
+    onSuccess: () =>
+      Promise.all(
+        ["saved", "subscriptions"].map((key) =>
+          cache.invalidateQueries({ queryKey: ["magazines", key] }),
+        ),
+      ),
+  });
+  const saved = new Map(shelf.data?.map((i) => [i.id, i]));
+  const rows = new Map(saved);
+  for (const i of [
+    ...follows.flatMap((s) => s.issues ?? []),
+    ...archives.flatMap((a) => a.data ?? []),
   ])
-    if (
-      (!category || publishers.includes(issue.publication)) &&
-      !rows.has(issue.id)
-    )
-      rows.set(issue.id, issue);
-  const watched = admin
-    ? (subscriptions.data ?? []).filter(
-        (s) =>
-          (!category || publishers.includes(s.publication)) &&
-          (!publication || publication === s.publication) &&
-          s.publication.toLowerCase().includes(term.toLowerCase()),
-      )
-    : [];
+    rows.set(i.id, { ...i, cover: i.cover || saved.get(i.id)?.cover });
   const titles = Array.from(
     new Set([
-      ...(!category && admin
-        ? (subscriptions.data
-            ?.filter((s) => s.source === "prowlarr")
-            .map((s) => s.publication) ?? [])
-        : []),
       ...publishers,
+      ...follows.map((s) => s.publication),
       ...[...rows.values()].map((i) => i.publication),
     ]),
   );
-  const matches = [...rows.values()].filter(
-    (i) =>
-      (!publication || publication === i.publication) &&
-      (view === "Browse" || (view === "Saved") === saved.has(i.id)) &&
-      [i.title, i.label, i.publication]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
+  const sub = (name: string) => follows.find((s) => s.publication === name);
+  const group = (name: string) =>
+    Object.keys(groups).find((k) => groups[k].includes(name)) ||
+    sub(name)?.genre ||
+    directory.data?.[name]?.genre ||
+    "Other";
+  const genres = Array.from(
+    new Set([...Object.keys(groups), ...titles.map(group)]),
   );
-  const busy =
-    shelf.isFetching ||
-    categories.isFetching ||
-    archives.some((a) => a.isFetching);
+  const available = (i: Issue) =>
+    view === "Browse" || (view === "Saved") === saved.has(i.id);
+  const matches = (s: string) => s.toLowerCase().includes(term.toLowerCase());
+  const issues = (name: string) =>
+    [...rows.values()]
+      .filter((i) => i.publication === name)
+      .sort((a, b) => sort.compare(b.title, a.title));
+  const visible = titles
+    .map((name) => ({ name, all: issues(name) }))
+    .filter(
+      ({ name, all }) =>
+        (!genre || group(name) === genre) &&
+        (!country || origin(name) === country) &&
+        (all.some(
+          (i) => available(i) && matches([name, i.title, i.label].join(" ")),
+        ) ||
+          (view === "Browse" && matches(name) && sub(name))),
+    );
+  const current = issues(publication).filter(
+    (i) => available(i) && matches([publication, i.title, i.label].join(" ")),
+  );
+  const watching = sub(publication);
   const loading =
     shelf.isPending ||
-    (view !== "Saved" &&
-      (categories.isPending || archives.some((a) => a.isPending)));
+    categories.isPending ||
+    archives.some((a) => a.isPending);
+  function follow(name: string) {
+    change.reset();
+    setGuide(name);
+  }
   return (
     <section className="magazines">
       <FilterSearch
         label="Search magazines and issues"
         value={query}
-        change={(value) => {
-          setQuery(value);
-          setCatalogue("");
-          setSources("");
-        }}
+        change={clear}
         submit={() => {
           if (term.length >= 2 && term.length <= 120) setCatalogue(term);
         }}
       />
       <header>
-        <h1>Magazines</h1>
+        {publication && (
+          <button
+            className="icon-button"
+            aria-label="Back to genres"
+            onClick={() => open("")}
+          >
+            <ArrowLeft size={18} />
+          </button>
+        )}
+        <h1>{publication || "Magazines"}</h1>
+        {admin &&
+          (watching ? (
+            <button
+              className="mag-add"
+              disabled={change.isPending}
+              aria-label={"Unfollow " + publication}
+              onClick={() => change.mutate({ name: publication })}
+            >
+              <Check size={15} /> Following
+            </button>
+          ) : (
+            <button
+              className="primary mag-add"
+              onClick={() => follow(publication || term)}
+            >
+              <Plus size={16} />
+              {publication ? "Follow" : "Follow magazine"}
+            </button>
+          ))}
         <button
           className="icon-button"
           aria-label="Refresh magazines"
-          disabled={busy}
-          onClick={() => cache.invalidateQueries({ queryKey: ["magazines"] })}
+          disabled={loading}
+          onClick={() => refresh()}
         >
           <RefreshCw size={17} />
         </button>
       </header>
+      {watching && (
+        <p role="status" className="muted">
+          {status(watching)}
+        </p>
+      )}
       <div className="mag-controls">
         <div role="group" aria-label="Issue filter">
-          {["Browse", "Saved", "Missing"].map((tab) => (
+          {["Browse", "Saved", "Missing"].map((v) => (
             <button
-              key={tab}
-              aria-pressed={view === tab}
-              onClick={() => setView(tab)}
+              key={v}
+              aria-pressed={view === v}
+              onClick={() => setView(v)}
             >
-              {tab}
+              {v}
             </button>
           ))}
         </div>
-        <section className="mag-filters">
-          <select
-            aria-label="Category"
-            value={category}
-            onChange={(event) => {
-              setCategory(event.target.value);
-              setPublication("");
-            }}
-          >
-            <option value="">All categories</option>
-            {Object.keys(groups).map((group) => (
-              <option key={group}>{group}</option>
-            ))}
-          </select>
-          <select
-            aria-label="Publication"
-            value={publication}
-            onChange={(e) => setPublication(e.target.value)}
-          >
-            <option value="">All publications</option>
-            {titles.map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-          </select>
-        </section>
+        {!publication && (
+          <section className="mag-filters">
+            <select
+              aria-label="Genre"
+              value={genre}
+              onChange={(e) => setGenre(e.target.value)}
+            >
+              <option value="">All genres</option>
+              {genres.map((g) => (
+                <option key={g}>{g}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Country"
+              value={country}
+              onChange={(e) => setCountry(e.target.value)}
+            >
+              <option value="">All countries</option>
+              {Array.from(new Set(titles.map(origin)))
+                .sort()
+                .map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+            </select>
+          </section>
+        )}
       </div>
       <Notice error={categories.error} />
+      <Notice error={directory.error} />
       <Notice error={shelf.error} />
-      {admin && (
-        <>
-          <Notice error={subscriptions.error} />
-          <Notice error={changeSubscription.error} />
-          <button
-            className="mag-add"
-            aria-expanded={adding}
-            onClick={() => {
-              setAdding(!adding);
-              setTitle(term);
-              changeSubscription.reset();
-            }}
-          >
-            {adding ? "Cancel" : "Subscribe via Prowlarr"}
-          </button>
-          {adding && (
-            <form
-              className="mag-torrent"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (selected && title.trim().length >= 2)
-                  changeSubscription.mutate({
-                    name: title.trim(),
-                    remove: false,
-                    client: selected,
-                  });
-              }}
-            >
-              <input
-                aria-label="Magazine title"
-                placeholder="Magazine title, without issue date"
-                value={title}
-                required
-                minLength={2}
-                maxLength={100}
-                onChange={(e) => setTitle(e.target.value)}
-              />
-              <Notice error={clients.error} />
-              {qbits.length ? (
-                <>
-                  <select
-                    aria-label="qBittorrent client"
-                    value={selected}
-                    onChange={(e) => setDownloader(e.target.value)}
-                  >
-                    {qbits.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    className="primary"
-                    disabled={
-                      changeSubscription.isPending || title.trim().length < 2
-                    }
-                  >
-                    Subscribe
-                  </button>
-                  <small className="muted">
-                    Download the latest matching PDF and future issues to the
-                    shared shelf. Use only sources you’re authorised to download
-                    from.
-                  </small>
-                </>
-              ) : (
-                !clients.isPending && (
-                  <small>Enable qBittorrent in Settings → Downloaders.</small>
-                )
-              )}
-            </form>
-          )}
-        </>
-      )}
+      <Notice error={save.error} />
+      {admin && <Notice error={subscriptions.error} />}
+      {guide === null && <Notice error={change.error} />}
       {term.length > 120 ? (
-        <p role="alert">Use up to 120 characters to search other sources.</p>
+        <p role="alert">Use up to 120 characters.</p>
       ) : (
         term.length >= 2 && (
           <MagazineSearch
@@ -329,185 +382,136 @@ export default function Magazines({ admin }: { admin: boolean }) {
             sources={sources}
             setCatalogue={setCatalogue}
             setSources={setSources}
+            follow={follow}
           />
         )
       )}
-      <Notice error={save.error} />
-      {view !== "Saved" && (
-        <>
-          {archives.map((result, index) => (
-            <Notice key={publishers[index]} error={result.error} />
-          ))}
-        </>
-      )}
-      {admin && view === "Saved" && (
-        <p className="muted">
-          Shared with all signed-in readers. Add your own PDFs under{" "}
-          <code>/data/magazines/shared/Publication/</code> and refresh.
-        </p>
-      )}
-      {loading && !matches.length ? (
-        <Loading label="Finding issues…" />
-      ) : !matches.length &&
-        !catalogue &&
-        !sources &&
-        !(view === "Browse" && watched.length) ? (
-        <Empty
-          title={
-            view === "Saved" && !saved.size
-              ? "No saved magazines"
-              : "No matching issues"
-          }
-        >
-          {view === "Saved" && !saved.size
-            ? admin
-              ? "Save an issue from Browse to start the collection."
-              : "Ask an administrator to save an issue."
-            : "Try another publication or filter."}
-        </Empty>
-      ) : null}
-      {titles.map((name) => {
-        const issues = matches.filter((i) => i.publication === name);
-        const sub = admin
-          ? subscriptions.data?.find((s) => s.publication === name)
-          : undefined;
-        if (
-          !issues.length &&
-          !(sub && view === "Browse" && watched.includes(sub))
-        )
-          return null;
-        const changing =
-          changeSubscription.isPending &&
-          changeSubscription.variables.name === name;
-        const all = [...rows.values()].filter((i) => i.publication === name);
-        const compact = !publication && !term && issues.length > 4;
-        return (
-          <section key={name}>
-            <div className="mag-publication">
+      {view !== "Saved" &&
+        archives.map(
+          (a, i) =>
+            (!publication || publishers[i] === publication) &&
+            (!genre || group(publishers[i]) === genre) && (
+              <Notice key={publishers[i]} error={a.error} />
+            ),
+        )}
+      {!publication ? (
+        genres.map((g) => {
+          const books = visible.filter((t) => group(t.name) === g);
+          return books.length ? (
+            <section key={g} aria-label={g}>
               <h2>
-                {name}{" "}
-                {all.length > 0 && (
-                  <small>
-                    {all.filter((i) => saved.has(i.id)).length} of {all.length}{" "}
-                    saved
-                  </small>
-                )}
+                {g}
+                <small>{books.length}</small>
               </h2>
-              {admin &&
-                (publishers.includes(name) || sub) &&
-                subscriptions.data && (
-                  <button
-                    type="button"
-                    className={sub ? "" : "primary"}
-                    disabled={changeSubscription.isPending}
-                    aria-label={
-                      (sub ? "Unsubscribe from " : "Subscribe to ") + name
-                    }
-                    title={
-                      sub
-                        ? "Stop automatic downloads and keep saved issues"
-                        : "Save the latest issue and automatically download new issues"
-                    }
-                    onClick={() =>
-                      changeSubscription.mutate({ name, remove: !!sub })
-                    }
-                  >
-                    {changing ? "Updating…" : sub ? "Unsubscribe" : "Subscribe"}
-                  </button>
-                )}
-            </div>
-            {sub && (
-              <p role="status" className="mag-sub-status muted">
-                {sub.source === "prowlarr" && "Prowlarr · qBittorrent · "}
-                {sub.error
-                  ? sub.error + " Retrying automatically."
-                  : sub.status
-                    ? sub.status
-                    : sub.checked_at
-                      ? "Auto-download on · Last checked " +
-                        new Date(sub.checked_at).toLocaleString()
-                      : "Auto-download on · Checking latest issue…"}
-              </p>
-            )}
-            <div
-              className="mag-grid"
-              data-size={layout}
-              data-style={cover === "default" ? prefs.coverStyle : cover}
-            >
-              {(compact ? issues.slice(0, 4) : issues).map((issue) => {
-                const pending =
-                  save.isPending && save.variables.id === issue.id;
-                const url = "/api/magazines/" + issue.id + "/file";
-                return (
-                  <article key={issue.id} aria-label={name + " " + issue.title}>
-                    <div className="mag-cover">
-                      {name === "The Earth Observer" ? (
-                        <div className="earth-issue" aria-hidden="true">
-                          <span>NASA</span>
-                          <strong>The Earth Observer</strong>
-                          <span>{issue.label ?? issue.title}</span>
-                        </div>
-                      ) : (
-                        <Newspaper size={32} />
-                      )}
-                      {issue.cover && (
-                        <img
-                          alt=""
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          src={issue.cover}
-                          onError={(e) => (e.currentTarget.hidden = true)}
-                        />
-                      )}
-                    </div>
-                    <div className="mag-name">
-                      <strong>{issue.title}</strong>
-                      <span>{issue.label ?? "PDF"}</span>
-                    </div>
-                    {saved.has(issue.id) ? (
-                      <div className="mag-links">
-                        <a href={url} target="_blank" rel="noreferrer">
-                          <BookOpen size={15} />
-                          Read
-                        </a>
-                        <a
-                          href={url}
-                          download={name + " " + issue.title + ".pdf"}
-                          aria-label={"Download " + name + " " + issue.title}
-                        >
-                          <Download size={15} />
-                        </a>
-                      </div>
-                    ) : admin ? (
+              <div className="mag-grid mag-shelf" {...grid}>
+                {books.map(({ name, all }) => {
+                  const issue = all[0],
+                    s = sub(name);
+                  return (
+                    <article key={name}>
                       <button
-                        disabled={save.isPending || !shelf.data}
-                        onClick={() => save.mutate(issue)}
+                        className="mag-open"
+                        aria-label={"View issues of " + name}
+                        onClick={() => open(name)}
+                      >
+                        <Cover name={name} issue={issue} />
+                        <span className="mag-name">
+                          <strong>{name}</strong>
+                          {issue && (
+                            <span>
+                              {issue.label && issue.label !== "Annual edition"
+                                ? issue.label
+                                : issue.title}
+                            </span>
+                          )}
+                          {s && <span className="mag-watch">{status(s)}</span>}
+                        </span>
+                      </button>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null;
+        })
+      ) : (
+        <>
+          {current.length > 0 && (
+            <h2>
+              Issue history <small>{current.length}</small>
+            </h2>
+          )}
+          <div className="mag-grid" {...grid}>
+            {current.map((i) => {
+              const url = "/api/magazines/" + i.id + "/file";
+              return (
+                <article key={i.id} aria-label={publication + " " + i.title}>
+                  <Cover name={publication} issue={i} />
+                  <div className="mag-name">
+                    <strong>{i.title}</strong>
+                    {i.label && <span>{i.label}</span>}
+                  </div>
+                  {saved.has(i.id) ? (
+                    <div className="mag-links">
+                      <a href={url} target="_blank" rel="noreferrer">
+                        <BookOpen size={15} />
+                        Read
+                      </a>
+                      <a
+                        href={url}
+                        download={publication + " " + i.title + ".pdf"}
+                        aria-label={"Download " + publication + " " + i.title}
                       >
                         <Download size={15} />
-                        {pending ? "Saving…" : "Save issue"}
-                      </button>
-                    ) : (
-                      <span className="muted">Not saved</span>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-            {compact && (
-              <button
-                className="mag-show-all"
-                aria-label={"Show all " + issues.length + " issues of " + name}
-                onClick={() => {
-                  setPublication(name);
-                  window.scrollTo(0, 0);
-                }}
-              >
-                Show all {issues.length} issues
-              </button>
-            )}
-          </section>
-        );
-      })}
+                      </a>
+                    </div>
+                  ) : admin ? (
+                    <button
+                      disabled={save.isPending || !shelf.data}
+                      onClick={() => save.mutate(i)}
+                    >
+                      <Download size={15} />
+                      {save.isPending && save.variables.id === i.id
+                        ? "Adding…"
+                        : "Add issue"}
+                    </button>
+                  ) : (
+                    <span className="muted">Not saved</span>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {!(publication ? current : visible).length &&
+        !catalogue &&
+        !sources &&
+        (loading ? (
+          <Loading label="Finding issues…" />
+        ) : !watching || view !== "Browse" ? (
+          <Empty title="No matching issues">Try another genre or filter.</Empty>
+        ) : null)}
+      {admin && guide !== null && (
+        <MagazineGuide
+          initial={guide}
+          fixed={!!publication}
+          genre={publishers.includes(guide) ? group(guide) : genre || "Other"}
+          country={
+            directory.data?.[guide]?.country ||
+            (country === "Unclassified" ? "" : country)
+          }
+          busy={change.isPending}
+          error={change.error?.message}
+          close={() => {
+            setGuide(null);
+            change.reset();
+          }}
+          submit={(name, mode, category, location) =>
+            change.mutate({ name, mode, category, location })
+          }
+        />
+      )}
     </section>
   );
 }

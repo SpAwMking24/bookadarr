@@ -1,23 +1,55 @@
+.magazine-guide .ag-language input,
+.magazine-guide .ag-language select {
+  width: 60%;
+  min-width: 0;
+  text-align: left;
+}
 .magazines .mag-add {
-  margin-top: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 24px;
   font-size: 13px;
   min-height: 36px;
 }
-.mag-torrent {
-  margin-top: 12px;
+.magazines header h1 {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.app-shell .mag-shelf article button.mag-open {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-.mag-torrent input,
-.mag-torrent select {
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
   min-width: 0;
-  flex: 1 1 220px;
-  min-height: 40px;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  box-shadow: none;
+  border-radius: 5px;
 }
-.mag-torrent small {
-  flex-basis: 100%;
+.mag-shelf .mag-open:hover .mag-cover {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.mag-grid[data-size="list"].mag-shelf article button.mag-open {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: 54px 1fr;
+  align-items: center;
+}
+.mag-shelf .mag-name .mag-watch {
+  color: var(--accent);
+  font-size: 12px;
+}
+.mag-shelf article:nth-child(3n + 2) .earth-issue {
+  background: linear-gradient(145deg, #391f35, #98452e);
+}
+.mag-shelf article:nth-child(3n + 3) .earth-issue {
+  background: linear-gradient(145deg, #29233a, #625197);
 }
 .mag-publication {
   display: flex;
@@ -177,6 +209,7 @@
   overflow: hidden;
 }
 .mag-cover img {
+  background: var(--surface);
   position: absolute;
   inset: 0;
   width: 100%;

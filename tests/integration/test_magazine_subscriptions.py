@@ -79,6 +79,119 @@ async def test_latest_then_new_issues_retry_and_unsubscribe(
     assert (await client.put(path + "/HackSpace")).status_code == 409
 
 
+@pytest.mark.parametrize("kind", ["sabnzbd", "nzbget"])
+async def test_default_usenet_history_and_import(
+    client, admin, database, monkeypatch, tmp_path, kind
+):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from app.db.models import Integration, SourceConnection
+    from app.domain import magazine_torrents as mt
+    from app.security import encrypt_secrets
+
+    root = tmp_path / "downloads"
+    job = root / "finished"
+    job.mkdir(parents=True)
+    monkeypatch.setattr(magazines, "ROOT", tmp_path / "shared")
+    monkeypatch.setattr(mt, "import_sources", AsyncMock(return_value={"u": root}))
+    async with database() as db, db.begin():
+        db.add(
+            SourceConnection(
+                key="prowlarr", base_url="http://prowlarr", encrypted_secrets=encrypt_secrets({})
+            )
+        )
+        db.add(
+            Integration(
+                kind=kind,
+                name="test",
+                status="connected",
+                base_url="http://client",
+                encrypted_secrets=encrypt_secrets(
+                    {"api_key": "test", "username": "test", "password": "test"}
+                ),
+                config={
+                    "save_path": "/downloads",
+                    "category": "books",
+                    "mappings": [
+                        {"source_key": "u", "source_path": str(root), "download_root": "/downloads"}
+                    ],
+                },
+            )
+        )
+    path = "/api/magazines/subscriptions"
+    follow = path + "/Example%20Weekly"
+    res = await client.put(follow + "?mode=latest&genre=Science")
+    assert res.status_code == 204, res.text
+    filename = "Example Weekly 2025-12-20.pdf"
+    data = (
+        f'<nzb><file subject="&quot;{filename}&quot;"><segments>'
+        '<segment bytes="80">msg</segment></segments></file></nzb>'
+    ).encode()
+
+    async def call(actor, operation, arg=None, **kwargs):
+        if operation == "indexers":
+            return [
+                SimpleNamespace(
+                    enabled=True,
+                    excluded=False,
+                    supports_search=True,
+                    protocol="nzb",
+                    categories=[7010],
+                    id=1,
+                )
+            ], 1
+        if operation == "search":
+            return SimpleNamespace(
+                hits=[
+                    SimpleNamespace(
+                        reference="abc",
+                        release=SimpleNamespace(
+                            title=f"Example Weekly 2025-12-{day}",
+                            protocol="nzb",
+                            categories=[7010],
+                            size_bytes=80,
+                            seeders=0,
+                            acquisition_supported=True,
+                        ),
+                    )
+                    for day in (13, 20)
+                ]
+            ), 1
+        return SimpleNamespace(content=data), 1
+
+    monkeypatch.setattr(mt, "prowlarr_call", call)
+    adapter = mt.sabnzbd.SabClient if kind == "sabnzbd" else mt.nzbget.NzbClient
+    find = AsyncMock(return_value=[])
+    send = AsyncMock()
+    monkeypatch.setattr(adapter, "find", find)
+    monkeypatch.setattr(adapter, "submit", send)
+    monkeypatch.setattr(adapter, "download_location", AsyncMock(return_value="/downloads"))
+    await refresh()
+    row = (await client.get(path)).json()[0]
+    assert row["status"] == "Queued · 2025-12-20", row
+    assert row["genre"] == "Science" and len(row["issues"]) == 2
+    tag = send.await_args.kwargs["attempt_tag"]
+    args = dict(
+        external_id="1",
+        state="Completed",
+        completed=True,
+        save_path="/downloads/finished",
+        category="books",
+    )
+    find.return_value = [
+        mt.sabnzbd.SabState(**args, names={tag})
+        if kind == "sabnzbd"
+        else mt.nzbget.NzbState(**args, dupe_key=tag)
+    ]
+    (job / filename).write_bytes(b"%PDF-1.7\nissue\n%%EOF")
+    await refresh()
+    assert (magazines.ROOT / "Example Weekly" / "2025-12-20.pdf").exists()
+    assert send.await_count == 1
+    other = next(i for i in row["issues"] if i["title"] == "2025-12-13")
+    assert (await client.post(follow + "/issues/" + other["id"])).status_code == 204
+
+
 async def test_prowlarr_to_qbit_then_shared_shelf(client, admin, database, monkeypatch, tmp_path):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock

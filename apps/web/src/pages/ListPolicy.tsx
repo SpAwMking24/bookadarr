@@ -23,6 +23,7 @@ type Policy = components["schemas"]["ListPolicyView"];
 type Input = components["schemas"]["ListPolicyInput"];
 
 export default function ListPolicy({
+  futureOnly = false,
   listId,
   follow = false,
   downloadAll = false,
@@ -32,6 +33,7 @@ export default function ListPolicy({
   onError,
 }: {
   listId: string;
+  futureOnly?: boolean;
   /** Skip the chooser: Download all for this medium. */
   medium?: "ebook" | "audio" | "both";
   /** Run preview + activate silently without rendering any acquisition UI. */
@@ -109,6 +111,7 @@ export default function ListPolicy({
         policy={policy.data}
         saved={saved}
         downloadAll={downloadAll && !consumed}
+        futureOnly={futureOnly}
         presetMedium={presetMedium}
         headless
         onActivated={onActivated}
@@ -214,6 +217,7 @@ export default function ListPolicy({
 }
 
 function PolicyEditor({
+  futureOnly = false,
   listId,
   follow,
   policy,
@@ -225,6 +229,7 @@ function PolicyEditor({
   onError,
 }: {
   presetMedium?: "ebook" | "audio" | "both";
+  futureOnly?: boolean;
   headless?: boolean;
   listId: string;
   follow: boolean;
@@ -293,7 +298,7 @@ function PolicyEditor({
   const [selectAllMissing, setSelectAllMissing] = useState(false);
   const [selectionValid, setSelectionValid] = useState(false);
   const [contentRevision, setContentRevision] = useState<string>();
-  const pendingDownloadAll = useRef(downloadAll);
+  const pendingDownloadAll = useRef(downloadAll && !futureOnly);
   useEffect(() => {
     // The checkbox unlocks once the current book list has been verified.
     if (pendingDownloadAll.current && selectionValid && contentRevision) {
@@ -480,7 +485,7 @@ function PolicyEditor({
     if (
       autoPreview.current &&
       chosen &&
-      selectAllMissing &&
+      (selectAllMissing || futureOnly) &&
       !previewId &&
       !previewBlocked &&
       !preview.isError
@@ -549,6 +554,7 @@ function PolicyEditor({
     }
   }, [headless, headlessError, onError]);
   if (headless) {
+    if (futureOnly) return null;
     // The picker reports the verified book-list revision that unlocks the preview,
     // so it must stay mounted (hidden) while Download all runs without UI.
     return mode === "automatic" ? (

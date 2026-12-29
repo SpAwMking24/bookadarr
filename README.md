@@ -16,7 +16,7 @@ Search for a title, choose ebook or audio, and Bookadarr finds a matching releas
 
 ## What's new in 1.1.1
 
-**Magazines** includes Technology and Science categories with seven publisher archives. Administrators can subscribe for automatic downloads or save individual PDFs. All signed-in users can read or download issues on this shared shelf. See [magazine titles, subscriptions, storage and access](docs/guide/magazines.md).
+**Magazines** groups titles by genre and country. Open a cover for issue history, follow a magazine or comic, or save one issue. All signed-in users can read the shared shelf. See [magazine titles, subscriptions, storage and access](docs/guide/magazines.md).
 
 Choose **Settings → Profile picture** to select one of 24 icons or upload a photo. On desktop, you can also click your picture in the top bar.
 

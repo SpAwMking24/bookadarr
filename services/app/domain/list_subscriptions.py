@@ -36,6 +36,8 @@ from app.security import decrypt_secrets, encrypt_secrets
 def next_due(row, now, *, failed=False, retry_after=0):
     # Stable subscription-specific jitter keeps restarts from aligning all feeds.
     delay = row.interval_minutes * 60
+    if row.source_kind == "author":
+        delay = min(delay, 3600)
     if failed:
         delay = min(delay * 2 ** min(row.failures, 5), 86400)
     return now + timedelta(seconds=max(delay, retry_after) + row.id.int % 181)

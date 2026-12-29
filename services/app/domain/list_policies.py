@@ -236,6 +236,25 @@ async def preview(db, user, list_id, body, key):
             for record in projected
             if any(target["state"] == "wanted" for target in record["targets"])
         }
+    elif body.mode == "automatic" and not selected_ids and config.get("subscription"):
+        # An announced work already in the author's catalogue is not a backlist title.
+        # Freeze its identity in the reviewed preview; the worker still gates on release day.
+        from app.domain.release_dates import release_facts, search_allowed
+
+        source = await db.get(ListSubscription, UUID(config["subscription"]["id"]))
+        if source and source.source_kind == "author":
+            today = datetime.now(UTC).date()
+            ids = [
+                UUID(item["work_id"])
+                for item in projected
+                if any(t["state"] != "satisfied" for t in item["targets"])
+            ]
+            for work_id, fields in await db.execute(
+                select(Work.id, Work.metadata_fields).where(Work.id.in_(ids))
+            ):
+                day, _, coming = release_facts(fields)
+                if not search_allowed(day, today, coming_soon=coming):
+                    selected_ids.add(str(work_id))
 
     series_plans = {}
     if (

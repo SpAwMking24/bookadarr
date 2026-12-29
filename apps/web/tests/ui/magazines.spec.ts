@@ -26,8 +26,7 @@ for (const role of ["admin", "viewer"]) {
       if (path === "/api/magazines/subscriptions/Example%20Monthly") {
         torrent =
           route.request().method() === "PUT" &&
-          new URL(route.request().url()).searchParams.get("downloader") ===
-            "client";
+          new URL(route.request().url()).searchParams.get("mode") === "latest";
         return route.fulfill({ status: 204 });
       }
       if (path === "/api/magazines/subscriptions/HackSpace") {
@@ -56,10 +55,25 @@ for (const role of ["admin", "viewer"]) {
         "/api/setup/onboarding": { status: "completed" },
         "/api/requests": { items: [], total: 0 },
         "/api/magazines": saved ? [item, other] : [other],
+        "/api/magazines/classification": {
+          HackSpace: { country: "United Kingdom" },
+          "NASA Spinoff": { country: "United States" },
+          Beano: { country: "United Kingdom" },
+        },
         "/api/magazines/categories": {
           Technology: ["HackSpace", "Paged Out!"],
           Science: ["NASA Spinoff", "The Earth Observer"],
+          Comics: ["Beano"],
         },
+        "/api/magazines/archive/Beano": [
+          {
+            id: "comic",
+            publication: "Beano",
+            title: "2026-12-12",
+            label: "12/12/2026",
+            indexed: true,
+          },
+        ],
         "/api/downloaders": [
           {
             id: "client",
@@ -79,7 +93,10 @@ for (const role of ["admin", "viewer"]) {
           : subscribed
             ? [{ publication: "HackSpace", checked_at: null, error: null }]
             : [],
-        "/api/magazines/archive/HackSpace": [item],
+        "/api/magazines/archive/HackSpace": [
+          { ...item, id: "early", title: "Issue 9", label: "July 2017" },
+          item,
+        ],
         "/api/magazines/archive/NASA%20Spinoff": [other],
         "/api/magazines/search/catalogue/google": [
           {
@@ -120,60 +137,75 @@ for (const role of ["admin", "viewer"]) {
       return route.fulfill({ json: data[path] ?? [] });
     });
     await page.goto("/magazines");
-    await expect(page.getByRole("article")).toHaveCount(2);
+    await expect(page.getByRole("article")).toHaveCount(3);
     await page.screenshot({ path: info.outputPath("desktop.png") });
-    const add = page.getByRole("button", { name: "Subscribe via Prowlarr" });
+    const open = (name: string) =>
+      page.getByRole("button", { name: "View issues of " + name });
+    const back = () =>
+      page.getByRole("button", { name: "Back to genres" }).click();
+    await expect(open("HackSpace")).toContainText("August 2024");
+    await expect(page.getByText("July 2017")).toHaveCount(0);
+    const add = page.getByRole("button", {
+      name: "Follow magazine",
+      exact: true,
+    });
+    const finish = async () => {
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "Continue" }).click();
+      await expect(
+        dialog.getByRole("radio", { name: "Latest and future issues" }),
+      ).toBeChecked();
+      await dialog.getByRole("button", { name: "Review" }).click();
+      await dialog
+        .getByRole("button", { name: "Follow magazine", exact: true })
+        .click();
+    };
     if (role === "admin") {
       await add.click();
       await page.getByLabel("Magazine title").fill("Example Monthly");
-      await page
-        .getByRole("button", { name: "Subscribe", exact: true })
-        .click();
+      await finish();
       await expect(page.getByText(/Queued · Issue 20/)).toBeVisible();
       await page
-        .getByRole("button", { name: "Unsubscribe from Example Monthly" })
+        .getByRole("button", { name: "Unfollow Example Monthly" })
         .click();
       await expect(page.getByText(/Queued · Issue 20/)).toHaveCount(0);
+      await back();
     } else await expect(add).toHaveCount(0);
     await page.setViewportSize({ width: 375, height: 812 });
+    await page.screenshot({ path: info.outputPath("phone.png") });
+    await page
+      .getByLabel("Country", { exact: true })
+      .selectOption("United States");
+    await expect(open("HackSpace")).toHaveCount(0);
+    await expect(open("NASA Spinoff")).toBeVisible();
+    await page.getByLabel("Genre", { exact: true }).selectOption("Comics");
+    await expect(open("Beano")).toHaveCount(0);
+    await page
+      .getByLabel("Country", { exact: true })
+      .selectOption("United Kingdom");
+    await expect(open("Beano")).toBeVisible();
+    await expect(page.getByRole("article")).toHaveCount(1);
+    await page.getByLabel("Country", { exact: true }).selectOption("");
+    await page.getByLabel("Genre", { exact: true }).selectOption("Science");
+    await expect(page.getByRole("article")).toHaveCount(1);
+    await open("NASA Spinoff").click();
     await expect(
       page.getByRole("link", { name: "Read", exact: true }),
     ).toHaveAttribute("href", "/api/magazines/two/file");
-    await page.screenshot({ path: info.outputPath("phone.png") });
-    await page.getByLabel("Category", { exact: true }).selectOption("Science");
-    await expect(page.getByRole("article")).toHaveCount(1);
-    await expect(
-      page.getByRole("heading", { name: /NASA Spinoff/ }),
-    ).toBeVisible();
-    await page
-      .getByLabel("Publication", { exact: true })
-      .selectOption("NASA Spinoff");
-    await page
-      .getByLabel("Category", { exact: true })
-      .selectOption("Technology");
-    await expect(page.getByLabel("Publication", { exact: true })).toHaveValue(
-      "",
-    );
-    await expect(
-      page.getByRole("heading", { name: /HackSpace/ }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: /NASA Spinoff/ }),
-    ).toHaveCount(0);
-    await page.getByLabel("Category", { exact: true }).selectOption("");
-    const follow = page.getByRole("button", {
-      name: "Subscribe to HackSpace",
-      exact: true,
-    });
+    await back();
+    await page.getByLabel("Genre", { exact: true }).selectOption("");
+    await open("HackSpace").click();
+    await expect(page.getByText("July 2017").last()).toBeVisible();
+    await expect(page.getByRole("article").first()).toContainText("Issue 81");
+    const follow = page.getByRole("button", { name: "Follow", exact: true });
     if (role === "admin") {
       await follow.click();
+      await finish();
       await expect(page.getByText(/Checking latest issue/)).toBeVisible();
-      await page
-        .getByRole("button", { name: "Unsubscribe from HackSpace" })
-        .click();
+      await page.getByRole("button", { name: "Unfollow HackSpace" }).click();
       await expect(follow).toBeVisible();
-      expect(subscribed).toBe(false);
     } else await expect(follow).toHaveCount(0);
+    await back();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(375);
@@ -209,15 +241,21 @@ for (const role of ["admin", "viewer"]) {
     });
     await page.getByLabel("Search magazines and issues").clear();
     await page.getByRole("button", { name: "Missing", exact: true }).click();
-    await expect(page.getByRole("article")).toHaveCount(1);
-    const button = page.getByRole("button", { name: "Save issue" });
+    await expect(page.getByRole("article")).toHaveCount(2);
+    await expect(open("Beano")).toBeVisible();
+    await expect(open("HackSpace")).toBeVisible();
+    await open("HackSpace").click();
+    const button = page.getByRole("button", { name: "Add issue" }).first();
     if (role === "admin") {
       await button.click();
-      await expect(page.getByText("No matching issues")).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: "Read", exact: true }),
+      ).toBeVisible();
     } else await expect(button).toHaveCount(0);
+    await back();
     await page.getByRole("button", { name: "Saved", exact: true }).click();
-    await expect(
-      page.getByRole("link", { name: "Read", exact: true }),
-    ).toHaveCount(role === "admin" ? 2 : 1);
+    await expect(page.getByRole("article")).toHaveCount(
+      role === "admin" ? 2 : 1,
+    );
   });
 }

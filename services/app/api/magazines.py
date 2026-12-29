@@ -5,17 +5,20 @@ import calendar
 import hashlib
 import re
 import shutil
+import subprocess
 import time
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from threading import Lock
+from threading import Lock, Semaphore
+from typing import Literal
 from urllib.parse import urljoin, urlsplit
 from uuid import UUID
 
 import httpx
 from bs4 import BeautifulSoup
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 
@@ -36,9 +39,23 @@ ARCHIVES = {
     "CERN Courier": "https://cerncourier.com/p/magazine/",
     "The Earth Observer": "https://science.nasa.gov/earth-science/the-earth-observer/archives/",
 }
+COMICS = {
+    "Beano": "https://www.newsstand.co.uk/106-general-magazines/60-subscribe-to-beano-magazine-subscription.aspx",
+    "2000 AD": "https://www.newsstand.co.uk/554-teenage-boys-magazines/29-subscribe-to-2000-ad-wkly-magazine-subscription.aspx",
+    "Phoenix Weekly": "https://www.newsstand.co.uk/106-General-Magazines/19351-Subscribe-to-PHOENIX-WEEKLY-Magazine-Subscription.aspx",
+}
+COUNTRIES = {
+    **dict.fromkeys(COMICS, "United Kingdom"),
+    "HackSpace": "United Kingdom",
+    "NASA Spinoff": "United States",
+    "The Earth Observer": "United States",
+    "Core": "United States",
+    "CERN Courier": "Switzerland",
+}
 CATEGORIES = {
     "Technology": ["HackSpace", "PCLinuxOS Magazine", "Paged Out!", "Core"],
     "Science": ["NASA Spinoff", "CERN Courier", "The Earth Observer"],
+    "Comics": list(COMICS),
 }
 HOSTS = {
     "magazine.raspberrypi.com",
@@ -55,7 +72,7 @@ HOSTS = {
 }
 LIMIT = 250 * 1024 * 1024
 _cache = {}
-_locks = {name: Lock() for name in ARCHIVES}
+_locks = {name: Lock() for name in ARCHIVES | COMICS}
 _transfer = Lock()
 
 
@@ -191,22 +208,54 @@ def issue_number(issue):
     return int(issue["title"].removeprefix("Issue ").replace("-", ""))
 
 
+def comic_rows(name, html):
+    seen = set()
+    for img in BeautifulSoup(html, "html.parser").select("img[alt]"):
+        label = img["alt"].strip()
+        cover = img.get("data-src") or img.get("src", "")
+        if not re.fullmatch(r"https://www\.newsstand\.co\.uk/issueimages/\d+x\d+/\d+\.jpg", cover):
+            continue
+        prefix = {"2000 AD": "2000 Ad Wkly"}.get(name, name) + " Magazine Issue "
+        if not label.casefold().startswith(prefix.casefold()):
+            continue
+        edition = label[len(prefix) :].strip()
+        match = re.fullmatch(r"NO (\d{1,6})(?:/\d{1,6})?", edition)
+        if match:
+            title = "Issue " + match[1]
+        else:
+            try:
+                title = datetime.strptime(edition, "%d/%m/%Y").date().isoformat()
+            except ValueError:
+                continue
+        if title not in seen:
+            seen.add(title)
+            yield {
+                "publication": name,
+                "title": title,
+                "label": edition,
+                "cover": cover,
+                "id": key(Path(name, title + ".pdf")),
+                "indexed": True,
+            }
+
+
 def archive(name, *, fresh_only=False):
-    if name not in ARCHIVES:
+    if name not in ARCHIVES and name not in COMICS:
         raise HTTPException(404, "Unknown archive")
     with _locks[name]:
         expiry, issues = _cache.get(name, (0, []))
         if not fresh_only and expiry > time.monotonic():
             return issues
         try:
-            with httpx.stream("GET", ARCHIVES[name], timeout=10) as response:
+            with httpx.stream("GET", COMICS.get(name) or ARCHIVES[name], timeout=10) as response:
                 response.raise_for_status()
                 body = bytearray()
                 for chunk in response.iter_bytes(65536):
                     body.extend(chunk)
                     if len(body) > 4_000_000:
                         raise ValueError
-            fresh = sorted(parse(name, bytes(body)), key=issue_number, reverse=True)
+            parser = comic_rows if name in COMICS else parse
+            fresh = sorted(parser(name, bytes(body)), key=issue_number, reverse=True)
             if not fresh:
                 raise ValueError
         except (httpx.HTTPError, ValueError) as exc:
@@ -242,7 +291,12 @@ def shelf():
 def library(user: CurrentUser):
     try:
         return [
-            {"id": uid, "publication": path.parent.name, "title": path.stem}
+            {
+                "id": uid,
+                "publication": path.parent.name,
+                "title": path.stem,
+                "cover": f"/api/magazines/{uid}/cover?v={path.stat().st_mtime_ns}",
+            }
             for uid, path in shelf().items()
         ]
     except OSError as exc:
@@ -252,6 +306,18 @@ def library(user: CurrentUser):
 @router.get("/categories")
 def categories(user: CurrentUser):
     return CATEGORIES
+
+
+@router.get("/classification")
+async def classification(user: CurrentUser, db: Database):
+    result = {name: {"country": country} for name, country in COUNTRIES.items()}
+    for row in await db.scalars(select(MagazineSubscription)):
+        options = row.torrent or {}
+        result[row.publication] = {
+            "country": COUNTRIES.get(row.publication) or options.get("country"),
+            "genre": options.get("genre"),
+        }
+    return result
 
 
 @router.get("/archive/{name}")
@@ -268,7 +334,9 @@ async def subscriptions(user: Admin, db: Database):
             "checked_at": row.checked_at,
             "next_check": row.next_check,
             "error": row.last_error,
-            "source": "prowlarr" if row.torrent else "publisher",
+            "genre": (row.torrent or {}).get("genre"),
+            "mode": (row.torrent or {}).get("mode", "latest"),
+            "issues": (row.torrent or {}).get("issues", []),
             "status": (row.torrent or {}).get("status"),
         }
         for row in rows
@@ -276,12 +344,21 @@ async def subscriptions(user: Admin, db: Database):
 
 
 @router.put("/subscriptions/{name}", status_code=204)
-async def subscribe(name: str, user: Admin, db: Database, downloader: UUID | None = None):
+async def subscribe(
+    name: str,
+    user: Admin,
+    db: Database,
+    downloader: UUID | None = None,
+    mode: Literal["latest", "future", "all", "once"] | None = None,
+    genre: str = "Other",
+    country: str = "",
+    issue: str = "",
+):
     if get_settings().recovery_mode or not get_settings().download_dispatch_enabled:
         raise HTTPException(409, "Automatic downloads are disabled on this server.")
     route = None
-    if downloader:
-        from app.domain.magazine_torrents import configuration
+    if downloader or mode:
+        from app.domain.magazine_torrents import configuration, defaults
 
         name = " ".join(name.split())
         if (
@@ -290,10 +367,48 @@ async def subscribe(name: str, user: Admin, db: Database, downloader: UUID | Non
             or len(name.encode()) > 255
         ):
             raise HTTPException(422, "Use a publication name of 2–100 characters without paths.")
-        await configuration(db, user.id, downloader)
-        route = {"actor": str(user.id), "client": str(downloader)}
+        if downloader:
+            await configuration(db, user.id, downloader)
+            route = {"actor": str(user.id), "client": str(downloader)}
+        else:
+            if not re.fullmatch(r"[\w &'’-]{1,40}", genre) or not genre.strip():
+                raise HTTPException(422, "Choose a genre.")
+            if not re.fullmatch(r"[\w .&'’()-]{0,70}", country):
+                raise HTTPException(422, "Choose a country.")
+            name = next((n for n in ARCHIVES | COMICS if n.casefold() == name.casefold()), name)
+            if name.casefold() == "the beano":
+                name = "Beano"
+            if name in COMICS:
+                genre = "Comics"
+            clients = await defaults(db, user.id)
+            if not clients and name not in ARCHIVES:
+                raise HTTPException(
+                    409,
+                    "Enable Prowlarr and test a default download client and folder in Settings.",
+                )
+            route = {
+                "actor": str(user.id),
+                "clients": clients,
+                "mode": mode,
+                "genre": genre.strip(),
+                "country": COUNTRIES.get(name) or country.strip(),
+                "archive": name in ARCHIVES,
+            }
+            if issue:
+                if name not in COMICS or mode != "once":
+                    raise HTTPException(422, "Select one comic issue.")
+                actor = user.id
+                await db.rollback()
+                listing = await asyncio.to_thread(archive, name)
+                match = next((i for i in listing if i["id"] == issue), None)
+                if not match:
+                    raise HTTPException(404, "Issue not found.")
+                route["wanted"] = match["title"]
+                route["actor"] = str(actor)
         cursor = 0
     else:
+        if name not in ARCHIVES:
+            raise HTTPException(404, "Unknown archive")
         await db.rollback()
         issues = await asyncio.to_thread(archive, name, fresh_only=True)
         cursor = max(map(issue_number, issues)) - 1
@@ -305,7 +420,13 @@ async def subscribe(name: str, user: Admin, db: Database, downloader: UUID | Non
     )
     if existing and (
         bool(existing.torrent) != bool(route)
-        or (route and existing.torrent["client"] != route["client"])
+        or (
+            route
+            and (
+                existing.torrent.get("client") != route.get("client")
+                or existing.torrent.get("mode") != route.get("mode")
+            )
+        )
     ):
         raise HTTPException(409, "Unsubscribe from the existing source before switching.")
     if existing is None:
@@ -320,6 +441,27 @@ async def subscribe(name: str, user: Admin, db: Database, downloader: UUID | Non
         await enqueue(
             db, "magazines.refresh", timestamp=int(time.time()), job_lock="magazines.refresh"
         )
+    await db.commit()
+
+
+@router.post("/subscriptions/{name}/issues/{uid}", status_code=204)
+async def request_history(name: str, uid: str, user: Admin, db: Database):
+    if get_settings().recovery_mode or not get_settings().download_dispatch_enabled:
+        raise HTTPException(409, "Automatic downloads are disabled.")
+    listing = await asyncio.to_thread(archive, name) if name in COMICS else []
+    row = await db.scalar(
+        select(MagazineSubscription).filter_by(publication=name).with_for_update()
+    )
+    if not row or not row.torrent:
+        raise HTTPException(404, "Follow this magazine first.")
+    issue = next((i for i in listing + row.torrent.get("issues", []) if i["id"] == uid), None)
+    if not issue:
+        raise HTTPException(404, "Issue no longer listed.")
+    if row.torrent.get("pending") or row.torrent.get("wanted") or (not row.checked_at):
+        raise HTTPException(409, "Wait for the current issue check to finish.")
+    row.torrent = {**row.torrent, "wanted": issue["title"], "status": "Queued · " + issue["title"]}
+    row.next_check = datetime.now(UTC)
+    await enqueue(db, "magazines.refresh", timestamp=int(time.time()), job_lock="magazines.refresh")
     await db.commit()
 
 
@@ -360,6 +502,8 @@ def download(url, output):
 
 @router.post("/archive/{name}/{uid}", status_code=204)
 def save(name: str, uid: str, user: Admin):
+    if name not in ARCHIVES:
+        raise HTTPException(404, "No publisher PDF available.")
     issue = next((item for item in archive(name) if item["id"] == uid), None)
     if not issue:
         raise HTTPException(404, "Issue not found")
@@ -397,6 +541,50 @@ def save_issue(name, issue, *, copy_pdf=None):
         ) from exc
     finally:
         _transfer.release()
+
+
+_render_slots = Semaphore(2)
+
+
+@lru_cache(maxsize=96)
+def render_cover(path, modified):
+    with _render_slots:
+        try:
+            picture = subprocess.run(
+                [
+                    "pdftoppm",
+                    "-f",
+                    "1",
+                    "-l",
+                    "1",
+                    "-singlefile",
+                    "-scale-to",
+                    "440",
+                    "-jpeg",
+                    str(path),
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+                check=True,
+            ).stdout
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise HTTPException(404, "Cover unavailable.") from exc
+    if not picture.startswith(b"\xff\xd8"):
+        raise HTTPException(404, "Cover unavailable.")
+    return picture
+
+
+@router.get("/{uid}/cover")
+def cover(uid: str, user: CurrentUser):
+    path = shelf().get(uid)
+    if not path or path.stat().st_size > LIMIT:
+        raise HTTPException(404, "Cover unavailable.")
+    return Response(
+        render_cover(path, path.stat().st_mtime_ns),
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=86400"},
+    )
 
 
 @router.get("/{uid}/file")

@@ -2,6 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
+import pytest
 from fastapi import FastAPI
 
 from app.adapters.prowlarr import MagazineSearch, ProwlarrClient
@@ -38,15 +39,16 @@ def test_magazine_samples_follow_google_access_and_format():
     assert rows[0]["cover"].startswith("https://books.google.com/")
 
 
-async def test_magazines_use_dedicated_category():
+@pytest.mark.parametrize(("comics", "expected"), [(False, ["7010"]), (True, ["7030", "7010"])])
+async def test_magazines_use_dedicated_category(comics, expected):
     def reply(request):
-        assert request.url.params.get_list("categories") == ["7010"]
+        assert request.url.params.get_list("categories") == expected
         return httpx.Response(200, json=[release(title="Science Weekly May 2026 PDF")])
 
     async with ProwlarrClient(
         "https://prowlarr.test", "test", transport=httpx.MockTransport(reply)
     ) as client:
-        batch = await client.search(MagazineSearch(q="Science Weekly", indexer_id=7))
+        batch = await client.search(MagazineSearch(q="Science Weekly", indexer_id=7, comics=comics))
     assert batch.hits[0].release.title == "Science Weekly May 2026 PDF"
 
 

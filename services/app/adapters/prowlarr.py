@@ -103,6 +103,7 @@ class MagazineSearch(ProwlarrSearch):
     """Internal search only: keep the book release API's public schema unchanged."""
 
     medium: Literal["magazine"] = "magazine"
+    comics: bool = False
 
 
 class ProwlarrIndexer(BaseModel):
@@ -347,6 +348,8 @@ class ProwlarrClient:
         cats = {"ebook": [7020], "audio": [3030], "all": [7020, 3030], "magazine": [7010]}[
             body.medium
         ]
+        if isinstance(body, MagazineSearch) and body.comics:
+            cats = [7030, 7010]
         values = await self.request(
             "api/v1/search",
             params={

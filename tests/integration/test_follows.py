@@ -20,6 +20,7 @@ from app.db.models import (
     User,
 )
 from app.domain import hardcover_subscriptions, release_monitor
+from app.domain.user_library import grant_user_library_item
 from app.jobs.retry import ShelfRetry
 from app.security import encrypt_secrets
 from tests.integration.test_acquisition import catalog  # noqa: F401
@@ -265,6 +266,31 @@ async def test_series_waits_for_release_monitor_without_early_source_search(
     async with database() as db, db.begin():
         monitor = await db.scalar(select(MonitoredRelease))
         assert monitor.state == "waiting"
+    remote.records[-1]["release_date"] = datetime.now(UTC).date().isoformat()
+    await observe(client, database, follow)
+    await release_monitor.schedule()
+    await tick(database, saved)
+    assert f["calls"]
+
+
+async def test_author_future_only_includes_announced_work_but_not_backlist(
+    client, database, admin, follow_fixture, policy_fixture
+):
+    remote, follow = follow_fixture
+    f = {**policy_fixture, "list": follow["list_id"]}
+    await bind_work(database, admin, 20, f["work"])
+    remote.records.append(
+        record(20, release_date=(datetime.now(UTC).date() + timedelta(days=9)).isoformat())
+    )
+    await observe(client, database, follow, initial=True)
+    plan = await preview(client, f)
+    saved = await activate(client, f, plan)
+    await tick(database, saved)
+    assert not f["calls"]
+    async with database() as db:
+        sub = await db.get(ListSubscription, UUID(follow["subscription"]["id"]))
+        assert sub.next_sync_at - sub.last_success_at <= timedelta(minutes=64)
+        assert (await db.scalar(select(MonitoredRelease))).state == "waiting"
     remote.records[-1]["release_date"] = datetime.now(UTC).date().isoformat()
     await observe(client, database, follow)
     await release_monitor.schedule()
@@ -561,6 +587,8 @@ async def test_follow_overview_counts_library_and_dates_before_paging(
         record(60, "Latest book", release_date=today.isoformat()),
         record(70, "Undated back catalog"),
     ]
+    async with database() as db, db.begin():
+        await grant_user_library_item(db, UUID(admin["id"]), catalog["work"], "ebook")
     await bind_work(database, admin, 20, str(catalog["work"]))
     await observe(client, database, follow, initial=True)
     response = await client.get("/api/following/overview", params={"limit": 1})

@@ -40,6 +40,7 @@ function useLookup<T>(path: string, q: string) {
 }
 
 function Listings({
+  follow,
   name,
   source,
   query,
@@ -49,6 +50,7 @@ function Listings({
   source: string;
   query: string;
   find?: (q: string) => void;
+  follow?: (name: string) => void;
 }) {
   const result = useLookup<Entry[]>("catalogue/" + source, query);
   const [sample, setSample] = useState<Entry | null>(null);
@@ -106,6 +108,9 @@ function Listings({
                 </details>
               )}
               <div className="mag-results-actions">
+                {follow && (
+                  <button onClick={() => follow(entry.title)}>Follow</button>
+                )}
                 {entry.sample ? (
                   <button onClick={() => setSample(entry)}>Read sample</button>
                 ) : (
@@ -199,6 +204,7 @@ function Releases({
 }
 
 export default function MagazineSearch({
+  follow,
   admin,
   term,
   catalogue,
@@ -207,6 +213,7 @@ export default function MagazineSearch({
   setSources,
 }: {
   admin: boolean;
+  follow: (name: string) => void;
   term: string;
   catalogue: string;
   sources: string;
@@ -243,12 +250,14 @@ export default function MagazineSearch({
         </div>
       )}
       <Listings
+        follow={admin ? follow : undefined}
         source="google"
         name="Google Books"
         query={catalogue}
         find={admin ? setSources : undefined}
       />
       <Listings
+        follow={admin ? follow : undefined}
         source="archive"
         name="Internet Archive"
         query={catalogue}

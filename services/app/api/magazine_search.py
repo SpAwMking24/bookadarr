@@ -163,6 +163,11 @@ async def releases(source: Literal["prowlarr", "slskd"], body: Search, user: Adm
                 expected_generation=generation,
             )
             return {"items": pdf_rows(results, query), "warning": ""}
+        from app.api.magazines import COMICS
+
+        comics = any(re.search(r"\b" + re.escape(name) + r"\b", query, re.I) for name in COMICS)
+        categories = {7000, 7010, 7030} if comics else {7000, 7010}
+        private_label = re.compile(r"torrent|magnet:|infohash", re.I)
         indexers, _ = await prowlarr_call(actor, "indexers", expected_generation=generation)
         eligible = [
             i
@@ -170,31 +175,35 @@ async def releases(source: Literal["prowlarr", "slskd"], body: Search, user: Adm
             if i.enabled
             and i.supports_search
             and not i.excluded
-            and (not i.categories or 7010 in i.categories or 7000 in i.categories)
+            and (not i.categories or categories.intersection(i.categories))
         ]
-        eligible.sort(key=lambda i: 7010 not in i.categories)
+        eligible.sort(key=lambda i: (7030 if comics else 7010) not in i.categories)
         if not eligible:
             raise HTTPException(409, "No enabled Prowlarr indexer supports magazine searches.")
         rows = []
         warnings = []
         for indexer in eligible[:4]:
-            request = MagazineSearch(q=query, indexer_id=indexer.id, limit=25)
+            request = MagazineSearch(q=query, indexer_id=indexer.id, limit=25, comics=comics)
             try:
                 batch, _ = await prowlarr_call(
                     actor, "search", request, expected_generation=generation
                 )
             except AdapterError as error:
-                warnings.append(f"{indexer.name}: {error}")
+                if not warnings:
+                    warnings.append("Some sources could not be searched.")
                 if error.retry_after:
                     break
                 continue
             for hit in batch.hits:
                 item = hit.release
-                if item.categories and not {7000, 7010}.intersection(item.categories):
+                if item.categories and not categories.intersection(item.categories):
                     continue
-                rows.append({"title": item.title, "size": item.size_bytes, "source": indexer.name})
+                if private_label.search(item.title):
+                    continue
+                display = label if private_label.search(indexer.name) else indexer.name
+                rows.append({"title": item.title, "size": item.size_bytes, "source": display})
         if len(eligible) > 4:
             warnings.append("Limited to four indexers per search.")
         return {"items": rows, "warning": " ".join(warnings)}
     except AdapterError as exc:
-        raise HTTPException(502, f"{label}: {exc}") from exc
+        raise HTTPException(502, f"{label} search unavailable. Check Download sources.") from exc

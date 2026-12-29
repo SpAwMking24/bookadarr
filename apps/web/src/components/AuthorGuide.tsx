@@ -44,7 +44,8 @@ export default function AuthorGuide({
   const cache = useQueryClient();
   const [original] = useState(existing);
   const [filters, setFilters] = useState(initial);
-  const [format, setFormat] = useState<Format | null>(download ? null : "none");
+  const [format, setFormat] = useState<Format | null>(download ? null : "both");
+  const [backlog, setBacklog] = useState(download);
   const [step, setStep] = useState(0);
   const [saved, setSaved] = useState<Follow>();
   const [failure, setFailure] = useState("");
@@ -229,8 +230,8 @@ export default function AuthorGuide({
         {step === 1 && (
           <>
             <p>
-              Download all missing books in your chosen format and automatically
-              add future matches.
+              Automatically add new releases in your chosen formats. Announced
+              books wait for release day.
             </p>
             <div
               className="ag-options"
@@ -250,6 +251,18 @@ export default function AuthorGuide({
                 </label>
               ))}
             </div>
+            {format && format !== "none" && (
+              <div className="ag-options">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={backlog}
+                    onChange={(e) => setBacklog(e.target.checked)}
+                  />
+                  Include missing back catalogue
+                </label>
+              </div>
+            )}
             <p>
               {format === "none"
                 ? "Follow without downloading any books."
@@ -279,7 +292,9 @@ export default function AuthorGuide({
                 ? automatic
                   ? "This pauses automatic downloads for this author."
                   : "No books will be downloaded."
-                : "Download missing formats now and automatically request future matches. Existing copies and exclusions are preserved."}
+                : backlog
+                  ? "Download missing formats now and automatically request future matches. Existing copies and exclusions are preserved."
+                  : "Automatically download new releases, including announced titles on release day. Skip the back catalogue."}
             </p>
             {original && !original.subscription.enabled && (
               <p>This resumes catalogue updates.</p>
@@ -301,6 +316,7 @@ export default function AuthorGuide({
                 listId={saved.list_id}
                 follow
                 downloadAll
+                futureOnly={!backlog}
                 medium={format}
                 headless
                 onError={setFailure}
@@ -324,9 +340,11 @@ export default function AuthorGuide({
         )}
         {step === 4 && (
           <p>
-            {count === 0
-              ? "Nothing to download now. Future matches will be requested automatically."
-              : "Bookadarr will search for these books in batches."}
+            {!backlog
+              ? "New releases will be added and downloaded automatically."
+              : count === 0
+                ? "Nothing to download now. Future matches will be requested automatically."
+                : "Bookadarr will search for these books in batches."}
           </p>
         )}
         <div className="ag-footer">
@@ -354,7 +372,9 @@ export default function AuthorGuide({
                     : step === 1
                       ? "Review"
                       : format !== "none"
-                        ? "Download all"
+                        ? backlog
+                          ? "Download all"
+                          : "Follow author"
                         : original
                           ? "Save follow"
                           : "Follow author"}

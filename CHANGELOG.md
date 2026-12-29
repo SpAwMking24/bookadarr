@@ -1,8 +1,10 @@
 # Bookadarr build notes
 
-## 1.1.1 · 28 December 2026
+## 1.1.1 · 29 December 2026
 
-- Subscribe to magazine titles via Prowlarr and qBittorrent. Track progress on the shelf and import matching single-issue PDFs automatically without moving the seeding copy.
+- Filter magazine shelves by genre and country. Open the latest cover for issue history. UK Comics includes Beano, 2000 AD and Phoenix Weekly.
+- Follow a publication with a choice of latest, future or all available issues. Use free publisher archives and configured ebook download clients, including SABnzbd and NZBGet. Read imported CBZ comics as PDFs.
+- New author follows default to automatic ebook and audiobook requests for new releases, including already announced titles. Backlist downloads are optional. Existing follows retain their settings.
 
 - Browse Technology and Science magazines by category. Paged Out!, Core, CERN Courier and The Earth Observer join the catalogue. Show all issues to explore a publication's archive.
 

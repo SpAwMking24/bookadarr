@@ -200,7 +200,7 @@ async def follow(body: CatalogFollowInput, user: Member, db: Database):
         provider="hardcover",
         source_kind=body.source_kind,
         encrypted_config=encrypt_secrets(config),
-        interval_minutes=1440,
+        interval_minutes=60 if body.source_kind == "author" else 1440,
         next_sync_at=datetime.now(UTC),
     )
     db.add(row)

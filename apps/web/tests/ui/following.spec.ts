@@ -341,8 +341,12 @@ async function reviewFollow(page: Page) {
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Next" }).click();
   await expect(
-    dialog.getByRole("radio", { name: "Follow only" }),
+    dialog.getByRole("radio", { name: "Ebooks and audiobooks" }),
   ).toBeChecked();
+  await expect(
+    dialog.getByRole("checkbox", { name: "Include missing back catalogue" }),
+  ).not.toBeChecked();
+  await dialog.getByRole("radio", { name: "Follow only" }).check();
   await dialog.getByRole("button", { name: "Review" }).click();
   await dialog.getByRole("button", { name: "Follow author" }).click();
 }
@@ -394,7 +398,7 @@ test("author follow verifies catalog, defaults to future only, and keeps exclusi
   ).toHaveCount(0);
 });
 
-for (const selected of [2, 0])
+for (const selected of [2, 0, -1])
   test(
     "download all reviews author criteria before activation with " +
       selected +
@@ -441,14 +445,17 @@ for (const selected of [2, 0])
               configuration: { mode: "automatic" },
               records: [],
               total: 3,
-              selected,
+              selected: Math.max(0, selected),
             },
           }),
       );
       await page.setViewportSize({ width: 360, height: 760 });
       await page.goto("/authors/hardcover/9");
       await page
-        .getByRole("button", { name: "Download all", exact: true })
+        .getByRole("button", {
+          name: selected < 0 ? "Follow author" : "Download all",
+          exact: true,
+        })
         .click();
       const dialog = page.getByRole("dialog");
       await dialog.getByRole("checkbox", { name: "Box sets" }).check();
@@ -475,18 +482,24 @@ for (const selected of [2, 0])
       const follow = page.waitForRequest(
         (r) => r.method() === "POST" && r.url().endsWith("/api/following"),
       );
-      await dialog.getByRole("button", { name: "Download all" }).click();
+      await dialog
+        .getByRole("button", {
+          name: selected < 0 ? "Follow author" : "Download all",
+        })
+        .click();
       expect((await follow).postDataJSON().filters).toMatchObject({
         language: "en",
         box_sets: true,
       });
       await expect(dialog).toContainText(
-        selected
-          ? "2 books queued"
-          : "Future matches will be requested automatically",
+        selected < 0
+          ? "New releases will be added and downloaded automatically"
+          : selected
+            ? "2 books queued"
+            : "Future matches will be requested automatically",
       );
       expect(state.preview()).toMatchObject({
-        select_all_missing: true,
+        select_all_missing: selected >= 0,
         specification: { mode: "both" },
       });
       expect(writes.filter((p) => p.endsWith("/activate"))).toHaveLength(1);

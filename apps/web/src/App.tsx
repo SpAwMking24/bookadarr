@@ -49,7 +49,6 @@ import { api, ApiError, result, setCsrf } from "./api/client";
 import type { Auth } from "./api/client";
 import { Loading, Notice } from "./components";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { useRequestBoard } from "./hooks/useRequestBoard";
 import BookSearchInput from "./components/BookSearchInput";
 import { canManageOwnRequests } from "./permissions";
 import Favourites from "./pages/Favourites";
@@ -398,13 +397,15 @@ function Shell({ auth }: { auth: Auth }) {
       setSearch(new URLSearchParams(location.search).get("q") || "");
   }, [location.pathname, location.search]);
   const permissions = auth.user.permissions ?? [];
-  const {
-    total: waiting,
-    bounded,
-    requests,
-  } = useRequestBoard("all", "newest", "", true);
-  const waitingLabel =
-    bounded && requests.hasNextPage ? `${waiting}+` : String(waiting);
+  // Every unfinished request, not just the cards on the first Downloads page.
+  const counts = useQuery({
+    queryKey: ["requests", "counts"],
+    queryFn: async () => result(await api.GET("/api/requests/counts")),
+    refetchInterval: 60000,
+    retry: false,
+  });
+  const waiting = counts.data?.active ?? 0;
+  const waitingLabel = String(waiting);
   const online = useOnline();
   useEffect(() => {
     if (!online) return;
@@ -537,7 +538,7 @@ function Shell({ auth }: { auth: Auth }) {
                     className="nav-count"
                     data-wide={waitingLabel.length > 2}
                   >
-                    {waiting > 99 ? "99+" : waitingLabel}
+                    {waiting > 999 ? "999+" : waitingLabel}
                     <span className="sr-only"> active requests</span>
                   </span>
                 )}

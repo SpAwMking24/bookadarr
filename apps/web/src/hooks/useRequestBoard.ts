@@ -17,12 +17,10 @@ function inProgress(request: Request) {
   );
 }
 
-// The sidebar and Downloads must count the same cards, not raw acquisition states.
 export function useRequestBoard(
   status: RequestFilter,
   sort: "newest" | "title",
   q: string,
-  sidebar = false,
 ) {
   const requests = usePagedQuery({
     queryKey: ["requests", "board", status, sort, q],
@@ -41,13 +39,11 @@ export function useRequestBoard(
           },
         }),
       ),
-    refetchInterval: sidebar
-      ? 60000
-      : (query) =>
-          query.state.data?.pages.some((page) => page.items.some(inProgress))
-            ? 3000
-            : 15000,
-    staleTime: sidebar ? 60000 : 0,
+    refetchInterval: (query) =>
+      query.state.data?.pages.some((page) => page.items.some(inProgress))
+        ? 3000
+        : 15000,
+    staleTime: 0,
     gcTime: 10 * 60_000,
     retry: false,
     initial: 0,

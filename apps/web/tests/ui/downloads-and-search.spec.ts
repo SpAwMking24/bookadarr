@@ -658,68 +658,70 @@ test("downloads show one status column and a bar only while transferring", async
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     const data =
-      path === "/api/requests"
-        ? {
-            items: [
-              request("one", "Not Quite Dead Yet", [
-                { slot: "ebook", state: "wanted", next_action: "search" },
-                { slot: "audio", state: "wanted", next_action: "search" },
-              ]),
-              request("auto", "Shock Wave", [
-                {
-                  slot: "ebook",
-                  state: "wanted",
-                  next_action: "none",
-                  selection_status: "queued",
-                },
-                {
-                  slot: "audio",
-                  state: "wanted",
-                  next_action: "none",
-                  selection_status: "running",
-                },
-              ]),
-              request("two", "The Assassin", [
-                {
-                  slot: "ebook",
-                  ...live,
-                  progress: 1,
-                  attempt_state: "complete",
-                  import_state: "importing",
-                  processing_stage: "Importing",
-                  processing_percent: 64,
-                },
-                {
-                  slot: "audio",
-                  ...live,
-                  progress: 0.42,
-                  download_speed: 2516582,
-                  eta_seconds: 185,
-                },
-              ]),
-              request("three", "Nighthawk", [
-                {
-                  slot: "ebook",
-                  ...live,
-                  progress: 1,
-                  attempt_state: "complete",
-                  import_state: "inspecting",
-                },
-                {
-                  slot: "audio",
-                  ...live,
-                  progress: 0.9992088201463128,
-                  client_state: "stalledDL",
-                  download_speed: 0,
-                  eta_seconds: 8640000,
-                },
-              ]),
-            ],
-            total: 4,
-            offset: 0,
-            limit: 10,
-          }
-        : common(path);
+      path === "/api/requests/counts"
+        ? { active: 4 }
+        : path === "/api/requests"
+          ? {
+              items: [
+                request("one", "Not Quite Dead Yet", [
+                  { slot: "ebook", state: "wanted", next_action: "search" },
+                  { slot: "audio", state: "wanted", next_action: "search" },
+                ]),
+                request("auto", "Shock Wave", [
+                  {
+                    slot: "ebook",
+                    state: "wanted",
+                    next_action: "none",
+                    selection_status: "queued",
+                  },
+                  {
+                    slot: "audio",
+                    state: "wanted",
+                    next_action: "none",
+                    selection_status: "running",
+                  },
+                ]),
+                request("two", "The Assassin", [
+                  {
+                    slot: "ebook",
+                    ...live,
+                    progress: 1,
+                    attempt_state: "complete",
+                    import_state: "importing",
+                    processing_stage: "Importing",
+                    processing_percent: 64,
+                  },
+                  {
+                    slot: "audio",
+                    ...live,
+                    progress: 0.42,
+                    download_speed: 2516582,
+                    eta_seconds: 185,
+                  },
+                ]),
+                request("three", "Nighthawk", [
+                  {
+                    slot: "ebook",
+                    ...live,
+                    progress: 1,
+                    attempt_state: "complete",
+                    import_state: "inspecting",
+                  },
+                  {
+                    slot: "audio",
+                    ...live,
+                    progress: 0.9992088201463128,
+                    client_state: "stalledDL",
+                    download_speed: 0,
+                    eta_seconds: 8640000,
+                  },
+                ]),
+              ],
+              total: 4,
+              offset: 0,
+              limit: 10,
+            }
+          : common(path);
     return route.fulfill({ json: data });
   });
   await page.goto("/requests");

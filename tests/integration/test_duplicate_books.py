@@ -38,3 +38,22 @@ async def test_library_duplicates_merge_once_and_stay_apart_after_undo(client, a
     assert undone.status_code in {200, 204}, undone.text
     assert await run() == 0
     assert len((await shelf(client))["items"]) == 3
+
+
+async def test_private_unowned_twin_moves_into_the_owned_book(client, admin, database):
+    async with database() as db, db.begin():
+        owned, _, _ = await add(db, "Spartan Gold")
+        twin = Work(
+            title="Spartan Gold",
+            authors=owned.authors,
+            provisional=True,
+            catalog_public=False,
+            catalog_owner_id=UUID(admin["id"]),
+        )
+        db.add(twin)
+        await db.flush()
+        ids = owned.id, twin.id
+    assert await run() == 1
+    async with database() as db:
+        assert (await db.get(Work, ids[1])).redirect_to == ids[0]
+        assert (await db.get(Work, ids[0])).redirect_to is None

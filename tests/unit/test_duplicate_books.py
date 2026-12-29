@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.domain.duplicate_books import Book, pairs
+from app.domain.duplicate_books import Book, clean_title, pairs
 
 CC = ["Clive Cussler"]
 
@@ -103,3 +103,41 @@ def test_never_merges_into_a_merged_record():
     sources = {source.work.id for source, _ in found}
     assert len(sources) == len(found) >= 2
     assert not any(target.work.id in sources for _, target in found)
+
+
+def private(title, authors, **values):
+    return book(title, authors, held=False, catalog_owner_id=uuid4(), **values)
+
+
+def test_unowned_private_twin_joins_the_owned_book():
+    owned = book("Spartan Gold", CC)
+    twin = private("Spartan Gold", [*CC, "Grant Blackwood"], cover_url="cover")
+    assert [(s.work.id, t.work.id) for s, t in pairs([twin, owned])] == [
+        (twin.work.id, owned.work.id)
+    ]
+
+
+def test_private_records_never_merge_without_an_owned_shared_book():
+    first, second = private("Spartan Gold", CC), private("Spartan Gold", CC)
+    assert pairs([first, second]) == []
+    assert pairs([first, book("Spartan Gold", CC, held=False)]) == []
+    owned_private = book("Spartan Gold", CC, catalog_owner_id=uuid4())
+    assert pairs([owned_private, book("Spartan Gold", CC)]) == []
+
+
+def test_separated_private_twin_stays_apart():
+    twin = private("Spartan Gold", CC, metadata_fields={"display_separate": True})
+    assert pairs([book("Spartan Gold", CC), twin]) == []
+
+
+def test_series_prefix_is_ignored_and_the_plain_title_is_kept():
+    numbered = book("Fargo 12 - Wrath of Poseidon", CC)
+    plain = book("Wrath of Poseidon (2020)", CC)
+    assert [(s.work.id, t.work.id) for s, t in pairs([numbered, plain])] == [
+        (numbered.work.id, plain.work.id)
+    ]
+
+
+@pytest.mark.parametrize("title", ["Dune 1 - Part 2", "Catch-22", "Fahrenheit 451", "Area 51"])
+def test_numbers_that_are_not_series_prefixes_stay(title):
+    assert clean_title(title, CC) == title

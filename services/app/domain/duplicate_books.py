@@ -43,6 +43,13 @@ _YEAR = re.compile(rf"\s*(?:[\(\[]\s*(?:{_YEAR_VALUE})?\s*[\)\]]|\s[-–—]\s*{
 _LEADING_YEAR = re.compile(
     rf"^\s*(?:[\(\[]\s*{_YEAR_VALUE}\s*[\)\]]|{_YEAR_VALUE}\s+[-–—])\s*(?=\S)"
 )
+# "Fargo 12 - Wrath of Poseidon": a series name and number ahead of the title.
+_SERIES_PREFIX = re.compile(
+    r"^\s*[^\d()\[\]:–—-]*[^\W\d_][^\d()\[\]:–—-]*?\s*#?\d{1,3}(?:\.\d)?\s+[-–—]\s+"
+    # "Name 2 - Part 3" numbers a piece of one book, not a series.
+    r"(?!(?:part|pt|book|disc|disk|cd|vol|volume|chapter|track)\b|\d+\s*$)(?=\S)",
+    re.I,
+)
 _NOTE = re.compile(r"\s*[\(\[]([^()\[\]]+)[\)\]]\s*$")
 _SERIES_NOTE = re.compile(
     r"\b(?:series|saga|trilogy|mystery|mysteries|adventures?|novels?)\b", re.I
@@ -93,7 +100,8 @@ def clean_title(title, authors):
             title = title[: match.start()].strip()
         else:
             break
-    return _LEADING_YEAR.sub("", _without_author(title, authors))
+    title = _LEADING_YEAR.sub("", _without_author(title, authors))
+    return _SERIES_PREFIX.sub("", title)
 
 
 def _typo(left, right):
@@ -117,6 +125,8 @@ def _typo(left, right):
 class Book:
     def __init__(self, work, *, held=False, providers=(), manual=False):
         self.work, self.held, self.manual = work, held, manual
+        # A reader's own search or list record, not yet part of the shared catalogue.
+        self.private = bool(getattr(work, "catalog_owner_id", None)) and not work.catalog_public
         self.providers = set(providers)
         self.authors = author_keys(work.authors)
         self.title = clean_title(work.title, work.authors)
@@ -146,6 +156,7 @@ class Book:
             self.title != self.work.title,
             not self.work.cover_url,
             not self.held,
+            bool(_SERIES_PREFIX.match(self.work.title or "")),
             self.work.created_at,
             str(self.work.id),
         )
@@ -171,7 +182,10 @@ def same_book(left, right, subtitles=1):
 
 
 def pairs(books):
-    """(source, target) for every library book that repeats another record."""
+    """(source, target) for every library book that repeats another record.
+
+    A private record is only ever folded into a shared book the library owns.
+    """
     by_author = defaultdict(list)
     for book in books:
         if book.usable:
@@ -189,13 +203,20 @@ def pairs(books):
         series_titles = {
             book.work.id for book in group if tuple(primary(book.title.partition(":")[2])) in titles
         }
-        group = sorted(group, key=Book.rank)
+        # Shared records settle among themselves before any private twin joins them.
+        group = sorted(group, key=lambda book: (book.private, book.rank()))
         for index, target in enumerate(group):
-            if target.work.id in merged:
+            if target.private or target.work.id in merged:
                 continue
             kept = [target]
             for source in group[index + 1 :]:
-                if source.work.id in merged or not (source.held or target.held):
+                if source.work.id in merged:
+                    continue
+                owned = target.held or any(other.held for other in kept)
+                if source.private:
+                    if source.held or not owned:
+                        continue
+                elif not (source.held or target.held):
                     continue
                 subtitles = len(full[tuple(source.base)])
                 if source.work.id in series_titles or target.work.id in series_titles:
@@ -232,13 +253,7 @@ async def load(db):
         providers[work_id].add(external_id)
         if chosen:
             manual.add(work_id)
-    works = await db.scalars(
-        select(Work).where(
-            Work.redirect_to.is_(None),
-            # Another reader's private catalogue record is not everyone's book.
-            or_(Work.catalog_owner_id.is_(None), Work.catalog_public.is_(True)),
-        )
-    )
+    works = await db.scalars(select(Work).where(Work.redirect_to.is_(None)))
     return [
         Book(
             work,

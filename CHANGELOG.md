@@ -2,6 +2,7 @@
 
 ## 1.1.4 · unreleased
 
+- Magazines in Downloads sit in the same table as books, with the same columns, date added and cancel button.
 - Downloads uses the same status words for magazines as for ebooks, no longer lists anything already in the library, and no longer names the service a download comes from.
 - Magazine issues in PDF, CBZ, CBR, EPUB, MOBI and similar formats, from any source, open in the built-in reader.
 - Queued issues show the same animation as ebooks and are listed in Downloads with the type Magazine.

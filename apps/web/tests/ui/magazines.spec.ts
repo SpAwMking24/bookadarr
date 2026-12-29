@@ -641,6 +641,7 @@ test("a queued issue shows the ebook animation and is listed in Downloads", asyn
           title: "2027-01",
           state: "downloading",
           progress: 0.4,
+          date: "2026-12-29T10:00:00Z",
           message: null,
           id: null,
           date: null,
@@ -648,6 +649,7 @@ test("a queued issue shows the ebook animation and is listed in Downloads", asyn
         {
           publication: "Amiga Format",
           title: "Issue 1",
+          date: "2026-12-29T10:00:00Z",
           state: "failed",
           progress: null,
           message: "Soulseek is busy with another search.",
@@ -671,11 +673,15 @@ test("a queued issue shows the ebook animation and is listed in Downloads", asyn
   });
   await page.screenshot({ path: info.outputPath("filling.png") });
   await page.goto("/requests");
-  const list = page.getByRole("region", { name: "Magazine downloads" });
+  const list = page.getByRole("rowgroup", { name: "Magazine downloads" });
   await expect(list).toContainText("40%");
   await expect(list).toContainText("Magazine");
   await expect(list).toContainText("Queued");
   await expect(list).not.toContainText(/soulseek|in library/i);
+  await expect(page.getByRole("table")).toHaveCount(1);
+  await expect(
+    list.getByRole("button", { name: "Cancel request" }),
+  ).toHaveCount(2);
   await page.screenshot({ path: info.outputPath("downloads.png") });
   await page.setViewportSize({ width: 375, height: 812 });
   await page.screenshot({ path: info.outputPath("downloads-phone.png") });

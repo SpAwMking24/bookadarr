@@ -30,6 +30,7 @@ import {
   processingLabel,
   statusLabel,
 } from "./requestStatus";
+import MagazineRows, { useMagazineDownloads } from "./MagazineDownloads";
 import { plainSource } from "../magazineText";
 
 type Request = components["schemas"]["RequestView"];
@@ -128,6 +129,8 @@ export default function ActivityRequests({
     sort,
     q,
   );
+  const magazines = useMagazineDownloads(!!admin, status, q ?? "");
+  const rows = visible.length + magazines.length;
   const refresh = async () => {
     await Promise.all(
       [
@@ -216,22 +219,18 @@ export default function ActivityRequests({
       )}
       {requests.data && (
         <>
-          <p
-            className="requests-count muted"
-            role="status"
-            hidden={!visible.length}
-          >
+          <p className="requests-count muted" role="status" hidden={!rows}>
             {requestCountLabel(
-              visible.length,
-              total,
+              rows,
+              total + magazines.length,
               bounded,
               requests.hasNextPage,
             )}
           </p>
-          {!visible.length && !requests.hasNextPage && (
+          {!rows && !requests.hasNextPage && (
             <p className="requests-empty">{emptyCopy[status]}</p>
           )}
-          <div className="request-ledger-scroll" hidden={!visible.length}>
+          <div className="request-ledger-scroll" hidden={!rows}>
             <table className="request-ledger">
               <caption className="sr-only">
                 Book requests and download activity
@@ -244,6 +243,15 @@ export default function ActivityRequests({
                   <th>Status</th>
                 </tr>
               </thead>
+              {magazines.length > 0 && (
+                <MagazineRows
+                  items={magazines}
+                  date={shortDate}
+                  cover={(title, url) => (
+                    <RequestCover title={title} url={url} medium="ebook" />
+                  )}
+                />
+              )}
               {visible.map((request) => (
                 <RequestCard
                   key={request.id}

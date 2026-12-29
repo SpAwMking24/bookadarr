@@ -424,3 +424,18 @@ async def test_failed_searches_back_off_and_show_in_downloads(
     row, wait = await run()
     assert 46 < wait <= 47 and row.torrent["misses"] == 5
     assert (await states())[0] == ("Airgun World", "2026-12", "queued")
+
+    # Cancelling one issue leaves the others queued.
+    async with database() as db, db.begin():
+        await db.execute(
+            update(MagazineSubscription).values(
+                torrent={"mode": "once", "wanted": "2026-12", "queue": ["2027-01"]}
+            )
+        )
+    for title, left in (("2026-12", ["2027-01"]), ("2027-01", [])):
+        response = await client.delete(
+            "/api/magazines/downloads", params={"publication": "Airgun World", "title": title}
+        )
+        assert response.status_code == 204, response.text
+        assert [state[1] for state in await states()] == left
+    assert (await client.get("/api/magazines/subscriptions")).json() == []

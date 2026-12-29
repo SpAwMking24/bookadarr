@@ -1,27 +1,28 @@
-import { useQuery } from "@tanstack/react-query";
-import { Newspaper } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Newspaper, X } from "lucide-react";
 import { plainRequest } from "../api/readingApps";
-import Cover from "../components/MagazineCover";
+import BookDialog from "../components/BookDialog";
 import { magazineText } from "../magazineText";
-import "../magazines.css";
 import type { RequestFilter } from "./requestFilters";
 
-type Item = {
+export type MagazineDownload = {
   publication: string;
   title: string;
   state: "queued" | "downloading" | "failed";
   progress: number | null;
   message: string | null;
+  date: string;
 };
 
-const shown: Partial<Record<RequestFilter, Item["state"][]>> = {
+const shown: Partial<Record<RequestFilter, MagazineDownload["state"][]>> = {
   open: ["downloading", "queued", "failed"],
   downloading: ["downloading", "queued", "failed"],
   attention: ["failed"],
 };
 
 /** The same words ebook rows use. */
-function status(item: Item) {
+function status(item: MagazineDownload) {
   if (item.state === "downloading") {
     return item.progress === null
       ? "Downloading"
@@ -35,89 +36,147 @@ function status(item: Item) {
   return "Download not started";
 }
 
-/** Magazine issues, listed in Downloads beside the books. */
-export default function MagazineDownloads({
-  filter,
-  q,
-}: {
-  filter: RequestFilter;
-  q: string;
-}) {
+export function useMagazineDownloads(
+  enabled: boolean,
+  filter: RequestFilter,
+  q: string,
+) {
   const downloads = useQuery({
     queryKey: ["magazines", "downloads"],
-    queryFn: () => plainRequest<Item[]>("/magazines/downloads"),
+    queryFn: () => plainRequest<MagazineDownload[]>("/magazines/downloads"),
     refetchInterval: 10000,
+    enabled,
   });
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const items = (downloads.data ?? []).filter((item) => {
+  const all = Array.isArray(downloads.data) ? downloads.data : [];
+  return all.filter((item) => {
     const text = `${item.publication} ${item.title}`.toLowerCase();
     return (
       !!shown[filter]?.includes(item.state) &&
       words.every((word) => text.includes(word))
     );
   });
-  if (!items.length) return null;
+}
+
+/** Magazine issues, as rows of the same table as the books. */
+export default function MagazineRows({
+  items,
+  date,
+  cover,
+}: {
+  items: MagazineDownload[];
+  date: (value: string) => string;
+  cover: (title: string, url: string | null) => ReactNode;
+}) {
+  const cache = useQueryClient();
+  const [asked, setAsked] = useState<MagazineDownload | null>(null);
+  const cancel = useMutation({
+    mutationFn: (item: MagazineDownload) =>
+      plainRequest(
+        "/magazines/downloads?" +
+          new URLSearchParams({
+            publication: item.publication,
+            title: item.title,
+          }),
+        { method: "DELETE" },
+      ),
+    onSuccess: () => cache.invalidateQueries({ queryKey: ["magazines"] }),
+  });
   return (
-    <section className="requests-board" aria-label="Magazine downloads">
-      <div className="request-ledger-scroll">
-        <table className="request-ledger">
-          <caption className="sr-only">Magazine downloads</caption>
-          <thead>
-            <tr>
-              <th>Magazine</th>
-              <th>Type</th>
-              <th />
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr
-                className="request-ledger-row"
-                key={`${item.publication}/${item.title}/${item.state}`}
+    <tbody aria-label="Magazine downloads">
+      {items.map((item) => (
+        <tr
+          className="request-ledger-row"
+          key={`${item.publication}/${item.title}`}
+        >
+          <td>
+            <div className="request-book-cell">
+              {cover(
+                item.publication,
+                /^(\d{4}-\d\d(-\d\d)?|Issue \d+)$/.test(item.title)
+                  ? "/api/magazines/search/cover?" +
+                      new URLSearchParams({
+                        publication: item.publication,
+                        issue: item.title,
+                      })
+                  : null,
+              )}
+              <div className="request-row-identity">
+                <h2>{item.publication}</h2>
+                <p className="request-row-meta">
+                  {item.title || "Latest issue"}
+                </p>
+              </div>
+            </div>
+          </td>
+          <td>
+            <span className="request-medium">
+              <Newspaper size={14} aria-hidden />
+              Magazine
+            </span>
+          </td>
+          <td className="request-added">{date(item.date)}</td>
+          <td>
+            <div className="request-state-line">
+              {item.state === "downloading" && item.progress !== null && (
+                <progress
+                  max={1}
+                  value={item.progress}
+                  aria-label={`${item.publication} download progress`}
+                />
+              )}
+              <span
+                className="muted"
+                title={magazineText(item.message ?? "") || undefined}
               >
-                <td>
-                  <div className="request-book-cell">
-                    <div className="request-cover mag-row-cover">
-                      <Cover name={item.publication} issue={item} />
-                    </div>
-                    <div className="request-row-identity">
-                      <h2>{item.publication}</h2>
-                      <p className="request-row-meta">
-                        {item.title || "Latest issue"}
-                      </p>
-                    </div>
-                  </div>
-                </td>
-                <td>
-                  <span className="request-medium">
-                    <Newspaper size={14} aria-hidden />
-                    Magazine
-                  </span>
-                </td>
-                <td className="request-added" />
-                <td>
-                  <div className="request-state-line">
-                    {item.state === "downloading" && item.progress !== null && (
-                      <progress
-                        max={1}
-                        value={item.progress}
-                        aria-label={`${item.publication} download progress`}
-                      />
-                    )}
-                    <span
-                      className="muted"
-                      title={magazineText(item.message ?? "") || undefined}
-                    >
-                      {status(item)}
-                    </span>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
+                {status(item)}
+              </span>
+              <button
+                type="button"
+                className="request-cancel"
+                aria-label="Cancel request"
+                title="Cancel request"
+                data-danger
+                disabled={cancel.isPending}
+                onClick={() => setAsked(item)}
+              >
+                <X size={12} aria-hidden />
+              </button>
+            </div>
+          </td>
+        </tr>
+      ))}
+      {asked && (
+        <tr>
+          <td colSpan={4} className="request-dialog-cell">
+            <BookDialog
+              className="confirmation-dialog"
+              title="Cancel request"
+              close={() => setAsked(null)}
+            >
+              <p className="confirmation-title">
+                {asked.publication} · {asked.title || "Latest issue"}
+              </p>
+              <p className="muted">
+                Stop requesting this issue? This won’t remove magazines from
+                your library.
+              </p>
+              <div className="actions">
+                <button onClick={() => setAsked(null)}>Keep request</button>
+                <button
+                  data-danger
+                  onClick={() => {
+                    cancel.mutate(asked);
+                    setAsked(null);
+                  }}
+                >
+                  Cancel request
+                </button>
+              </div>
+            </BookDialog>
+          </td>
+        </tr>
+      )}
+    </tbody>
   );
 }

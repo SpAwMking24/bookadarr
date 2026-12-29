@@ -375,9 +375,41 @@ async def downloads(user: Admin, db: Database):
                     else "queued",
                     "progress": int(percent[1]) / 100 if percent and pending else None,
                     "message": row.last_error if active else None,
+                    "date": row.created_at,
                 }
             )
     return items
+
+
+@router.delete("/downloads", status_code=204)
+async def cancel_download(publication: str, user: Admin, db: Database, title: str = ""):
+    """Stop fetching one issue. Anything else queued for the publication carries on."""
+    await transaction_lock(db, "magazine:" + publication.lower())
+    row = await db.scalar(
+        select(MagazineSubscription).filter_by(publication=publication).with_for_update()
+    )
+    if row and row.torrent:
+        route = dict(row.torrent)
+        queue = [t for t in route.pop("queue", []) if t != title]
+        wanted = route.pop("wanted", None)
+        pending = route.get("pending")
+        if pending and pending["title"] == title:
+            del route["pending"]
+            # A followed publication must not fetch the cancelled issue again.
+            row.last_issue = max(row.last_issue, pending.get("number", row.last_issue))
+        if wanted == title:
+            wanted = None
+        if not wanted and queue:
+            wanted = queue.pop(0)
+        if route.get("mode") == "once" and (not title or not (wanted or route.get("pending"))):
+            await db.delete(row)
+        else:
+            route.pop("status", None)
+            route.pop("misses", None)
+            row.torrent = {**route, "queue": queue, **({"wanted": wanted} if wanted else {})}
+            row.last_error = None
+            row.next_check = datetime.now(UTC)
+    await db.commit()
 
 
 @router.get("/subscriptions")

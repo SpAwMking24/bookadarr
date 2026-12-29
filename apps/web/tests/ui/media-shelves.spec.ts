@@ -12,6 +12,11 @@ for (const access of [true, false])
         const p = url.pathname;
         requests.push(p);
         const medium = url.searchParams.get("medium") || "ebook";
+        const art = (n: number) =>
+          "data:image/svg+xml," +
+          encodeURIComponent(
+            `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="rgb(${n * 50},80,120)"/></svg>`,
+          );
         const book = {
           title: medium === "audio" ? "Ocean audio" : "Ocean book",
           authors: ["Alex"],
@@ -52,14 +57,24 @@ for (const access of [true, false])
           "/api/podcasts/discover": {
             categories: ["Arts & Culture", "Music", "History"],
             suggested: [],
-            popular: [
-              { title: "Ocean talk", feed_url: "https://example.org/feed" },
-            ],
+            popular: (url.searchParams.get("category") ? [1, 2, 3] : [1]).map(
+              (n) => ({
+                title: "Ocean talk",
+                feed_url: "https://example.org/feed" + n,
+                artwork_url: art(n),
+              }),
+            ),
           },
         };
         if (p.startsWith("/api/magazines/discovery/"))
           return r.fulfill({
-            json: [{ name: "Ocean Weekly", label: "May", id: "9", rank: 1 }],
+            json: [1, 2, 3].map((n) => ({
+              name: "Ocean Weekly",
+              label: "May",
+              id: String(n),
+              rank: n,
+              cover: art(n),
+            })),
           });
         return r.fulfill({
           json:
@@ -76,6 +91,26 @@ for (const access of [true, false])
       ])
         await expect(mix.locator('[data-kind="' + kind + '"]')).toHaveCount(1);
       const genres = page.getByRole("region", { name: "Browse genres" });
+      for (const name of [
+        "Magazines Science",
+        ...(access ? ["Podcasts Arts & Culture"] : []),
+      ]) {
+        const tile = genres.getByRole("link", { name });
+        await tile.scrollIntoViewIfNeeded();
+        const covers = tile.locator(".nn-genre-cover");
+        await expect(covers).toHaveCount(3);
+        await expect
+          .poll(() =>
+            covers.evaluateAll((nodes) =>
+              nodes.every((n) => (n as HTMLImageElement).naturalWidth > 0),
+            ),
+          )
+          .toBe(true);
+        const box = await covers.first().boundingBox();
+        if (name.startsWith("Podcasts"))
+          expect(box!.width).toBeCloseTo(box!.height, 0);
+        else expect(box!.height).toBeGreaterThan(box!.width);
+      }
       if (access) {
         await genres.getByRole("button", { name: "View all" }).click();
         await expect(
@@ -303,6 +338,11 @@ test("Library searches owned media and Discover searches the catalogue", async (
 }, info) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const lookups: string[] = [];
+  const shelfArt =
+    "data:image/svg+xml," +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="100"><rect width="80" height="100" fill="#a84832"/></svg>',
+    );
   await page.route("**/api/**", (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
@@ -323,13 +363,25 @@ test("Library searches owned media and Discover searches the catalogue", async (
       "/api/requests": { items: [], total: 0 },
       "/api/library/books": { items: [], total: 0 },
       "/api/magazines": [
-        { id: "a", publication: "Airgun World", title: "1986-08" },
+        {
+          id: "a",
+          publication: "Airgun World",
+          title: "1986-08",
+          cover: shelfArt,
+        },
         { id: "b", publication: "Airgun World", title: "1986-09" },
       ],
       "/api/magazines/categories": { Sport: ["Airgun World"] },
       "/api/magazines/classification": {},
       "/api/podcasts": {
-        following: [{ id: "1", title: "Harbour Notes", author: "Sam" }],
+        following: [
+          {
+            id: "1",
+            title: "Harbour Notes",
+            author: "Sam",
+            artwork_url: shelfArt,
+          },
+        ],
         started: [],
         fresh: [],
       },
@@ -343,6 +395,23 @@ test("Library searches owned media and Discover searches the catalogue", async (
   await page.goto("/library?view=magazines");
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   const shelves = page.getByRole("navigation", { name: "Library shelves" });
+  await expect(shelves.locator(".nn-genre-tile")).toHaveCount(8);
+  await expect(
+    shelves.locator('[aria-current="page"] .nn-genre-cover'),
+  ).toBeVisible();
+  await expect(shelves.locator(".show-stack img")).toHaveCount(1);
+  expect(
+    await shelves.evaluate((row) => row.scrollWidth > row.clientWidth),
+  ).toBe(true);
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await expect
+    .poll(() =>
+      shelves.evaluate(
+        (row) => getComputedStyle(row).gridTemplateColumns.split(" ").length,
+      ),
+    )
+    .toBe(4);
+  await page.setViewportSize({ width: 375, height: 812 });
   await expect(shelves.getByRole("link")).toHaveText([
     "All books",
     "Ebooks",

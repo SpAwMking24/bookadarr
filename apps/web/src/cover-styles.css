@@ -334,6 +334,34 @@ html[data-cover-style="angled"] .book-card:hover .book-cover {
   z-index: 3;
   transform: rotate(12deg);
 }
+.media-genre .genre-art {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+:is(.media-genre, .library-tiles) .nn-genre-stack.show-stack {
+  bottom: -5px;
+  right: 16px;
+}
+:is(.media-genre, .library-tiles) .show-stack .nn-genre-cover[data-n] {
+  width: 68px;
+  height: 68px;
+}
+:is(.media-genre, .library-tiles) .show-stack .nn-genre-cover[data-n="1"] {
+  bottom: 7px;
+}
+.media-genre {
+  container-type: inline-size;
+}
+@container (max-width: 235px) {
+  .media-genre .genre-art {
+    transform: scale(0.7);
+    transform-origin: right bottom;
+  }
+  .media-genre .nn-genre-label {
+    padding-bottom: 42px;
+  }
+}
 .nn-genre-tile:hover .nn-genre-stack .nn-genre-cover {
   transform: translateY(-4px) rotate(var(--r, 0deg));
 }

@@ -16,7 +16,7 @@ import "../library-lean.css";
 import { BookCard, Empty, Loading, Notice } from "../components";
 import AssetMatchForm from "../components/AssetMatchForm";
 import CollectionContents from "./CollectionContents";
-import PageTabs from "../components/PageTabs";
+import LibraryShelves from "../components/LibraryShelves";
 import OfflineShelf from "../components/OfflineShelf";
 import { useOnline } from "../offline/useOnline";
 import { usePodcastAccess } from "../podcastAccess";
@@ -109,8 +109,9 @@ export default function MyLibrary({
   return (
     <>
       <h1 className="sr-only">My Library</h1>
-      <PageTabs
-        label="Library shelves"
+      <LibraryShelves
+        podcasts={podcasts}
+        online={online}
         tabs={[
           {
             to: bookShelf("any"),

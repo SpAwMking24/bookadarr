@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { plainRequest } from "../api/readingApps";
+import { useDiscovery } from "./PodcastDiscover";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, result } from "../api/client";
@@ -8,48 +10,8 @@ import { useCollections } from "./DiscoveryCollections";
 import { useMediaGenres } from "./MixedShelf";
 import { Newspaper, Podcast } from "lucide-react";
 
-export const GENRES = [
-  {
-    slug: "romance",
-    label: "Romance",
-    bg: "linear-gradient(135deg, #9b2c4e, #661932)",
-  },
-  {
-    slug: "mystery",
-    label: "Mystery",
-    bg: "linear-gradient(135deg, #4b478b, #2a2757)",
-  },
-  {
-    slug: "fantasy",
-    label: "Fantasy",
-    bg: "linear-gradient(135deg, #1e605b, #113936)",
-  },
-  {
-    slug: "science-fiction",
-    label: "Sci-Fi",
-    bg: "linear-gradient(135deg, #2551a8, #142f69)",
-  },
-  {
-    slug: "crime",
-    label: "Crime",
-    bg: "linear-gradient(135deg, #756252, #473b31)",
-  },
-  {
-    slug: "horror",
-    label: "Horror",
-    bg: "linear-gradient(135deg, #3c414f, #20232b)",
-  },
-  {
-    slug: "thriller",
-    label: "Thriller",
-    bg: "linear-gradient(135deg, #872329, #4c1114)",
-  },
-  {
-    slug: "history",
-    label: "History",
-    bg: "linear-gradient(135deg, #736835, #453d1d)",
-  },
-] as const;
+import { GENRES, GenreStack } from "./GenreStack";
+export { GENRES } from "./GenreStack";
 
 /** Words that place a book or collection in each genre tile. */
 const GENRE_TERMS: Record<string, string[]> = {
@@ -155,7 +117,48 @@ export function authorHasGenre(author: TrendingAuthor, slug: string) {
   return author.genres.some((g) => terms.some((t) => g.includes(t)));
 }
 
-/** NovelNest-style Authors avatar strip and 4x2 coloured Genre tiles. */
+function MediaStack({ name, podcast }: { name: string; podcast: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "120px" },
+    );
+    observer.observe(ref.current!);
+    return () => observer.disconnect();
+  }, []);
+  const shows = useDiscovery(name, visible && podcast);
+  const magazines = useQuery({
+    queryKey: ["magazines", "discovery", name],
+    enabled: visible && !podcast,
+    queryFn: () =>
+      plainRequest<{ cover?: string; rank: number }[]>(
+        "/magazines/discovery/" + encodeURIComponent(name),
+      ),
+    retry: false,
+    staleTime: 21600000,
+  });
+  const covers = podcast
+    ? (shows.data?.popular || []).flatMap((s) =>
+        s.artwork_url ? [s.artwork_url] : [],
+      )
+    : [...(Array.isArray(magazines.data) ? magazines.data : [])]
+        .sort((a, b) => a.rank - b.rank)
+        .flatMap((m) => (m.cover ? [coverImage(m.cover)] : []));
+  return (
+    <span ref={ref} className="genre-art" aria-hidden="true">
+      <GenreStack covers={covers.slice(0, 10)} square={podcast} />
+    </span>
+  );
+}
+
+/** Featured authors and genre tiles across formats. */
 export default function DiscoverHighlights() {
   const { magazines, shows } = useMediaGenres();
   const [expanded, setExpanded] = useState(false);
@@ -280,6 +283,7 @@ export default function DiscoverHighlights() {
                 </small>
                 {name}
               </span>
+              <MediaStack name={name} podcast={type === "Podcasts"} />
             </Link>
           ))}
           {GENRES.map((genre, idx) => {
@@ -292,26 +296,7 @@ export default function DiscoverHighlights() {
                 to={`/discover?view=browse&genre=${encodeURIComponent(genre.slug)}`}
               >
                 <span className="nn-genre-label">{genre.label}</span>
-                {covers.length ? (
-                  <span className="nn-genre-stack" aria-hidden="true">
-                    {covers.map((cover, n) => (
-                      <img
-                        key={cover}
-                        className="nn-genre-cover"
-                        data-n={n}
-                        src={cover}
-                        alt=""
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        onError={(event) => {
-                          event.currentTarget.style.display = "none";
-                        }}
-                      />
-                    ))}
-                  </span>
-                ) : (
-                  <span className="nn-genre-placeholder" aria-hidden="true" />
-                )}
+                <GenreStack covers={covers} />
               </Link>
             );
           })}

@@ -2,6 +2,10 @@
 
 ## 1.1.5 · unreleased
 
+- Library shelves use the same colourful cover tiles as Discover, with a swipeable row on smaller screens.
+
+- Magazine and podcast genres now show overlapping covers from each category, matching the book tiles.
+
 - For you mixes ebooks, audiobooks, magazines and podcasts in one shelf. Genre tiles open magazine and podcast categories directly.
 
 - Search cards show only their own format icon and download action. Podcast downloads remain per episode.

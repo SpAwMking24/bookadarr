@@ -159,7 +159,7 @@ function MediaStack({ name, podcast }: { name: string; podcast: boolean }) {
 }
 
 /** Featured authors and genre tiles across formats. */
-export default function DiscoverHighlights() {
+export default function DiscoverHighlights({ authorsOnly = false } = {}) {
   const { magazines, shows } = useMediaGenres();
   const [expanded, setExpanded] = useState(false);
   const media = [
@@ -176,14 +176,9 @@ export default function DiscoverHighlights() {
       to: "/discover?view=podcasts&category=" + encodeURIComponent(name),
     })),
   ];
-  const extra =
-    expanded || media.length <= 4
-      ? media
-      : media.filter(
-          (_, i) =>
-            i < Math.min(magazines.length, 2) ||
-            (i >= magazines.length && i < magazines.length + 2),
-        );
+  const extra = expanded
+    ? media
+    : media.filter((_, i) => i === 0 || i === magazines.length);
   const trending = useQuery({
     queryKey: ["discover-hero"],
     ...browseCache,
@@ -226,7 +221,7 @@ export default function DiscoverHighlights() {
 
   return (
     <div className="nn-highlights">
-      {authors.length > 0 && (
+      {authorsOnly && authors.length > 0 && (
         <section className="nn-section" aria-label="Featured authors">
           <div className="nn-section-head">
             <h2>Authors</h2>
@@ -252,10 +247,10 @@ export default function DiscoverHighlights() {
           </div>
         </section>
       )}
-      <section className="nn-section" aria-label="Browse genres">
-        <div className="nn-section-head">
-          <h2>Genres</h2>
-          {media.length > 4 && (
+      {!authorsOnly && (
+        <section className="nn-section" aria-label="Browse genres">
+          <div className="nn-section-head">
+            <h2>Genres</h2>
             <button
               className="shelf-action"
               aria-expanded={expanded}
@@ -263,45 +258,44 @@ export default function DiscoverHighlights() {
             >
               {expanded ? "Show less" : "View all"}
             </button>
-          )}
-          <Link className="shelf-action" to="/discover?view=browse">
-            All books
-          </Link>
-        </div>
-        <div className="nn-genres">
-          {extra.map(({ type, name, Icon, to }, idx) => (
-            <Link
-              key={to}
-              to={to}
-              className="nn-genre-tile media-genre"
-              style={{ background: GENRES[(idx + 2) % GENRES.length].bg }}
-            >
-              <span className="nn-genre-label">
-                <small>
-                  <Icon size={15} aria-hidden="true" />
-                  {type}
-                </small>
-                {name}
-              </span>
-              <MediaStack name={name} podcast={type === "Podcasts"} />
-            </Link>
-          ))}
-          {GENRES.map((genre, idx) => {
-            const covers = coversForGenre(genre.slug, idx);
-            return (
+          </div>
+          <div className="nn-genres">
+            {extra.map(({ type, name, Icon, to }, idx) => (
               <Link
-                key={genre.slug}
-                className="nn-genre-tile"
-                style={{ background: genre.bg }}
-                to={`/discover?view=browse&genre=${encodeURIComponent(genre.slug)}`}
+                key={to}
+                to={to}
+                className="nn-genre-tile media-genre"
+                style={{ background: GENRES[(idx + 2) % GENRES.length].bg }}
               >
-                <span className="nn-genre-label">{genre.label}</span>
-                <GenreStack covers={covers} />
+                <span className="nn-genre-label">
+                  <small>
+                    <Icon size={15} aria-hidden="true" />
+                    {type}
+                  </small>
+                  {name}
+                </span>
+                <MediaStack name={name} podcast={type === "Podcasts"} />
               </Link>
-            );
-          })}
-        </div>
-      </section>
+            ))}
+            {GENRES.slice(0, expanded ? undefined : 4 - extra.length).map(
+              (genre, idx) => {
+                const covers = coversForGenre(genre.slug, idx);
+                return (
+                  <Link
+                    key={genre.slug}
+                    className="nn-genre-tile"
+                    style={{ background: genre.bg }}
+                    to={`/discover?view=browse&genre=${encodeURIComponent(genre.slug)}`}
+                  >
+                    <span className="nn-genre-label">{genre.label}</span>
+                    <GenreStack covers={covers} />
+                  </Link>
+                );
+              },
+            )}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

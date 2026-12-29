@@ -7,10 +7,15 @@ for (const access of [true, false])
     "For you mixes available formats and routes genres: " + access,
     async ({ page }) => {
       const requests: string[] = [];
+      const home = emptyDiscoveryHome();
       await page.route("**/api/**", (r) => {
         const url = new URL(r.request().url());
         const p = url.pathname;
         requests.push(p);
+        if (p === "/api/discovery/layout" && r.request().method() === "PUT") {
+          home.layout = r.request().postDataJSON();
+          return r.fulfill({ json: home.layout });
+        }
         const medium = url.searchParams.get("medium") || "ebook";
         const art = (n: number) =>
           "data:image/svg+xml," +
@@ -36,8 +41,13 @@ for (const access of [true, false])
             csrf_token: "test",
           },
           "/api/setup/onboarding": { status: "completed" },
-          "/api/discovery/home": emptyDiscoveryHome(),
-          "/api/metadata/account": { enabled: false },
+          "/api/discovery/home": home,
+          "/api/metadata/account": { enabled: access },
+          "/api/discovery/hardcover/trending": {
+            title: "Trending",
+            status: "ready",
+            items: [],
+          },
           "/api/discovery/library": {
             items: [
               {
@@ -91,6 +101,40 @@ for (const access of [true, false])
       ])
         await expect(mix.locator('[data-kind="' + kind + '"]')).toHaveCount(1);
       const genres = page.getByRole("region", { name: "Browse genres" });
+      await expect(genres.locator(".nn-genre-tile")).toHaveCount(4);
+      if (access) {
+        for (const width of [1300, 390]) {
+          await page.setViewportSize({ width, height: 900 });
+          const a = await page.locator('[data-shelf="genres"]').boundingBox();
+          const b = await page
+            .locator('[data-shelf="shortcuts"]')
+            .boundingBox();
+          expect(a!.y === b!.y).toBe(width > 960);
+          expect(
+            await page.evaluate(() => document.documentElement.scrollWidth),
+          ).toBeLessThanOrEqual(width);
+          const chart = page.locator('[data-shelf="trending"]');
+          await expect(
+            chart.getByRole("heading", { name: "Trending books" }),
+          ).toBeVisible();
+          expect((await chart.boundingBox())!.width).toBeCloseTo(
+            (await page.locator(".discover-board").boundingBox())!.width,
+            0,
+          );
+        }
+        await page.getByRole("button", { name: "Move Genres down" }).click();
+        const first = page.locator(".discover-module").first();
+        await expect(first).toHaveAttribute("data-shelf", "shortcuts");
+        await page.reload();
+        await expect(first).toHaveAttribute("data-shelf", "shortcuts");
+      }
+      await expect(
+        page.getByRole("region", { name: "Lists & series" }).getByRole("link"),
+      ).toHaveCount(4);
+      await expect(page.locator(".chart-issues img")).toHaveCount(3);
+      await expect(page.locator(".chart-shows button")).toHaveCount(
+        access ? 1 : 0,
+      );
       for (const name of [
         "Magazines Science",
         ...(access ? ["Podcasts Arts & Culture"] : []),
@@ -127,6 +171,8 @@ for (const access of [true, false])
         await expect(genres.getByText("Podcasts")).toHaveCount(0);
         expect(requests.includes("/api/podcasts/discover")).toBe(false);
       }
+      if (await genres.getByRole("button", { name: "View all" }).count())
+        await genres.getByRole("button", { name: "View all" }).click();
       await genres
         .getByRole("link", { name: "Magazines Food & Drink" })
         .click();

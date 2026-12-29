@@ -13,6 +13,9 @@ export function useDiscoverShelfSources(
       !id.startsWith("personal:") &&
       ![
         "personal",
+        "genres",
+        "shortcuts",
+        "top-magazines",
         "library",
         "podcasts",
         "trending",

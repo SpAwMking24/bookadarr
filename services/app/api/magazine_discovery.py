@@ -140,6 +140,14 @@ async def directory(genre):
     return await snapshot("directory:" + genre, lambda: asyncio.to_thread(catalogue, genre))
 
 
+@router.get("/top/uk/chart")
+async def top_uk(user: CurrentUser, db: Database):
+    await db.rollback()
+    rows = await directory("best")
+    available = [r for r in rows if not r["unavailable"]]
+    return [{k: r[k] for k in ("name", "cover", "id", "label")} for r in available[:6]]
+
+
 @router.get("/{genre}")
 async def browse(genre: str, user: CurrentUser, db: Database):
     if genre not in SHELVES:

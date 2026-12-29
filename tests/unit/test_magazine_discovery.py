@@ -7,6 +7,17 @@ from fastapi import HTTPException
 from app.api import magazine_discovery as discovery
 
 
+async def test_uk_chart(monkeypatch):
+    rows = [
+        dict(name=str(i), cover="img", id=str(i), label="May", unavailable=i == 0, url="private")
+        for i in range(9)
+    ]
+    monkeypatch.setattr(discovery, "directory", AsyncMock(return_value=rows))
+    chart = await discovery.top_uk(None, AsyncMock())
+    assert [r["name"] for r in chart] == list("123456")
+    assert "url" not in chart[0]
+
+
 def test_listing_covers_allow_only_publisher():
     item = """
     <div class="cover"><a href="/199-science-magazines/1463-subscribe-to-science.aspx">

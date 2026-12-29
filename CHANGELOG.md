@@ -2,6 +2,8 @@
 
 ## 1.1.5 · unreleased
 
+- Discover opens with movable genre, list and series tiles, trending books, podcasts and UK magazine bestsellers. The layout stacks on phones.
+
 - Library shelves use the same colourful cover tiles as Discover, with a swipeable row on smaller screens.
 
 - Magazine and podcast genres now show overlapping covers from each category, matching the book tiles.

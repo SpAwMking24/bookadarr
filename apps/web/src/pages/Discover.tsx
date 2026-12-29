@@ -40,7 +40,14 @@ import {
   genreLabel,
   useCollections,
 } from "../components/DiscoveryCollections";
-import PodcastDiscover, { PodcastShelf } from "../components/PodcastDiscover";
+import PodcastDiscover from "../components/PodcastDiscover";
+import {
+  ModuleControls,
+  Shortcuts,
+  RankedShows,
+  TopMagazines,
+} from "../components/DiscoverModules";
+import { coverImage } from "../coverImages";
 import AuthorsBrowse from "../components/AuthorsBrowse";
 import { UpcomingShelf } from "./ReleaseCalendar";
 
@@ -242,12 +249,34 @@ function Home({ canEdit }: { canEdit: boolean }) {
   const award = index.data?.items.find((c) => c.category === "Fiction");
   const fantasy = index.data?.items.find((c) => c.category === "Fantasy");
   const rows: { id: string; title: string; content: React.ReactNode }[] = [];
+  rows.push(
+    { id: "genres", title: "Genres", content: <DiscoverHighlights /> },
+    {
+      id: "shortcuts",
+      title: "Lists & series",
+      content: (
+        <Shortcuts
+          books={(publicLists.data?.items[0]?.covers || []).map((c) =>
+            coverImage(c),
+          )}
+          awards={(award?.covers || []).map((c) => coverImage(c))}
+        />
+      ),
+    },
+  );
   if (account.data?.enabled)
     rows.push({
       id: "trending",
-      title: "Trending",
+      title: "Trending books",
       content: <ProviderShelf canEdit={canEdit} shelf="trending" />,
     });
+  if (podcasts)
+    rows.push({ id: "podcasts", title: "Podcasts", content: <RankedShows /> });
+  rows.push({
+    id: "top-magazines",
+    title: "Top magazines",
+    content: <TopMagazines />,
+  });
   if (award && !saved.data?.items.some((c) => c.id === award.id && !c.pinned))
     rows.push({
       id: award.id,
@@ -318,12 +347,6 @@ function Home({ canEdit }: { canEdit: boolean }) {
       title: "Upcoming releases",
       content: <UpcomingShelf canEdit={canEdit} />,
     });
-  if (podcasts)
-    rows.push({
-      id: "podcasts",
-      title: "Podcasts",
-      content: <PodcastShelf />,
-    });
   for (const c of sources.collections.data || []) {
     if (layout.data?.order?.includes(c.id) && !rows.some((r) => r.id === c.id))
       rows.push({
@@ -340,6 +363,17 @@ function Home({ canEdit }: { canEdit: boolean }) {
       ? (sources.lists.data || []).map((l) => `personal:${l.id}`)
       : [id],
   );
+  if (
+    order.length &&
+    !order.some((id) => ["genres", "shortcuts", "top-magazines"].includes(id))
+  ) {
+    order.unshift("genres", "shortcuts");
+    order.splice(
+      Math.max(2, order.indexOf("podcasts") + 1, order.indexOf("trending") + 1),
+      0,
+      "top-magazines",
+    );
+  }
   const hidden = [
     ...new Set([
       ...(layout.data?.hidden || []),
@@ -377,6 +411,31 @@ function Home({ canEdit }: { canEdit: boolean }) {
       bi = order.indexOf(b.id);
     return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
   });
+  const visible = rows.filter((r) => !hidden.includes(r.id));
+  const modules = [
+    "genres",
+    "shortcuts",
+    "trending",
+    "podcasts",
+    "top-magazines",
+  ];
+  const lastModule = visible.reduce(
+    (last, r, i) => (modules.includes(r.id) ? i : last),
+    -1,
+  );
+  function move(from: number, to: number) {
+    if (save.isPending || from === to || !visible[from] || !visible[to]) return;
+    const updated = visible.map((r) => r.id);
+    updated.splice(to, 0, ...updated.splice(from, 1));
+    let pos = 0;
+    save.mutate({
+      hidden,
+      order: [
+        ...rows.map((r) => (hidden.includes(r.id) ? r.id : updated[pos++])),
+        ...order.filter((id) => !rows.some((r) => r.id === id)),
+      ],
+    });
+  }
   return (
     <>
       <DiscoverNavigation />
@@ -391,30 +450,72 @@ function Home({ canEdit }: { canEdit: boolean }) {
         }
       />
       <DiscoverSearch />
-      {!layout.isPending && <MixedShelf hidden={hidden} />}
+      {!customizing && <Notice error={save.error} />}
       {customizing &&
         (sources.collections.isFetching || sources.lists.isFetching) && (
           <p role="status">Loading available shelves…</p>
         )}
-      {account.data?.enabled && <DiscoverHero />}
       {(index.isPending || (!index.error && layout.isPending)) && <Loading />}
-      {!layout.isPending &&
-        rows
-          .filter((r) => !hidden.includes(r.id))
-          .map((row, index) => (
-            // Keep the wrapper stable when late-arriving sources reorder rows:
-            // changing wrapper types remounts shelves and restarts their requests.
-            <div key={row.id}>
-              <DeferredShelf title={row.title} immediate={index < 6}>
-                {row.content}
-              </DeferredShelf>
-              {index === 0 && <DiscoverHighlights />}
-            </div>
-          ))}
-      {!layout.isPending &&
-        rows.filter((r) => !hidden.includes(r.id)).length === 0 && (
-          <DiscoverHighlights />
-        )}
+      {!layout.isPending && (
+        <div className="discover-board">
+          {visible.map((row, index) => {
+            const panel = modules.includes(row.id);
+            const half = (i: number) =>
+              modules.includes(visible[i]?.id) && visible[i]?.id !== "trending";
+            let start = index;
+            while (start > 0 && half(start - 1)) start--;
+            const wide =
+              !half(index) || (!half(index + 1) && (index - start) % 2 === 0);
+            return (
+              <div
+                key={row.id}
+                data-shelf={row.id}
+                style={{ order: index > lastModule ? 1 : 0 }}
+                className={
+                  (panel ? "discover-module" : "") + (wide ? " board-wide" : "")
+                }
+                onDragOver={(e) => {
+                  if (
+                    e.dataTransfer.types.includes(
+                      "application/bookadarr-module",
+                    )
+                  )
+                    e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  const source = e.dataTransfer.getData(
+                    "application/bookadarr-module",
+                  );
+                  if (source) move(Number(source), index);
+                }}
+              >
+                {panel && (
+                  <ModuleControls
+                    title={row.title}
+                    index={index}
+                    count={visible.length}
+                    busy={save.isPending}
+                    move={(to) => move(index, to)}
+                  />
+                )}
+                <DeferredShelf title={row.title} immediate={panel || index < 6}>
+                  {row.content}
+                </DeferredShelf>
+              </div>
+            );
+          })}
+          <div
+            className="board-wide"
+            style={{ order: 0, gridColumn: "1 / -1" }}
+          >
+            <MixedShelf hidden={hidden} />
+            {account.data?.enabled && !hidden.includes("trending") && (
+              <DiscoverHero />
+            )}
+            <DiscoverHighlights authorsOnly />
+          </div>
+        </div>
+      )}
       {rows.length > 0 && rows.every((r) => hidden.includes(r.id)) && (
         <p className="explore-empty">
           Your home is clear. Use the view button at the top to choose shelves,
@@ -988,6 +1089,7 @@ function ProviderShelf({
         <DiscoveryShelf
           shelf={{
             ...query.data,
+            title: shelf === "trending" ? "Trending books" : query.data.title,
             items: full ? query.data.items : query.data.items?.slice(0, 100),
           }}
           grid={full}

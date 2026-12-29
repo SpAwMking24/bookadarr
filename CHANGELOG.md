@@ -1,10 +1,15 @@
 # Bookadarr build notes
 
-## 1.1.1 · 29 December 2026
+## 1.1.2 · 29 December 2026
+
+- The opening logo cycles through Ebook, Audio, Podcast and Magazines. Tap to skip or disable it in Display settings.
+- The Downloads count sits in a circular badge on the icon. Settings is at the bottom of the desktop sidebar.
 
 - Open saved magazines and comics in the built-in ebook reader. Choose Fit page or Fit width, jump to a page and resume in the same browser.
 
 - Browse 23 magazine genres, with up to ten cover picks per shelf. View all expands a single genre without clearing your filters. Open a cover for available back issues or follow the publication.
+
+## 1.1.1 · 29 December 2026
 
 - Filter magazine shelves by genre and country. Open the latest cover for issue history. UK Comics includes Beano, 2000 AD and Phoenix Weekly.
 - Follow a publication with a choice of latest, future or all available issues. Use free publisher archives and configured ebook download clients, including SABnzbd and NZBGet. Read imported CBZ comics as PDFs.

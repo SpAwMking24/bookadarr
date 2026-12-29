@@ -723,7 +723,7 @@ test("downloads show one status column and a bar only while transferring", async
     return route.fulfill({ json: data });
   });
   await page.goto("/requests");
-  await expect(page.locator(".opening-logo")).toHaveCount(0, { timeout: 7000 });
+  await expect(page.locator(".opening-logo")).toHaveCount(0, { timeout: 9000 });
   await expect(page.locator(".requests-page h1")).toHaveText("Downloads");
   await expect(page.locator(".requests-count")).toHaveText("4 requests");
   await expect(page.locator(".sidebar .nav-count")).toHaveText(

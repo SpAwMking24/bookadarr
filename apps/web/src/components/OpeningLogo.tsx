@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BookOpen, Headphones, Podcast } from "lucide-react";
+import { BookOpen, Headphones, Newspaper, Podcast } from "lucide-react";
 import "./opening-logo.css";
 import { readDisplayPreferences } from "../displayPreferences";
 
@@ -26,7 +26,7 @@ export default function OpeningLogo() {
   const [visible, setVisible] = useState(play);
   useEffect(() => {
     if (!visible) return;
-    const timer = setTimeout(() => setVisible(false), 5400);
+    const timer = setTimeout(() => setVisible(false), 7400);
     return () => clearTimeout(timer);
   }, [visible]);
   if (!visible) return null;
@@ -47,6 +47,9 @@ export default function OpeningLogo() {
         </span>
         <span>
           <Podcast size={20} /> Podcast
+        </span>
+        <span>
+          <Newspaper size={20} /> Magazines
         </span>
       </div>
     </div>

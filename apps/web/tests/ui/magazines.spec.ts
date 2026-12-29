@@ -15,6 +15,7 @@ for (const role of ["admin", "viewer"]) {
       label: "Annual edition",
     };
     let saved = false;
+    let torrent = false;
     let subscribed = false;
     const searches: string[] = [];
     await page.route("https://books.google.com/**", (route) =>
@@ -22,6 +23,13 @@ for (const role of ["admin", "viewer"]) {
     );
     await page.route("**/api/**", (route) => {
       const path = new URL(route.request().url()).pathname;
+      if (path === "/api/magazines/subscriptions/Example%20Monthly") {
+        torrent =
+          route.request().method() === "PUT" &&
+          new URL(route.request().url()).searchParams.get("downloader") ===
+            "client";
+        return route.fulfill({ status: 204 });
+      }
       if (path === "/api/magazines/subscriptions/HackSpace") {
         subscribed = route.request().method() === "PUT";
         return route.fulfill({ status: 204 });
@@ -52,9 +60,25 @@ for (const role of ["admin", "viewer"]) {
           Technology: ["HackSpace", "Paged Out!"],
           Science: ["NASA Spinoff", "The Earth Observer"],
         },
-        "/api/magazines/subscriptions": subscribed
-          ? [{ publication: "HackSpace", checked_at: null, error: null }]
-          : [],
+        "/api/downloaders": [
+          {
+            id: "client",
+            name: "qBittorrent",
+            enabled: true,
+            kind: "qbittorrent",
+          },
+        ],
+        "/api/magazines/subscriptions": torrent
+          ? [
+              {
+                publication: "Example Monthly",
+                source: "prowlarr",
+                status: "Queued · Issue 20",
+              },
+            ]
+          : subscribed
+            ? [{ publication: "HackSpace", checked_at: null, error: null }]
+            : [],
         "/api/magazines/archive/HackSpace": [item],
         "/api/magazines/archive/NASA%20Spinoff": [other],
         "/api/magazines/search/catalogue/google": [
@@ -98,6 +122,19 @@ for (const role of ["admin", "viewer"]) {
     await page.goto("/magazines");
     await expect(page.getByRole("article")).toHaveCount(2);
     await page.screenshot({ path: info.outputPath("desktop.png") });
+    const add = page.getByRole("button", { name: "Subscribe via Prowlarr" });
+    if (role === "admin") {
+      await add.click();
+      await page.getByLabel("Magazine title").fill("Example Monthly");
+      await page
+        .getByRole("button", { name: "Subscribe", exact: true })
+        .click();
+      await expect(page.getByText(/Queued · Issue 20/)).toBeVisible();
+      await page
+        .getByRole("button", { name: "Unsubscribe from Example Monthly" })
+        .click();
+      await expect(page.getByText(/Queued · Issue 20/)).toHaveCount(0);
+    } else await expect(add).toHaveCount(0);
     await page.setViewportSize({ width: 375, height: 812 });
     await expect(
       page.getByRole("link", { name: "Read", exact: true }),

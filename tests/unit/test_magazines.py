@@ -7,6 +7,48 @@ from fastapi import FastAPI
 
 from app.api import magazines as mag
 from app.api.dependencies import current_user
+from app.domain.magazine_torrents import import_pdf, issue_key
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Example Monthly - Dec 2025 True PDF", (20251201, "2025-12")),
+        ("Example.Monthly.2025.11.20.English.pdf", (20251120, "2025-11-20")),
+        ("Example Monthly 22 February 2025", (20250222, "2025-02-22")),
+        ("Example Monthly Issue 009", (9, "Issue 9")),
+        ("Example Monthly UK December 2025", None),
+        ("Example Monthly Issue 3-6", None),
+        ("Example Monthly February 30 2025", None),
+        ("Example Monthly 2025 complete collection", None),
+        ("Example Monthly 2099-03", None),
+    ],
+)
+def test_torrent_issue_identity(text, expected):
+    assert issue_key("Example Monthly", text) == expected
+
+
+def test_mapped_pdf_rejects_symlinks_and_incomplete_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(mag, "ROOT", tmp_path / "shelf")
+    source = tmp_path / "source"
+    source.mkdir()
+    path = source / "Example.pdf"
+    real = tmp_path / "real.pdf"
+    real.write_bytes(b"%PDF-1.7\n%%EOF")
+    path.symlink_to(real)
+    pending = {"size": real.stat().st_size, "path": path.name, "title": "Issue 4"}
+    with pytest.raises(mag.HTTPException):
+        import_pdf(source, "Example", pending)
+    path.unlink()
+    path.write_bytes(b"%PDF-1.7\nxxxxx")
+    with pytest.raises(mag.HTTPException):
+        import_pdf(source, "Example", pending)
+    assert not mag.shelf()
+    path.write_bytes(real.read_bytes())
+    import_pdf(source, "Example", pending)
+    import_pdf(source, "Example", pending)
+    assert len(mag.shelf()) == 1
+
 
 MARKUP = """
 <img src="https://magazines-assets.raspberrypi.com/81.jpg">

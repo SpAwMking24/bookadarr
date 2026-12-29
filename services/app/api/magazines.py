@@ -11,12 +11,13 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
 from urllib.parse import urljoin, urlsplit
+from uuid import UUID
 
 import httpx
 from bs4 import BeautifulSoup
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.api.dependencies import Admin, CurrentUser, Database
 from app.config import get_settings
@@ -267,24 +268,52 @@ async def subscriptions(user: Admin, db: Database):
             "checked_at": row.checked_at,
             "next_check": row.next_check,
             "error": row.last_error,
+            "source": "prowlarr" if row.torrent else "publisher",
+            "status": (row.torrent or {}).get("status"),
         }
         for row in rows
     ]
 
 
 @router.put("/subscriptions/{name}", status_code=204)
-async def subscribe(name: str, user: Admin, db: Database):
+async def subscribe(name: str, user: Admin, db: Database, downloader: UUID | None = None):
     if get_settings().recovery_mode or not get_settings().download_dispatch_enabled:
         raise HTTPException(409, "Automatic downloads are disabled on this server.")
-    await db.rollback()
-    issues = await asyncio.to_thread(archive, name, fresh_only=True)
-    await transaction_lock(db, "magazine:" + name)
-    existing = await db.scalar(select(MagazineSubscription).filter_by(publication=name))
+    route = None
+    if downloader:
+        from app.domain.magazine_torrents import configuration
+
+        name = " ".join(name.split())
+        if (
+            not re.fullmatch(r"[^\W_][\w .&'’!+()#-]{1,99}", name)
+            or name.endswith(".")
+            or len(name.encode()) > 255
+        ):
+            raise HTTPException(422, "Use a publication name of 2–100 characters without paths.")
+        await configuration(db, user.id, downloader)
+        route = {"actor": str(user.id), "client": str(downloader)}
+        cursor = 0
+    else:
+        await db.rollback()
+        issues = await asyncio.to_thread(archive, name, fresh_only=True)
+        cursor = max(map(issue_number, issues)) - 1
+    await transaction_lock(db, "magazine:" + name.lower())
+    existing = await db.scalar(
+        select(MagazineSubscription).where(
+            func.lower(MagazineSubscription.publication) == func.lower(name)
+        )
+    )
+    if existing and (
+        bool(existing.torrent) != bool(route)
+        or (route and existing.torrent["client"] != route["client"])
+    ):
+        raise HTTPException(409, "Unsubscribe from the existing source before switching.")
     if existing is None:
         db.add(
             MagazineSubscription(
                 publication=name,
-                last_issue=max(map(issue_number, issues)) - 1,
+                last_issue=cursor,
+                torrent=route,
                 next_check=datetime.now(UTC),
             )
         )
@@ -296,9 +325,7 @@ async def subscribe(name: str, user: Admin, db: Database):
 
 @router.delete("/subscriptions/{name}", status_code=204)
 async def unsubscribe(name: str, user: Admin, db: Database):
-    if name not in ARCHIVES:
-        raise HTTPException(404, "Unknown archive")
-    await transaction_lock(db, "magazine:" + name)
+    await transaction_lock(db, "magazine:" + name.lower())
     row = await db.scalar(select(MagazineSubscription).filter_by(publication=name))
     if row:
         await db.delete(row)
@@ -339,7 +366,7 @@ def save(name: str, uid: str, user: Admin):
     save_issue(name, issue)
 
 
-def save_issue(name, issue):
+def save_issue(name, issue, *, copy_pdf=None):
     uid = issue["id"]
     if not _transfer.acquire(blocking=False):
         raise HTTPException(409, "A magazine is already downloading. Try again when it finishes.")
@@ -354,7 +381,10 @@ def save_issue(name, issue):
             raise HTTPException(409, "Not enough free space to save a magazine.")
         target = folder / (issue["title"] + ".pdf")
         with NamedTemporaryFile(dir=folder) as tmp:
-            download(issue["pdf"], tmp)
+            if copy_pdf:
+                copy_pdf(tmp)
+            else:
+                download(issue["pdf"], tmp)
             tmp.flush()
             target.hardlink_to(tmp.name)
     except (httpx.HTTPError, ValueError) as exc:

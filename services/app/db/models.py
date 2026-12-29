@@ -1597,6 +1597,7 @@ class LibraryUpgrade(Identity, Base):
 
 class MagazineSubscription(Identity, Base):
     __tablename__ = "magazine_subscriptions"
+    torrent: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     publication: Mapped[str] = mapped_column(String(100), unique=True)
     last_issue: Mapped[int] = mapped_column(Integer)
     next_check: Mapped[datetime] = mapped_column(DateTime(timezone=True))

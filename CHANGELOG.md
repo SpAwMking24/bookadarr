@@ -2,6 +2,8 @@
 
 ## 1.1.1 · 28 December 2026
 
+- Subscribe to magazine titles via Prowlarr and qBittorrent. Track progress on the shelf and import matching single-issue PDFs automatically without moving the seeding copy.
+
 - Browse Technology and Science magazines by category. Paged Out!, Core, CERN Courier and The Earth Observer join the catalogue. Show all issues to explore a publication's archive.
 
 - Subscribe to HackSpace, NASA Spinoff or PCLinuxOS Magazine to automatically save the latest issue and future publisher PDFs. Unsubscribing keeps saved copies.

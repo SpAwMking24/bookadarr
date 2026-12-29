@@ -1,3 +1,24 @@
+.magazines .mag-add {
+  margin-top: 12px;
+  font-size: 13px;
+  min-height: 36px;
+}
+.mag-torrent {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.mag-torrent input,
+.mag-torrent select {
+  min-width: 0;
+  flex: 1 1 220px;
+  min-height: 40px;
+}
+.mag-torrent small {
+  flex-basis: 100%;
+}
 .mag-publication {
   display: flex;
   align-items: center;

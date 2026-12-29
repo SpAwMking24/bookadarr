@@ -77,3 +77,146 @@ async def test_latest_then_new_issues_retry_and_unsubscribe(
     assert len((await client.get("/api/magazines")).json()) == 3
     monkeypatch.setattr(get_settings(), "download_dispatch_enabled", False)
     assert (await client.put(path + "/HackSpace")).status_code == 409
+
+
+async def test_prowlarr_to_qbit_then_shared_shelf(client, admin, database, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+
+    import libtorrent as lt
+
+    from app.adapters.qbittorrent import QbitState
+    from app.db.models import Integration, SourceConnection
+    from app.domain import magazine_torrents as mt
+    from app.security import encrypt_secrets
+
+    source = tmp_path / "download"
+    source.mkdir()
+    monkeypatch.setattr(magazines, "ROOT", tmp_path / "shelf")
+    monkeypatch.setattr(mt, "import_sources", AsyncMock(return_value={"q": source}))
+    cid = uuid4()
+    path = "/api/magazines/subscriptions/Example%20Monthly"
+    url = path + "?downloader=" + str(cid)
+    assert (await client.put(url)).status_code == 409
+    async with database() as db, db.begin():
+        db.add(
+            SourceConnection(
+                key="prowlarr", base_url="http://prowlarr", encrypted_secrets=encrypt_secrets({})
+            )
+        )
+        db.add(
+            Integration(
+                id=cid,
+                kind="qbittorrent",
+                name="test",
+                status="connected",
+                base_url="http://qbit",
+                encrypted_secrets=encrypt_secrets({"username": "user", "password": "test"}),
+                config={
+                    "save_path": "/downloads",
+                    "category": "books",
+                    "mappings": [
+                        {
+                            "source_key": "q",
+                            "source_path": str(source),
+                            "download_root": "/downloads",
+                        }
+                    ],
+                },
+            )
+        )
+    pdf = b"%PDF-1.7\nverified\n%%EOF"
+    filename = "Example Monthly - December 2025.pdf"
+    data = lt.bencode(
+        {
+            b"info": {
+                b"name": filename.encode(),
+                b"length": len(pdf),
+                b"piece length": 16384,
+                b"pieces": b"a" * 20,
+            }
+        }
+    )
+    index = SimpleNamespace(
+        enabled=True,
+        excluded=False,
+        supports_search=True,
+        protocol="torrent",
+        categories=[7010],
+        id=3,
+    )
+
+    async def call(actor, operation, arg=None, **kwargs):
+        if operation == "indexers":
+            return [index], 1
+        if operation == "search":
+            hits = [
+                SimpleNamespace(
+                    reference="abc",
+                    release=SimpleNamespace(
+                        title=t,
+                        seeders=4,
+                        protocol="torrent",
+                        categories=[7010],
+                        size_bytes=len(pdf),
+                        acquisition_supported=True,
+                        details={},
+                    ),
+                )
+                for t in [
+                    "Example Monthly UK January 2026",
+                    "Example Monthly Nov 2025",
+                    "Example Monthly Dec 2025",
+                ]
+            ]
+            return SimpleNamespace(hits=hits), 1
+        assert operation == "resolve" and arg[0].title.endswith("Dec 2025")
+        return SimpleNamespace(content=data), 1
+
+    monkeypatch.setattr(mt, "prowlarr_call", call)
+    find = AsyncMock(return_value=[])
+    submit = AsyncMock(side_effect=TimeoutError)
+    monkeypatch.setattr(mt.QbitClient, "find", find)
+    monkeypatch.setattr(mt.QbitClient, "download_location", AsyncMock(return_value="/downloads"))
+    monkeypatch.setattr(mt.QbitClient, "submit", submit)
+
+    async def tick():
+        async with database() as db, db.begin():
+            await db.execute(update(MagazineSubscription).values(next_check=datetime.now(UTC)))
+        await refresh()
+        return (await client.get("/api/magazines/subscriptions")).json()[0]
+
+    response = await client.put(url)
+    assert response.status_code == 204, response.text
+    first = await tick()
+    assert submit.await_count == 1, first
+    assert "confirmation" in (await tick())["error"]
+    assert submit.await_count == 1
+    tag = submit.await_args.kwargs["attempt_tag"]
+    digest = find.await_args.kwargs["torrent_hash"]
+    state = QbitState(
+        external_id=digest,
+        state="uploading",
+        save_path="/downloads",
+        infohash_v1=digest,
+        tags={"unrelated"},
+        category="books",
+        completed=True,
+        auto_managed=False,
+        progress=1,
+        total_bytes=len(pdf),
+        all_files_selected=True,
+        files=[dict(relative_path=filename, size_bytes=len(pdf), complete=True)],
+    )
+    find.return_value = [state]
+    (source / filename).write_bytes(pdf)
+    assert (await tick())["error"]
+    assert not magazines.shelf()
+    state.tags = {tag}
+    assert (await tick())["status"] == "Saved · 2025-12"
+    assert (magazines.ROOT / "Example Monthly" / "2025-12.pdf").read_bytes() == pdf
+    assert (source / filename).read_bytes() == pdf
+    assert (await tick())["status"] == "Watching for new issues"
+    assert submit.await_count == 1
+    assert (await client.delete(path)).status_code == 204

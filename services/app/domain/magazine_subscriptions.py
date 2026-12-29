@@ -21,7 +21,9 @@ async def refresh():
             row = await db.scalar(
                 select(MagazineSubscription)
                 .where(
-                    MagazineSubscription.publication == name, MagazineSubscription.next_check <= now
+                    MagazineSubscription.publication == name,
+                    MagazineSubscription.next_check <= now,
+                    MagazineSubscription.torrent.is_(None),
                 )
                 .with_for_update(skip_locked=True)
             )
@@ -58,3 +60,7 @@ async def refresh():
                 row.checked_at = datetime.now(UTC)
                 row.last_error = error
                 row.next_check = row.checked_at + delay
+
+    from app.domain.magazine_torrents import refresh_torrents
+
+    await refresh_torrents()

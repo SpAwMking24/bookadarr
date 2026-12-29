@@ -12,7 +12,7 @@ import { languageName } from "./LanguageSelect";
 
 const SOURCE_LABELS: Record<string, string> = {
   mam: "MAM",
-  slskd: "Soulseek",
+  slskd: "Shared files",
   audiobookbay: "AudiobookBay",
   prowlarr: "Prowlarr",
 };

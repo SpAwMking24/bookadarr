@@ -126,7 +126,7 @@ test("release details show only what the source supplied", async ({
   ).toContainText("Nothing downloaded");
   await page.screenshot({ path: testInfo.outputPath("book-page.png") });
   await rows.nth(0).click();
-  await expect(dialog).toContainText("Soulseek · Rank 1");
+  await expect(dialog).toContainText("Shared files · Rank 1");
   await expect(dialog).toContainText("Peer online");
   await expect(dialog).not.toContainText("Not supplied");
   await expect(dialog.getByRole("tab")).toHaveCount(0);

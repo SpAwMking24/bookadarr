@@ -30,6 +30,7 @@ import {
   processingLabel,
   statusLabel,
 } from "./requestStatus";
+import { plainSource } from "../magazineText";
 
 type Request = components["schemas"]["RequestView"];
 type Target = components["schemas"]["TargetView"];
@@ -69,7 +70,7 @@ function targetNotes(label: string, target: Target) {
     target.review_message,
     ...(target.transfer_notes ?? []),
   ].filter((part): part is string => !!part && !redundant.has(part));
-  return [...new Set(parts)];
+  return [...new Set(parts.map(plainSource))];
 }
 
 type RowAction = {
@@ -726,7 +727,7 @@ function RequestCard({
                     (automatic || settled.includes(label)) && (
                       <span
                         className="muted"
-                        title={target.message || undefined}
+                        title={plainSource(target.message || "") || undefined}
                       >
                         {automatic || label}
                       </span>

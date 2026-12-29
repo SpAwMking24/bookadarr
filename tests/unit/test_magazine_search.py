@@ -119,7 +119,7 @@ async def test_release_access_and_private_file_paths(monkeypatch):
         user.role = "admin"
         response = await client.post(path, json=query)
         assert response.json()["items"] == [
-            {"title": "May.pdf", "size": 13244, "source": "Soulseek"}
+            {"title": "May.pdf", "size": 13244, "source": "Shared files"}
         ]
         assert lookup.await_args.kwargs["expected_generation"] == 4
 

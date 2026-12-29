@@ -345,8 +345,9 @@ async def discover(name: str, user: CurrentUser, db: Database):
 
 @router.get("/downloads")
 async def downloads(user: Admin, db: Database):
-    """Magazine issues being fetched, and those saved in the last month, for Downloads."""
+    """Magazine issues still being fetched. Saved ones belong to the library."""
     items = []
+    held = {(p.parent.name.lower(), p.stem) for p in shelf().values()}
     for row in await db.scalars(select(MagazineSubscription)):
         route = row.torrent or {}
         pending = route.get("pending")
@@ -359,6 +360,8 @@ async def downloads(user: Admin, db: Database):
         # A paused search is only waiting its turn, not a failure.
         paused = "paused" in (row.last_error or "").lower()
         for index, title in enumerate(titles):
+            if (row.publication.lower(), title) in held:
+                continue
             active = index == 0
             percent = re.search(r"Downloading · (\d+)%", status) if active else None
             items.append(
@@ -372,28 +375,8 @@ async def downloads(user: Admin, db: Database):
                     else "queued",
                     "progress": int(percent[1]) / 100 if percent and pending else None,
                     "message": row.last_error if active else None,
-                    "id": None,
-                    "date": None,
                 }
             )
-    try:
-        saved = [(path.stat().st_mtime, uid, path) for uid, path in shelf().items()]
-    except OSError:
-        saved = []
-    for modified, uid, path in sorted(saved, key=lambda item: item[0], reverse=True)[:50]:
-        if modified < time.time() - 30 * 86400:
-            break
-        items.append(
-            {
-                "publication": path.parent.name,
-                "title": path.stem,
-                "state": "saved",
-                "progress": 1,
-                "message": None,
-                "id": uid,
-                "date": datetime.fromtimestamp(modified, UTC),
-            }
-        )
     return items
 
 

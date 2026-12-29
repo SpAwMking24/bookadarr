@@ -412,10 +412,8 @@ async def test_failed_searches_back_off_and_show_in_downloads(
     for minutes in (30, 120, 360, 1440, 1440):
         _, wait = await run()
         assert minutes - 1 < wait <= minutes
-    assert await states() == [
-        ("Airgun World", "2026-12", "failed"),
-        ("Stuff", "2026-11", "saved"),
-    ]
+    # The saved Stuff issue is in the library, so it is not listed.
+    assert await states() == [("Airgun World", "2026-12", "failed")]
 
     # While searching is paused nothing was tried, so it is not a miss.
     resume = datetime.now(UTC) + timedelta(minutes=47)

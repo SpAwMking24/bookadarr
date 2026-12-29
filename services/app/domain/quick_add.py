@@ -789,7 +789,7 @@ async def _selected_release(
     protocol = automatic_selection.wanted_protocol(release.protocol)
     client_id = await protocol_default(db, profile.preferences, protocol)
     if not client_id:
-        label = {"torrent": "torrent", "nzb": "Usenet", "soulseek": "Soulseek"}[protocol]
+        label = {"torrent": "torrent", "nzb": "Usenet", "soulseek": "file sharing"}[protocol]
         raise HTTPException(
             422, f"Configure a default {label} client in Settings → Download clients."
         )

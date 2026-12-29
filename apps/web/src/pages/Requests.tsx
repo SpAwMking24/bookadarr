@@ -25,8 +25,10 @@ export default function Requests({
   const status =
     (selected === "review" && !admin) ||
     (selected === "pending" && !canApprove) ||
+    // Books and issues already in the library are not downloads.
+    selected === "all" ||
     selected === "library"
-      ? "all"
+      ? "open"
       : selected;
 
   const cleared = new URLSearchParams(search);

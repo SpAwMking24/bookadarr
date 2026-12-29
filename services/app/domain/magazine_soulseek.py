@@ -176,7 +176,7 @@ async def observe(uid, lease, name, cursor, route, actor):
     async with session_factory()() as db:
         config = await settings(db, pending=True)
         if not config:
-            raise HTTPException(409, "Check the Soulseek connection and download folder.")
+            raise HTTPException(409, "Check your download connection and folder.")
         client_row, root, _ = config
         api_key = decrypt_secrets(client_row.encrypted_secrets)["api_key"]
     stalled = datetime.now(UTC) - datetime.fromisoformat(pending["at"]) > STALLED

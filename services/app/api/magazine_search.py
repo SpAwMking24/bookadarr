@@ -229,7 +229,7 @@ def pdf_rows(releases, query):
             if not all(term in file.filename.casefold() for term in terms):
                 continue
             seen.add(identifier)
-            rows.append({"title": name[:300], "size": file.size, "source": "Soulseek"})
+            rows.append({"title": name[:300], "size": file.size, "source": "Shared files"})
             if len(rows) >= 60:
                 return rows
     return rows
@@ -240,7 +240,7 @@ async def releases(source: Literal["prowlarr", "slskd"], body: Search, user: Adm
     query = body.text()
     actor = user.id
     connection = await db.get(SourceConnection, source)
-    label = "indexed searches" if source == "prowlarr" else "Soulseek"
+    label = "indexed searches" if source == "prowlarr" else "shared files"
     if not connection or not connection.enabled or connection.deleted_at:
         raise HTTPException(409, f"Enable {label} in Settings → Download sources.")
     generation = connection.generation

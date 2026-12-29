@@ -777,13 +777,6 @@ a {
     padding: 11px 14px;
     justify-content: flex-start;
   }
-  .sidebar .nav-count {
-    display: none;
-  }
-  .sidebar:hover .nav-count,
-  .sidebar:focus-within .nav-count {
-    display: inline;
-  }
   .sidebar .application-release {
     display: none;
   }
@@ -1501,9 +1494,7 @@ a {
   }
   .sidebar .brand span,
   .sidebar:hover .brand span,
-  .sidebar:focus-within .brand span,
-  .sidebar:hover .nav-count,
-  .sidebar:focus-within .nav-count {
+  .sidebar:focus-within .brand span {
     display: none;
   }
   .sidebar .brand,
@@ -1701,21 +1692,48 @@ a {
   opacity: 0.7;
 }
 
-/* The narrow desktop menu keeps the Downloads number on its icon. */
+/* Anchor the count to the glyph, not the link's padded hit area. */
+.downloads-icon {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+}
+#main-navigation .downloads-icon .nav-count {
+  position: absolute;
+  top: -4px;
+  left: calc(100% + 6px);
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--bg-2);
+  font-size: 11px;
+  line-height: 1;
+  pointer-events: none;
+}
+#main-navigation .downloads-icon .nav-count[data-wide="true"] {
+  width: 26px;
+  height: 26px;
+  font-size: 10px;
+}
 @media (min-width: 721px) {
-  .app-shell .sidebar nav a {
-    position: relative;
+  .app-shell .sidebar {
+    padding-bottom: 68px;
   }
-  .app-shell .sidebar nav a .nav-count {
+  .app-shell .sidebar #main-navigation .nav-settings {
     position: absolute;
-    top: 3px;
-    right: 3px;
-    display: inline-block;
-    min-width: 18px;
-    margin: 0;
-    padding: 1px 5px;
-    font-size: 10px;
-    line-height: 1.4;
-    text-align: center;
+    inset: auto 10px 14px;
+  }
+}
+@media (min-width: 721px) and (max-height: 540px) {
+  .app-shell .sidebar #main-navigation {
+    gap: 2px;
+  }
+  .app-shell .sidebar #main-navigation a {
+    padding-block: 8px;
   }
 }

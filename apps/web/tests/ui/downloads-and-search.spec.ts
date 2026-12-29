@@ -729,6 +729,22 @@ test("downloads show one status column and a bar only while transferring", async
   await expect(page.locator(".sidebar .nav-count")).toHaveText(
     "4 active requests",
   );
+  const badge = page.locator(".sidebar .nav-count");
+  const checkBadge = async () => {
+    const count = (await badge.boundingBox())!;
+    const icon = (await page.locator(".downloads-icon svg").boundingBox())!;
+    expect(count.width).toBe(count.height);
+    expect(count.x + count.width / 2).toBeGreaterThan(icon.x + icon.width);
+    expect(count.y).toBeLessThan(icon.y);
+    await expect(badge).toHaveCSS("border-radius", "50%");
+    await expect(badge).toBeInViewport({ ratio: 0.99 });
+  };
+  await checkBadge();
+  const cog = (await page
+    .locator("#main-navigation .nav-settings")
+    .boundingBox())!;
+  expect(cog.x).toBeLessThan(20);
+  expect(page.viewportSize()!.height - cog.y - cog.height).toBeLessThan(20);
   const table = page.getByRole("table");
   await expect(table.getByRole("columnheader")).toHaveText([
     "Book",
@@ -771,6 +787,7 @@ test("downloads show one status column and a bar only while transferring", async
   await expect(nav.getByRole("link", { name: "Downloads" })).toBeInViewport({
     ratio: 0.99,
   });
+  await checkBadge();
   await nav.evaluate((el) => {
     el.scrollLeft = el.scrollWidth;
   });

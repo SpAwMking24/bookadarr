@@ -503,16 +503,25 @@ function Shell({ auth }: { auth: Auth }) {
               data-label="Downloads"
               title={`${waitingLabel} active ${waitingLabel === "1" ? "request" : "requests"}`}
             >
-              <Download size={19} />
+              <span className="downloads-icon">
+                <Download size={19} />
+                {waiting > 0 && (
+                  <span
+                    className="nav-count"
+                    data-wide={waitingLabel.length > 2}
+                  >
+                    {waiting > 99 ? "99+" : waitingLabel}
+                    <span className="sr-only"> active requests</span>
+                  </span>
+                )}
+              </span>
               Downloads
-              {waiting > 0 && (
-                <span className="nav-count">
-                  {waiting > 99 ? "99+" : waitingLabel}
-                  <span className="sr-only"> active requests</span>
-                </span>
-              )}
             </NavLink>
-            <NavLink to="/settings" data-label="Settings">
+            <NavLink
+              to="/settings"
+              data-label="Settings"
+              className="nav-settings"
+            >
               <Settings size={19} />
               Settings
             </NavLink>

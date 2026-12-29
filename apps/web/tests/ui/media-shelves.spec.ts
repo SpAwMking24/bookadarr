@@ -2,6 +2,87 @@ import { expect, test } from "../fixtures";
 
 test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
 
+for (const access of [true, false])
+  test(
+    "Unified search respects formats and podcast access: " + access,
+    async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 780 });
+      const requests: string[] = [];
+      await page.route("**/api/**", (r) => {
+        const url = new URL(r.request().url());
+        const p = url.pathname;
+        requests.push(p);
+        const audio = url.searchParams.get("provider") === "audible";
+        const provider = audio ? "audible" : "hardcover";
+        const data: Record<string, unknown> = {
+          "/api/auth/me": {
+            user: {
+              id: "reader",
+              role: "viewer",
+              display_name: "Reader",
+              onboarding_status: "complete",
+              permissions: [],
+              podcast_access: access,
+            },
+            csrf_token: "test",
+          },
+          "/api/setup/onboarding": { status: "completed" },
+          "/api/requests": { items: [], total: 0 },
+          "/api/catalog/works": { items: [], total: 0 },
+          "/api/metadata/search": {
+            provider,
+            items: [
+              {
+                title: audio ? "Ocean recording" : "Ocean novel",
+                authors: ["Mary"],
+                provider,
+                external_id: "12",
+              },
+            ],
+            has_more: false,
+          },
+          "/api/magazines/search/catalogue/google": [
+            { title: "Ocean Monthly", url: "https://example.org/issue" },
+          ],
+          "/api/podcasts/search": [
+            { title: "Ocean podcast", feed_url: "https://example.org/feed" },
+          ],
+        };
+        return r.fulfill({ json: data[p] ?? [] });
+      });
+      await page.goto("/search");
+      const field = page.getByRole("combobox");
+      await field.fill("Ocean");
+      await field.press("Enter");
+      for (const title of [
+        "Ocean novel",
+        "Ocean recording",
+        "Ocean Monthly",
+        ...(access ? ["Ocean podcast"] : []),
+      ])
+        await expect(
+          page.getByText(title, { exact: true }).last(),
+        ).toBeVisible();
+      expect(requests.includes("/api/podcasts/search")).toBe(access);
+      expect(requests.some((p) => p.includes("/releases/"))).toBe(false);
+      const toggle = page.locator(".search-types summary");
+      await toggle.click();
+      const boxes = page.locator(".search-types input:checked");
+      await expect(boxes).toHaveCount(access ? 4 : 3);
+      await page.getByRole("checkbox", { name: "Audiobooks" }).uncheck();
+      await expect(page.getByText("Ocean recording")).toHaveCount(0);
+      await page.reload();
+      await toggle.click();
+      await expect(boxes).toHaveCount(access ? 3 : 2);
+      await expect(
+        page.getByRole("checkbox", { name: "Audiobooks" }),
+      ).not.toBeChecked();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(360);
+    },
+  );
+
 test("Library searches owned media and Discover searches the catalogue", async ({
   page,
 }, info) => {
@@ -55,6 +136,7 @@ test("Library searches owned media and Discover searches the catalogue", async (
     "Podcasts",
     "Authors",
     "Series",
+    "Calendar",
   ]);
   await expect(
     nav.getByRole("link", { name: /magazines|podcasts/i }),
@@ -106,7 +188,7 @@ test("Library searches owned media and Discover searches the catalogue", async (
   await page.getByRole("button", { name: "Clear search" }).click();
   await expect(page.getByText("Popular podcasts")).toBeVisible();
   await page
-    .getByRole("navigation", { name: "Discover navigation" })
+    .getByRole("navigation", { name: "Browse formats" })
     .getByRole("link", { name: "Magazines" })
     .click();
   await expect(page.getByLabel("Search magazines and issues")).toBeVisible();

@@ -1,6 +1,6 @@
 import ProfilePicture from "./components/ProfilePicture";
 import { PodcastAccess, usePodcastAccess } from "./podcastAccess";
-import { searchUrl } from "./components/SearchFormatTabs";
+import { SearchScope } from "./components/SearchScope";
 import NavigationContinuity from "./components/NavigationContinuity";
 import { AudioPlayerProvider } from "./components/AudioPlayerContext";
 import { AudioPlayerUI } from "./components/AudioPlayerUI";
@@ -19,7 +19,6 @@ import { palettes } from "./themes";
 import { ApplicationRelease } from "./components/ApplicationRelease";
 import { useRefreshReadingLists } from "./hooks/useRefreshReadingLists";
 import { lazy, Suspense, useEffect, useState } from "react";
-import type { FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronsRight,
@@ -29,7 +28,6 @@ import {
   Compass,
   Heart,
   LogOut,
-  Search,
   Settings,
   ArrowLeft,
   WifiOff,
@@ -47,7 +45,7 @@ import { api, ApiError, result, setCsrf } from "./api/client";
 import type { Auth } from "./api/client";
 import { Loading, Notice } from "./components";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import BookSearchInput from "./components/BookSearchInput";
+import DiscoverSearch from "./components/DiscoverSearch";
 import { canManageOwnRequests } from "./permissions";
 import Favourites from "./pages/Favourites";
 import { clearOffline, refreshOfflineCovers } from "./offline/offlineStore";
@@ -71,6 +69,7 @@ const RequestsPage = lazy(() => import("./pages/Requests"));
 const SourceArtifact = lazy(() => import("./pages/SourceArtifact"));
 const MyLibrary = lazy(() => import("./pages/MyLibrary"));
 const ProviderSearch = lazy(() => import("./pages/ProviderSearch"));
+const CombinedSearch = lazy(() => import("./pages/CombinedSearch"));
 const ImportReview = lazy(() => import("./pages/ImportReview"));
 const LibraryReview = lazy(() => import("./pages/LibraryReview"));
 const Recovery = lazy(() => import("./pages/Recovery"));
@@ -144,7 +143,9 @@ export default function App() {
     <PodcastAccess.Provider
       value={user.role === "admin" || user.podcast_access !== false}
     >
-      <Shell auth={session.data} />
+      <SearchScope key={user.id} user={user.id}>
+        <Shell auth={session.data} />
+      </SearchScope>
     </PodcastAccess.Provider>
   );
 }
@@ -351,7 +352,6 @@ function Shell({ auth }: { auth: Auth }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
-  const [search, setSearch] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
   useEffect(() => setMobileMenu(false), [location.pathname]);
   useEffect(() => {
@@ -393,10 +393,6 @@ function Shell({ auth }: { auth: Auth }) {
     /^\/(discover(?:\/collections\/[^/]+)?|lists(?:\/.*)?|following(?:\/.*)?)$/.test(
       location.pathname,
     );
-  useEffect(() => {
-    if (location.pathname === "/search")
-      setSearch(new URLSearchParams(location.search).get("q") || "");
-  }, [location.pathname, location.search]);
   const permissions = auth.user.permissions ?? [];
   // Every unfinished request, not just the cards on the first Downloads page.
   const counts = useQuery({
@@ -423,10 +419,6 @@ function Shell({ auth }: { auth: Auth }) {
       window.location.assign("/");
     },
   });
-  function searchSubmit(event: FormEvent) {
-    event.preventDefault();
-    navigate(searchUrl(search));
-  }
   if (
     auth.user.onboarding_status === "pending" &&
     auth.user.onboarding_required !== false &&
@@ -579,19 +571,7 @@ function Shell({ auth }: { auth: Auth }) {
                 location.pathname === "/requests" ||
                 location.pathname === "/settings" ||
                 location.pathname === "/search"
-              ) && (
-                <form className="search" role="search" onSubmit={searchSubmit}>
-                  <Search size={18} aria-hidden="true" />
-                  <BookSearchInput
-                    aria-label="Search books or authors"
-                    placeholder="Search books or authors"
-                    maxLength={300}
-                    value={search}
-                    onValue={setSearch}
-                  />
-                  <button type="submit">Search</button>
-                </form>
-              )}
+              ) && <DiscoverSearch inline />}
             <div className="topbar-actions">
               {(area ||
                 location.pathname === "/requests" ||
@@ -735,7 +715,12 @@ function Shell({ auth }: { auth: Auth }) {
                   <Route
                     path="/search"
                     element={
-                      <ProviderSearch canEdit={auth.user.role !== "viewer"} />
+                      params.has("provider") &&
+                      params.get("provider") !== "automatic" ? (
+                        <ProviderSearch canEdit={auth.user.role !== "viewer"} />
+                      ) : (
+                        <CombinedSearch admin={auth.user.role === "admin"} />
+                      )
                     }
                   />
                   <Route

@@ -12,12 +12,6 @@ import BookLink from "./BookLink";
 type Book = components["schemas"]["BookData"];
 type Work = components["schemas"]["WorkView"];
 
-const sourceNames: Record<string, string> = {
-  openlibrary: "Open Library",
-  audible: "Audible",
-  custom: "Custom catalogue",
-};
-
 /** Audible recordings cannot be added directly; find the matching catalogue book. */
 async function catalogueWork(book: Book): Promise<string> {
   let target: { provider: "hardcover" | "openlibrary" | "custom"; id: string };
@@ -118,9 +112,6 @@ export default function SearchResultRow({
             {format === "audio" ? "Audiobook" : "E-book"}
           </span>
           {quality.length > 0 && <span>{quality.join(" · ")}</span>}
-          {book.provider !== "hardcover" && (
-            <span>{sourceNames[book.provider] || book.provider}</span>
-          )}
         </small>
         {add.error && (
           <small className="result-error" role="alert">

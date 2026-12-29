@@ -22,6 +22,7 @@ import { useOnline } from "../offline/useOnline";
 import { usePodcastAccess } from "../podcastAccess";
 
 const Podcasts = lazy(() => import("./Podcasts"));
+const ReleaseCalendar = lazy(() => import("./ReleaseCalendar"));
 const Magazines = lazy(() => import("./Magazines"));
 const Following = lazy(() => import("./Following"));
 type Asset = components["schemas"]["AssetView"];
@@ -49,6 +50,7 @@ export default function MyLibrary({
   const podcasts = usePodcastAccess();
   const podcastShelf = podcasts && params.get("view") === "podcasts";
   const magazineShelf = params.get("view") === "magazines";
+  const calendar = params.get("view") === "calendar";
   const q = (params.get("q") || "").slice(0, 300);
   const [draft, setDraft] = useState(q);
   useEffect(() => setDraft(q), [q]);
@@ -84,7 +86,11 @@ export default function MyLibrary({
   }
   const online = useOnline();
   const onBooks =
-    !magazineShelf && !podcastShelf && !groupView && !followingView;
+    !calendar &&
+    !magazineShelf &&
+    !podcastShelf &&
+    !groupView &&
+    !followingView;
   function bookShelf(kind: Medium) {
     const next = new URLSearchParams(onBooks ? params : undefined);
     next.delete("offset");
@@ -96,7 +102,7 @@ export default function MyLibrary({
   const filtered = !!(q || libraryId || medium !== "any");
   const libraries = useQuery({
     queryKey: ["libraries"],
-    enabled: !magazineShelf && !podcastShelf,
+    enabled: !calendar && !magazineShelf && !podcastShelf,
     refetchOnMount: "always",
     queryFn: async () => result(await api.GET("/api/library/libraries")),
   });
@@ -145,9 +151,16 @@ export default function MyLibrary({
             label: "Series",
             current: groupView === "series",
           },
+          {
+            to: "/library?view=calendar",
+            label: "Calendar",
+            current: calendar,
+          },
         ]}
       />
-      {magazineShelf ? (
+      {calendar ? (
+        <ReleaseCalendar canEdit={canEdit} />
+      ) : magazineShelf ? (
         <Magazines admin={false} library />
       ) : podcastShelf ? (
         <Podcasts />

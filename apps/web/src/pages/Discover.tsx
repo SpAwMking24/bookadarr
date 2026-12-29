@@ -6,7 +6,7 @@ import { HardcoverCollections } from "./CommunityLists";
 import { lazy, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Search, Settings, Trophy } from "lucide-react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { ReturnLink } from "../components/NavigationContinuity";
 import { languageName } from "../components/LanguageSelect";
 import { api, result } from "../api/client";
@@ -41,14 +41,16 @@ import {
 } from "../components/DiscoveryCollections";
 import PodcastDiscover, { PodcastShelf } from "../components/PodcastDiscover";
 import AuthorsBrowse from "../components/AuthorsBrowse";
-import ReleaseCalendar, { UpcomingShelf } from "./ReleaseCalendar";
+import { UpcomingShelf } from "./ReleaseCalendar";
 
 const Magazines = lazy(() => import("./Magazines"));
 const views = [
   ["home", "For you"],
   ["browse", "Browse"],
   ["collections", "Lists & series"],
-  ["calendar", "Calendar"],
+] as const;
+const browseViews = [
+  ["browse", "Books"],
   ["magazines", "Magazines"],
   ["podcasts", "Podcasts"],
 ] as const;
@@ -75,6 +77,8 @@ export default function Discover({
       : params.get("view") || "home";
   const personal = params.get("list");
   const shelf = params.get("shelf");
+  if (view === "calendar")
+    return <Navigate replace to={"/library?" + params.toString()} />;
   return (
     <div className="explore">
       <h1 className="sr-only">Discover</h1>
@@ -97,8 +101,6 @@ export default function Discover({
         <AuthorsBrowse />
       ) : view === "browse" ? (
         <Browse />
-      ) : view === "calendar" ? (
-        <ReleaseCalendar canEdit={canEdit} />
       ) : view === "yours" ? (
         <YourLists canEdit={canEdit} />
       ) : view === "magazines" ? (
@@ -122,19 +124,38 @@ function DiscoverNavigation({
   collectionId?: string;
 }) {
   const inLists = !!collectionId || lists.some(([key]) => key === view);
+  const browsing = !inLists && browseViews.some(([key]) => key === view);
   const podcasts = usePodcastAccess();
   return (
     <>
       <PageTabs
         label="Discover navigation"
-        tabs={views
-          .filter(([key]) => podcasts || key !== "podcasts")
-          .map(([key, label]) => ({
-            to: key === "home" ? "/discover" : `/discover?view=${key}`,
-            label,
-            current: key === "collections" ? inLists : view === key && !inLists,
-          }))}
+        tabs={views.map(([key, label]) => ({
+          to: key === "home" ? "/discover" : `/discover?view=${key}`,
+          label,
+          current:
+            key === "collections"
+              ? inLists
+              : key === "browse"
+                ? browsing
+                : view === key && !inLists,
+        }))}
       />
+      {browsing && (
+        <nav className="sub-tabs" aria-label="Browse formats">
+          {browseViews
+            .filter(([key]) => podcasts || key !== "podcasts")
+            .map(([key, label]) => (
+              <Link
+                key={key}
+                to={"/discover?view=" + key}
+                aria-current={view === key ? "page" : undefined}
+              >
+                {label}
+              </Link>
+            ))}
+        </nav>
+      )}
       {inLists && (
         <nav className="sub-tabs" aria-label="Lists and series">
           {lists.map(([key, label]) => (

@@ -128,7 +128,9 @@ export default function MagazineSearch({
   genres,
   genre,
   genreOf,
+  heading,
 }: {
+  heading?: string;
   open: (name: string) => void;
   grid: Grid;
   admin: boolean;
@@ -191,9 +193,12 @@ export default function MagazineSearch({
         {shelves.map((shelf) => {
           const limited = shelf.cards.length > 10;
           return (
-            <section key={shelf.g} aria-label={shelf.g + " results"}>
+            <section
+              key={shelf.g}
+              aria-label={(heading ?? shelf.g) + " results"}
+            >
               <h2>
-                {shelf.g}
+                {heading ?? shelf.g}
                 <small>{shelf.cards.length}</small>
                 {limited && (
                   <button

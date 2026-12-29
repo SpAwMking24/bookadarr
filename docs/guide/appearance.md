@@ -6,7 +6,9 @@
 
 ![Discover navigation and shelves](../images/guide/19-discover.png)
 
-**For you** contains your shelves. Choose **Browse** to filter books, **Calendar** for upcoming releases, **Magazines** for publications or **Podcasts** for shows. **Lists & series** groups Collections, Awards, Your lists and Your series.
+**For you** contains your shelves. Choose **Browse** for books, magazines and podcasts. **Lists & series** groups Collections, Awards, Your lists and Your series. Open **Library → Calendar** for upcoming releases and watch rules.
+
+Search Discover once to see ebooks, audiobooks, magazines and podcasts together. Use the filter to the right of the search field to choose which formats to include. Bookadarr remembers your choices for this account on this device.
 
 In **Library**, **All books** keeps both formats together. Choose **Ebooks**, **Audiobooks**, **Magazines** or **Podcasts** for a single format, or browse books by **Authors** and **Series**.
 

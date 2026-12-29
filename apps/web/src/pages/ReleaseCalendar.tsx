@@ -562,7 +562,7 @@ export function UpcomingShelf({ canEdit }: { canEdit: boolean }) {
     <section className="discovery-section" aria-label="Upcoming releases">
       <div className="section-heading discovery-heading">
         <h2>Upcoming releases</h2>
-        <Link className="back-link" to="/discover?view=calendar">
+        <Link className="back-link" to="/library?view=calendar">
           Calendar
         </Link>
       </div>

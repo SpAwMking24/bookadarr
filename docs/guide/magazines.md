@@ -1,6 +1,6 @@
 # Magazines
 
-Use **Discover → Magazines** to find new titles, follow publications and download issues. **Library → Magazines** searches only your saved copies. Select a publication there to see its saved issues, or choose **Find more** to browse the catalogue.
+Use **Discover → Browse → Magazines** to find new titles, follow publications and download issues. **Library → Magazines** searches only your saved copies. Select a publication there to see its saved issues, or choose **Find more** to browse the catalogue.
 
 Browse shows up to ten publications per genre. **View all** expands one shelf and **Show less** collapses it. The count is the number of matching publications, not issues. Search and country filters apply before the ten-title limit. Unknown countries appear under **Unclassified**.
 

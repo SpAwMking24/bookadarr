@@ -171,6 +171,7 @@ test("calendar separates dates and saves personal watch rules", async ({
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/discover?view=calendar&layout=agenda");
+  await expect(page).toHaveURL(/library\?view=calendar&layout=agenda/);
   await expect(page.locator(".release-day-card")).toHaveCount(3);
   await page.getByText("Manage watchlist", { exact: false }).click();
   await page.getByLabel("Watch value").fill("Cussler");

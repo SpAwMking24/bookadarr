@@ -1,0 +1,98 @@
+.search-types {
+  flex: none;
+  color: var(--text);
+}
+.search-types summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+  list-style: none;
+  padding: 6px 10px;
+  border-radius: 20px;
+}
+.search-types summary::-webkit-details-marker {
+  display: none;
+}
+.search-types summary:hover,
+.search-types[open] summary {
+  background: var(--surface);
+  color: var(--accent);
+}
+.search-types summary b {
+  display: none;
+}
+.type-picker {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(224px, calc(100vw - 32px));
+  z-index: 45;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: 0 15px 42px #0004;
+  text-align: left;
+}
+.type-picker strong {
+  display: block;
+  font-size: 14px;
+  margin: 0 6px 8px;
+}
+.type-picker label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 6px;
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--text);
+}
+#section-search form .type-picker input[type="checkbox"],
+.app-shell .workspace > .topbar > .search .type-picker input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  appearance: auto;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.type-picker button {
+  width: 100%;
+  margin-top: 6px;
+}
+.combined-results > section {
+  margin-block: 22px 28px;
+  min-width: 0;
+}
+.combined-results .section-heading h2 {
+  margin: 0;
+}
+.combined-results .search-more {
+  display: block;
+  margin: 14px auto;
+}
+.combined-results .mag-lookup {
+  margin: 0;
+}
+@media (max-width: 720px) {
+  .search-types summary span {
+    display: none;
+  }
+  .search-types summary b {
+    display: inline;
+    color: var(--accent);
+  }
+  .search-types summary {
+    padding: 8px 4px;
+  }
+  .search-types .type-picker {
+    right: auto;
+    left: 0;
+  }
+}

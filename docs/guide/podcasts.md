@@ -4,7 +4,7 @@
 
 ## Find something to listen to
 
-Open **Discover** and choose **Podcasts**.
+Open **Discover → Browse → Podcasts**.
 
 ![Podcast discovery](../images/guide/17-podcast-discover.png)
 

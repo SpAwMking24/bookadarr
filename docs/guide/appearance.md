@@ -6,7 +6,9 @@
 
 ![Discover navigation and shelves](../images/guide/19-discover.png)
 
-**For you** contains your shelves. Choose **Browse** to filter books, **Calendar** for upcoming releases, or **Podcasts** for shows. **Lists & series** groups Collections, Awards, Your lists and Your series. On narrow screens, swipe the tab row sideways to see more.
+**For you** contains your shelves. Choose **Browse** to filter books, **Calendar** for upcoming releases, **Magazines** for publications or **Podcasts** for shows. **Lists & series** groups Collections, Awards, Your lists and Your series.
+
+In **Library**, **All books** keeps both formats together. Choose **Ebooks**, **Audiobooks**, **Magazines** or **Podcasts** for a single format, or browse books by **Authors** and **Series**.
 
 ## Choose your shelves
 

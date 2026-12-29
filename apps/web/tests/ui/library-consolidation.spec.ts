@@ -51,7 +51,7 @@ test("one bookshelf preserves filters and keeps library review for admins", asyn
   await expect(page.getByLabel("Inventory state")).toHaveCount(0);
   await expect(page.getByLabel("Review queue")).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Audiobooks", exact: true })
+    .getByRole("link", { name: "Audiobooks", exact: true })
     .dispatchEvent("click");
   await page.getByText("Filters", { exact: true }).click();
   await page.getByLabel("Sort books").selectOption("recent");
@@ -64,8 +64,8 @@ test("one bookshelf preserves filters and keeps library review for admins", asyn
   await page.reload();
   await expect(page.getByLabel("Sort books")).toHaveValue("recent");
   await expect(
-    page.getByRole("button", { name: "Audiobooks", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+    page.getByRole("link", { name: "Audiobooks", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
   await expect(
     page.getByRole("searchbox", { name: "Search your library" }),
   ).toHaveValue("Harbor");

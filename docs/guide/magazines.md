@@ -1,5 +1,7 @@
 # Magazines
 
+Use **Discover → Magazines** to find new titles, follow publications and download issues. **Library → Magazines** searches only your saved copies. Select a publication there to see its saved issues, or choose **Find more** to browse the catalogue.
+
 Browse shows up to ten publications per genre. **View all** expands one shelf and **Show less** collapses it. The count is the number of matching publications, not issues. Search and country filters apply before the ten-title limit. Unknown countries appear under **Unclassified**.
 
 Bookadarr prioritises titles from the [Newsstand bestseller list](https://www.newsstand.co.uk/bestsellers/), then built-in, saved and followed titles, then the remaining [genre listings](https://www.newsstand.co.uk/). This is not a sales chart for each genre. Listings are cached for six hours. If the directory is unavailable, saved titles and the built-in archives still work.

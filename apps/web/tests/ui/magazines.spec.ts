@@ -61,6 +61,14 @@ test("magazine pages use the built-in reader and resume locally", async ({
   expect(page.frames().some((f) => f.url().startsWith("blob:"))).toBe(false);
   await page.getByRole("link", { name: "Back to magazines" }).click();
   await expect(page.getByRole("heading", { name: "Beano" })).toBeVisible();
+  await expect(page).toHaveURL(/discover\?view=magazines/);
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
+  await expect(page).toHaveURL(/library\?view=magazines/);
+  await page.getByRole("link", { name: "Open Beano Issue 12" }).click();
+  await expect(page.getByText("Page 3 of 3")).toBeVisible();
+  await page.getByRole("link", { name: "Back to magazines" }).click();
+  await expect(page).toHaveURL(/library\?view=magazines/);
+  await expect(page.getByRole("heading", { name: "Beano" })).toBeVisible();
   expect(calls.some((p) => p.includes("/reader/assets/"))).toBe(false);
 });
 test.describe("magazine page turns", () => {

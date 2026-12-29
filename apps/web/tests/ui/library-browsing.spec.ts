@@ -61,7 +61,7 @@ test("library browsing searches books and preserves filters through navigation",
   ).toHaveCount(0);
   await expect(page.getByLabel("Review queue")).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Ebooks", exact: true })
+    .getByRole("link", { name: "Ebooks", exact: true })
     .dispatchEvent("click");
   await expect(page).not.toHaveURL(/offset=/);
   await expect(copies.locator(".book-card").first()).toBeVisible();
@@ -87,8 +87,8 @@ test("library browsing searches books and preserves filters through navigation",
     page.getByRole("combobox", { name: "Search your library" }),
   ).toHaveValue(first.title);
   await expect(
-    page.getByRole("button", { name: "Ebooks", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+    page.getByRole("link", { name: "Ebooks", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
   await page.getByText("Filters", { exact: true }).click();
   await expect(
     page.getByRole("combobox", { name: "Library", exact: true }),

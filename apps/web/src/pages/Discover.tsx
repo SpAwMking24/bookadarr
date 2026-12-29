@@ -3,7 +3,7 @@ import { browseCache, refreshPending } from "../queryPolicies";
 import { usePagedQuery } from "../hooks/usePagedQuery";
 import InfiniteScroll from "../components/InfiniteScroll";
 import { HardcoverCollections } from "./CommunityLists";
-import { useEffect, useState } from "react";
+import { lazy, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Search, Settings, Trophy } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -43,11 +43,13 @@ import PodcastDiscover, { PodcastShelf } from "../components/PodcastDiscover";
 import AuthorsBrowse from "../components/AuthorsBrowse";
 import ReleaseCalendar, { UpcomingShelf } from "./ReleaseCalendar";
 
+const Magazines = lazy(() => import("./Magazines"));
 const views = [
   ["home", "For you"],
   ["browse", "Browse"],
   ["collections", "Lists & series"],
   ["calendar", "Calendar"],
+  ["magazines", "Magazines"],
   ["podcasts", "Podcasts"],
 ] as const;
 /** Pages reached from the "Lists & series" tab. */
@@ -57,7 +59,13 @@ const lists = [
   ["yours", "Your lists"],
   ["series", "Your series"],
 ] as const;
-export default function Discover({ canEdit = true }: { canEdit?: boolean }) {
+export default function Discover({
+  canEdit = true,
+  admin = false,
+}: {
+  canEdit?: boolean;
+  admin?: boolean;
+}) {
   const [params] = useSearchParams();
   const { collectionId } = useParams();
   const podcasts = usePodcastAccess();
@@ -93,6 +101,8 @@ export default function Discover({ canEdit = true }: { canEdit?: boolean }) {
         <ReleaseCalendar canEdit={canEdit} />
       ) : view === "yours" ? (
         <YourLists canEdit={canEdit} />
+      ) : view === "magazines" ? (
+        <Magazines admin={admin} />
       ) : view === "podcasts" ? (
         <PodcastDiscover />
       ) : view === "series" ? (

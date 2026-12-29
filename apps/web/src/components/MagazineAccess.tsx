@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, BookOpen, LoaderCircle } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { plainRequest } from "../api/readingApps";
 import { magazineText } from "../magazineText";
 
@@ -78,6 +78,7 @@ export default function MagazineAccess({
   children?: ReactNode;
 }) {
   const cache = useQueryClient();
+  const fromLibrary = useLocation().pathname === "/library";
   const saved = useQuery({
     queryKey: ["magazines", "saved"],
     queryFn: () => plainRequest<Saved[]>("/magazines"),
@@ -149,6 +150,7 @@ export default function MagazineAccess({
     <Link
       className="mag-open"
       to={"/read/magazine/" + issue.id}
+      state={{ fromLibrary }}
       aria-label={"Open " + label}
     >
       {art}
@@ -167,6 +169,7 @@ export default function MagazineAccess({
   ) : (
     <div className="mag-open">{art}</div>
   );
+  if (fromLibrary && cover) return cover;
   if (!issue && !download && !backIssues) return cover;
   return (
     <>
@@ -176,6 +179,7 @@ export default function MagazineAccess({
             <Link
               className="is-owned"
               to={"/read/magazine/" + issue.id}
+              state={{ fromLibrary }}
               aria-label={"Read " + label}
             >
               <BookOpen size={18} aria-hidden="true" />

@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   useMutation,
   useQueries,
@@ -66,11 +66,19 @@ function status(s: Subscription) {
         ? "Following"
         : "Checking latest issue…";
 }
-export default function Magazines({ admin }: { admin: boolean }) {
+export default function Magazines({
+  admin,
+  library = false,
+}: {
+  admin: boolean;
+  library?: boolean;
+}) {
+  const navigate = useNavigate();
   const cache = useQueryClient();
   const [query, setQuery] = useState("");
   const [catalogue, setCatalogue] = useState("");
-  const [view, setView] = useState("Browse");
+  const [filter, setView] = useState("Browse");
+  const view = library ? "Saved" : filter;
   const location = useLocation();
   const [publication, setPublication] = useState<string>(
     location.state?.publication || "",
@@ -91,10 +99,10 @@ export default function Magazines({ admin }: { admin: boolean }) {
   const term = query.trim();
   // The search box asks every source once typing pauses.
   useEffect(() => {
-    if (term.length < 2 || term.length > 120) return;
+    if (library || term.length < 2 || term.length > 120) return;
     const timer = setTimeout(() => setCatalogue(term), 700);
     return () => clearTimeout(timer);
-  }, [term]);
+  }, [term, library]);
   const prefs = useDisplayPreferences();
   const { layout, cover } = areaLayout(prefs, "magazines");
   const grid = {
@@ -111,11 +119,12 @@ export default function Magazines({ admin }: { admin: boolean }) {
   const publishers = Object.values(groups).flat();
   const discovery = useQuery({
     queryKey: ["magazines", "discovery"],
+    enabled: !library,
     queryFn: () => plainRequest<string[]>("/magazines/discovery"),
     staleTime: 21600000,
     retry: false,
   });
-  const sections = discovery.data ?? [];
+  const sections = library ? [] : (discovery.data ?? []);
   const shelves = useQueries({
     queries: sections.map((g) => ({
       queryKey: ["magazines", "discovery", g],
@@ -168,7 +177,7 @@ export default function Magazines({ admin }: { admin: boolean }) {
     void cache.invalidateQueries({ queryKey: ["magazines", "saved"] });
   }, [cache, follows.length]);
   const archives = useQueries({
-    queries: publishers.map((name) => ({
+    queries: (library ? [] : publishers).map((name) => ({
       queryKey: ["magazines", "archive", name],
       queryFn: () => plainRequest<Issue[]>(archive(name)),
       staleTime: 3600000,
@@ -419,11 +428,16 @@ export default function Magazines({ admin }: { admin: boolean }) {
   return (
     <section className="magazines">
       <FilterSearch
-        label="Search magazines and issues"
+        label={
+          library
+            ? "Search saved magazines and issues"
+            : "Search magazines and issues"
+        }
         value={query}
         change={clear}
         submit={() => {
-          if (term.length >= 2 && term.length <= 120) setCatalogue(term);
+          if (!library && term.length >= 2 && term.length <= 120)
+            setCatalogue(term);
         }}
       />
       <header>
@@ -456,6 +470,11 @@ export default function Magazines({ admin }: { admin: boolean }) {
               {publication ? "Follow" : "Follow magazine"}
             </button>
           ))}
+        {library && (
+          <Link to="/discover?view=magazines" state={{ publication }}>
+            Find more
+          </Link>
+        )}
         <button
           className="icon-button"
           aria-label="Refresh magazines"
@@ -471,17 +490,25 @@ export default function Magazines({ admin }: { admin: boolean }) {
         </p>
       )}
       <div className="mag-controls">
-        <div role="group" aria-label="Issue filter">
-          {["Browse", "Saved", "Missing"].map((v) => (
-            <button
-              key={v}
-              aria-pressed={view === v}
-              onClick={() => setView(v)}
-            >
-              {v}
-            </button>
-          ))}
-        </div>
+        {!library && (
+          <div role="group" aria-label="Issue filter">
+            {["Browse", "Saved", "Missing"].map((v) => (
+              <button
+                key={v}
+                aria-pressed={view === v}
+                onClick={() =>
+                  v === "Saved"
+                    ? navigate("/library?view=magazines", {
+                        state: { publication },
+                      })
+                    : setView(v)
+                }
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        )}
         {!publication && (
           <section className="mag-filters">
             <select
@@ -527,6 +554,7 @@ export default function Magazines({ admin }: { admin: boolean }) {
       {term.length > 120 ? (
         <p role="alert">Use up to 120 characters.</p>
       ) : (
+        !library &&
         term.length >= 2 && (
           <MagazineSearch
             admin={admin}
@@ -583,7 +611,12 @@ export default function Magazines({ admin }: { admin: boolean }) {
               >
                 {(limited && !expanded[g] ? books.slice(0, 10) : books).map(
                   ({ name, all }) => {
-                    const file = all.find((i) => saved.has(i.id));
+                    const file = all.find(
+                      (i) =>
+                        saved.has(i.id) &&
+                        (!library ||
+                          matches([name, i.title, i.label].join(" "))),
+                    );
                     const issue =
                         view === "Saved" && file
                           ? file
@@ -602,17 +635,25 @@ export default function Magazines({ admin }: { admin: boolean }) {
                           label={name}
                           genre={g}
                           download={admin}
-                          backIssues={() => {
-                            open(name);
-                            setJump(true);
-                          }}
+                          backIssues={
+                            library
+                              ? undefined
+                              : () => {
+                                  open(name);
+                                  setJump(true);
+                                }
+                          }
                         />
                         <button
                           className="mag-open"
                           aria-label={"View issues of " + name}
                           onClick={() => open(name)}
                         >
-                          <Cover name={name} issue={issue} />
+                          <Cover
+                            name={name}
+                            issue={issue}
+                            localOnly={library}
+                          />
                           <span className="mag-name">
                             <strong>{name}</strong>
                             {issue && (
@@ -717,7 +758,7 @@ export default function Magazines({ admin }: { admin: boolean }) {
                   genre={group(publication)}
                   download={admin}
                 >
-                  <Cover name={publication} issue={i} />
+                  <Cover name={publication} issue={i} localOnly={library} />
                   <span className="mag-name">
                     <strong>{i.title}</strong>
                     {i.label && <span>{i.label}</span>}
@@ -768,7 +809,17 @@ export default function Magazines({ admin }: { admin: boolean }) {
         (loading ? (
           <Loading label="Finding issues…" />
         ) : !watching || view !== "Browse" ? (
-          <Empty title="No matching issues">Try another genre or filter.</Empty>
+          library && !shelf.data?.length && !shelf.error ? (
+            <Empty title="No saved magazines">
+              <Link to="/discover?view=magazines">
+                Find magazines in Discover
+              </Link>
+            </Empty>
+          ) : (
+            <Empty title="No matching issues">
+              Try another genre or filter.
+            </Empty>
+          )
         ) : null)}
       {admin && guide !== null && (
         <MagazineGuide

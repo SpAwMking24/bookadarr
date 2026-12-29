@@ -22,8 +22,6 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Podcast,
-  Newspaper,
   ChevronsRight,
   ChevronsLeft,
   Download,
@@ -66,8 +64,6 @@ const BookDetail = lazy(() => import("./pages/BookDetail"));
 const EbookReader = lazy(() => import("./pages/EbookReader"));
 const AudiobookPlayer = lazy(() => import("./pages/AudiobookPlayer"));
 const AuthorDetail = lazy(() => import("./pages/AuthorDetail"));
-const Podcasts = lazy(() => import("./pages/Podcasts"));
-const Magazines = lazy(() => import("./pages/Magazines"));
 const PodcastDetail = lazy(() => import("./pages/PodcastDetail"));
 const Series = lazy(() => import("./pages/Series"));
 const Lists = lazy(() => import("./pages/Lists"));
@@ -376,15 +372,20 @@ function Shell({ auth }: { auth: Auth }) {
     reveal();
     return () => observer.disconnect();
   }, [location.pathname]);
-  const podcastDiscovery =
-    location.pathname === "/discover" &&
-    new URLSearchParams(location.search).get("view") === "podcasts";
+  const params = new URLSearchParams(location.search);
+  const section = ["/discover", "/library"].includes(location.pathname)
+    ? params.get("view")
+    : null;
   const discoverHome =
     location.pathname === "/discover" &&
     !["view", "list", "shelf"].some((name) =>
       new URLSearchParams(location.search).has(name),
     );
-  const area = showArea(podcastDiscovery ? "/podcasts" : location.pathname);
+  const area = showArea(
+    section === "magazines" || (section === "podcasts" && podcasts)
+      ? "/" + section
+      : location.pathname,
+  );
   const [addingList, setAddingList] = useState(false);
   const listsRefresh = useRefreshReadingLists();
   const bookPath = /^\/(discover\/)?books\//.test(location.pathname);
@@ -507,16 +508,6 @@ function Shell({ auth }: { auth: Auth }) {
               <BookOpen size={19} />
               Library
             </NavLink>
-            {podcasts && (
-              <NavLink to="/podcasts" data-label="Podcasts">
-                <Podcast size={19} />
-                Podcasts
-              </NavLink>
-            )}
-            <NavLink to="/magazines" data-label="Magazines">
-              <Newspaper size={19} />
-              Magazines
-            </NavLink>
             <NavLink to="/favourites" data-label="Favourites">
               <Heart size={19} />
               Favourites
@@ -576,6 +567,7 @@ function Shell({ auth }: { auth: Auth }) {
                     "collections",
                     "awards",
                     "podcasts",
+                    "magazines",
                     "calendar",
                   ].includes(
                     new URLSearchParams(location.search).get("view") || "home",
@@ -681,7 +673,12 @@ function Shell({ auth }: { auth: Auth }) {
                   />
                   <Route
                     path="/discover"
-                    element={<Discover canEdit={auth.user.role !== "viewer"} />}
+                    element={
+                      <Discover
+                        admin={auth.user.role === "admin"}
+                        canEdit={auth.user.role !== "viewer"}
+                      />
+                    }
                   />
                   <Route
                     path="/discover/series"
@@ -826,14 +823,33 @@ function Shell({ auth }: { auth: Auth }) {
                     element={<SettingsRedirect to="/settings#accounts" />}
                   />
                   {podcasts && (
-                    <Route path="/podcasts" element={<Podcasts />} />
+                    <Route
+                      path="/podcasts"
+                      element={
+                        <Navigate
+                          replace
+                          to={
+                            params.get("q")
+                              ? "/discover?view=podcasts&q=" +
+                                encodeURIComponent(params.get("q")!)
+                              : "/library?view=podcasts"
+                          }
+                        />
+                      }
+                    />
                   )}
                   {podcasts && (
                     <Route path="/podcasts/:id" element={<PodcastDetail />} />
                   )}
                   <Route
                     path="/magazines"
-                    element={<Magazines admin={auth.user.role === "admin"} />}
+                    element={
+                      <Navigate
+                        replace
+                        to="/discover?view=magazines"
+                        state={location.state}
+                      />
+                    }
                   />
                   <Route path="/favourites" element={<Favourites />} />
                   <Route

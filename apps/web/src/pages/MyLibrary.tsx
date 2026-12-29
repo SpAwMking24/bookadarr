@@ -19,7 +19,10 @@ import CollectionContents from "./CollectionContents";
 import PageTabs from "../components/PageTabs";
 import OfflineShelf from "../components/OfflineShelf";
 import { useOnline } from "../offline/useOnline";
+import { usePodcastAccess } from "../podcastAccess";
 
+const Podcasts = lazy(() => import("./Podcasts"));
+const Magazines = lazy(() => import("./Magazines"));
 const Following = lazy(() => import("./Following"));
 type Asset = components["schemas"]["AssetView"];
 
@@ -43,6 +46,9 @@ export default function MyLibrary({
   canEdit?: boolean;
 }) {
   const [params, setParams] = useSearchParams();
+  const podcasts = usePodcastAccess();
+  const podcastShelf = podcasts && params.get("view") === "podcasts";
+  const magazineShelf = params.get("view") === "magazines";
   const q = (params.get("q") || "").slice(0, 300);
   const [draft, setDraft] = useState(q);
   useEffect(() => setDraft(q), [q]);
@@ -77,9 +83,20 @@ export default function MyLibrary({
     setParams(next);
   }
   const online = useOnline();
+  const onBooks =
+    !magazineShelf && !podcastShelf && !groupView && !followingView;
+  function bookShelf(kind: Medium) {
+    const next = new URLSearchParams(onBooks ? params : undefined);
+    next.delete("offset");
+    next.delete("view");
+    if (kind === "any") next.delete("medium");
+    else next.set("medium", kind);
+    return "/library" + (next.size ? "?" + next : "");
+  }
   const filtered = !!(q || libraryId || medium !== "any");
   const libraries = useQuery({
     queryKey: ["libraries"],
+    enabled: !magazineShelf && !podcastShelf,
     refetchOnMount: "always",
     queryFn: async () => result(await api.GET("/api/library/libraries")),
   });
@@ -90,10 +107,34 @@ export default function MyLibrary({
         label="Library shelves"
         tabs={[
           {
-            to: "/library",
-            label: "In my libraries",
-            current: !groupView && !followingView,
+            to: bookShelf("any"),
+            label: "All books",
+            current: onBooks && medium === "any",
           },
+          {
+            to: bookShelf("ebook"),
+            label: "Ebooks",
+            current: onBooks && medium === "ebook",
+          },
+          {
+            to: bookShelf("audio"),
+            label: "Audiobooks",
+            current: onBooks && medium === "audio",
+          },
+          {
+            to: "/library?view=magazines",
+            label: "Magazines",
+            current: magazineShelf,
+          },
+          ...(podcasts
+            ? [
+                {
+                  to: "/library?view=podcasts",
+                  label: "Podcasts",
+                  current: podcastShelf,
+                },
+              ]
+            : []),
           {
             to: "/library?view=authors",
             label: "Authors",
@@ -106,7 +147,11 @@ export default function MyLibrary({
           },
         ]}
       />
-      {followingView ? (
+      {magazineShelf ? (
+        <Magazines admin={false} library />
+      ) : podcastShelf ? (
+        <Podcasts />
+      ) : followingView ? (
         <Suspense fallback={<Loading />}>
           <Following />
         </Suspense>
@@ -158,16 +203,6 @@ export default function MyLibrary({
               role="group"
               aria-label="Media"
             >
-              {(["ebook", "audio"] as const).map((kind) => (
-                <button
-                  type="button"
-                  key={kind}
-                  aria-pressed={medium === kind}
-                  onClick={() => change("medium", medium === kind ? "" : kind)}
-                >
-                  {kind === "ebook" ? "Ebooks" : "Audiobooks"}
-                </button>
-              ))}
               <details className="library-more">
                 <summary>
                   <SlidersHorizontal size={15} aria-hidden="true" /> Filters
@@ -222,7 +257,7 @@ export default function MyLibrary({
               books; repeated syncs do not reset this order.
             </p>
           )}
-          {!filtered && <ContinueShelf medium={medium} />}
+          {!q && !libraryId && <ContinueShelf medium={medium} />}
           {online ? (
             <LibraryBooks
               q={q}

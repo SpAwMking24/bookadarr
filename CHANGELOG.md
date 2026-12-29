@@ -2,6 +2,7 @@
 
 ## 1.1.5 · unreleased
 
+- Discover now includes Magazines alongside Podcasts. Library has separate Ebooks, Audiobooks, Magazines and Podcasts shelves, plus All books, Authors and Series. Existing magazine and podcast bookmarks still work.
 - Saved magazine cards show the issue on disk, not a failed search for another issue. Queued requests check for an existing copy before searching again.
 - The opening logo shows Ebook, Audiobook, Podcast and Magazine in turn, then reveals Bookadarr.
 

@@ -88,7 +88,7 @@ test("one library card shows both formats and uses the mixed-view cover preferen
   ).toBeVisible();
   await expect(card.locator("img")).toHaveAttribute("src", /medium=ebook$/);
   await page
-    .getByRole("button", { name: "Audiobooks", exact: true })
+    .getByRole("link", { name: "Audiobooks", exact: true })
     .dispatchEvent("click");
   await expect(card).toHaveCount(1);
   await expect(card.locator(".cover-square")).toBeVisible();
@@ -110,7 +110,7 @@ test("one library card shows both formats and uses the mixed-view cover preferen
     /medium=ebook$/,
   );
   await page
-    .getByRole("button", { name: "Audiobooks", exact: true })
+    .getByRole("link", { name: "Audiobooks", exact: true })
     .dispatchEvent("click");
   await expect(page.locator(".book-card img")).toHaveAttribute(
     "src",

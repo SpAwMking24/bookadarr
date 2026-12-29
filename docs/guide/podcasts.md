@@ -19,7 +19,7 @@ If a podcast is not listed, paste its feed address (the RSS link from the publis
 
 ## Follow a podcast
 
-Open it and choose **Follow**. New episodes are checked every hour and appear under **New episodes** on the **Podcasts** page. Following is separate for each account.
+Open it and choose **Follow**. New episodes are checked every hour and appear under **Library → Podcasts → New episodes**. Following is separate for each account.
 
 ## Listen
 
@@ -37,7 +37,7 @@ Episodes play in the same player as audiobooks, with speed, a sleep timer and lo
 
    ![Saved episode under On this device](../images/guide/23-saved.png)
 
-3. When offline, open **Podcasts** on the same device and browser and press play. Tap the checked cloud to remove the copy when you no longer need it.
+3. When offline, open **Library → Podcasts** on the same device and browser and press play. Tap the checked cloud to remove the copy when you no longer need it.
 
    ![Saved episode available without a connection](../images/guide/24-offline.png)
 

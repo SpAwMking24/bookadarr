@@ -89,7 +89,7 @@ test("My Library browses owned authors and series, filters, and opens books", as
     tabs.getByRole("link", { name: "Authors", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(
-    tabs.getByRole("link", { name: "In my libraries" }),
+    tabs.getByRole("link", { name: "All books" }),
   ).not.toHaveAttribute("aria-current", "page");
   await expect(
     page.getByRole("heading", { name: "Authors in your collection" }),

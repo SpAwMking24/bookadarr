@@ -10,7 +10,7 @@ import {
   Type,
   X,
 } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import type {
   FoliateRelocateDetail,
   FoliateTocItem,
@@ -737,8 +737,11 @@ export default function EbookReader({
     }
   };
 
+  const fromLibrary = useLocation().state?.fromLibrary;
   const backHref = magazine
-    ? "/magazines"
+    ? fromLibrary
+      ? "/library?view=magazines"
+      : "/discover?view=magazines"
     : book.data?.work_id
       ? `/books/${book.data.work_id}`
       : "/library";

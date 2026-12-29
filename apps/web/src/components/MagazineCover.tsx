@@ -12,7 +12,9 @@ type Saved = {
 export default function Cover({
   issue,
   name,
+  localOnly = false,
 }: {
+  localOnly?: boolean;
   issue?: { title?: string; label?: string; cover?: string; file?: string };
   name: string;
 }) {
@@ -31,7 +33,7 @@ export default function Cover({
         i.publication.toLowerCase() === name.toLowerCase() &&
         i.title === wanted,
     )?.cover,
-    dated
+    dated && !localOnly
       ? "/api/magazines/search/cover?" +
         new URLSearchParams({ publication: name, issue: wanted })
       : "",

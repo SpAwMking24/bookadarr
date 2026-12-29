@@ -3,7 +3,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
-import { Loading, Notice } from "../components";
+import { Empty, Loading, Notice } from "../components";
 import { PodcastArt } from "./PodcastEpisodes";
 import ShelfPagination from "./ShelfPagination";
 import ShelfViewAll from "./ShelfViewAll";
@@ -38,7 +38,9 @@ export function PodcastSearch({ query = "" }: { query?: string }) {
     if (isAddress(value)) open.mutate(value);
     else
       navigate(
-        value ? `/podcasts?q=${encodeURIComponent(value)}` : "/podcasts",
+        value
+          ? `/discover?view=podcasts&q=${encodeURIComponent(value)}`
+          : "/discover?view=podcasts",
       );
   };
   return (
@@ -63,7 +65,7 @@ export function PodcastSearch({ query = "" }: { query?: string }) {
               aria-label="Clear search"
               onClick={() => {
                 setText("");
-                navigate("/podcasts");
+                navigate("/discover?view=podcasts");
               }}
             >
               <X size={16} aria-hidden="true" />
@@ -179,6 +181,36 @@ export function PodcastShelf() {
 
 /** The Podcasts tab in Discover. */
 export default function PodcastDiscover() {
+  const [params] = useSearchParams();
+  const query = params.get("q") || "";
+  return query ? <PodcastResults query={query} /> : <PodcastCategories />;
+}
+
+function PodcastResults({ query }: { query: string }) {
+  const results = useQuery({
+    queryKey: ["podcast-search", query],
+    enabled: !!query,
+    staleTime: 600_000,
+    retry: false,
+    queryFn: () =>
+      podcastRequest<PodcastResult[]>(`/search?q=${encodeURIComponent(query)}`),
+  });
+  return (
+    <div className="podcasts-page">
+      <PodcastSearch key={query} query={query} />
+      <Notice error={results.error} />
+      {results.isLoading && <Loading />}
+      {results.data && !results.data.length && (
+        <Empty title="No podcasts found">
+          Try another name, or paste the podcast's feed address.
+        </Empty>
+      )}
+      {results.data && <PodcastGrid items={results.data} />}
+    </div>
+  );
+}
+
+function PodcastCategories() {
   const [params, setParams] = useSearchParams();
   const category = params.get("category") || "";
   const home = useDiscovery();

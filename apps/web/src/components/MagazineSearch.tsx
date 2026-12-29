@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Newspaper } from "lucide-react";
 import { plainRequest } from "../api/readingApps";
-import { coverImage } from "../coverImages";
 import { SampleReader } from "./BookPreview";
-import { magazineText } from "../magazineText";
+import MagazineAccess, { issueFile } from "./MagazineAccess";
+import Cover from "./MagazineCover";
+import { hasWords, searchCards } from "../magazineResults";
 
 export type Entry = {
   title: string;
@@ -14,6 +14,7 @@ export type Entry = {
   cover: string;
   url: string;
   sample: string | null;
+  archive?: string | null;
 };
 type Results = {
   items: { title: string; source: string; size: number | null }[];
@@ -41,88 +42,71 @@ function useLookup<T>(path: string, q: string) {
   });
 }
 
+type Grid = { "data-size": string; "data-style": string };
+
 export function CatalogueIssues({
   entries,
-  follow,
-  find,
+  grid,
+  download = false,
+  publication,
 }: {
   entries: Entry[];
-  follow?: (name: string) => void;
-  find?: (q: string) => void;
+  grid: Grid;
+  download?: boolean;
+  publication: string;
 }) {
   const [sample, setSample] = useState<Entry | null>(null);
   return (
     <>
-      <div className="mag-catalogue">
-        {entries.map((entry) => (
-          <article key={entry.url}>
-            <a
-              href={entry.url}
-              target="_blank"
-              rel="noreferrer"
-              className="mag-cover"
-              aria-label={"Open " + entry.title}
-            >
-              <Newspaper size={23} />
-              {entry.cover && (
-                <img
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  alt=""
-                  src={coverImage(entry.cover)}
-                  onError={(e) => (e.currentTarget.hidden = true)}
-                />
+      <div className="mag-grid mag-shelf" {...grid}>
+        {entries.map((entry) => {
+          const inner = (
+            <>
+              <Cover name={publication} issue={entry} />
+              <span className="mag-name">
+                <strong>{entry.title}</strong>
+                <span>
+                  {[entry.publisher, entry.date].filter(Boolean).join(" · ")}
+                </span>
+              </span>
+            </>
+          );
+          return (
+            <article key={entry.url}>
+              <MagazineAccess
+                publication={publication}
+                title={issueFile(entry)}
+                label={entry.title}
+                identifier={
+                  entry.archive ??
+                  entry.url.match(
+                    /^https:\/\/archive\.org\/details\/([^/?#]+)$/,
+                  )?.[1]
+                }
+                download={download}
+              />
+              {entry.sample ? (
+                <button
+                  className="mag-open"
+                  aria-label={"Read sample of " + entry.title}
+                  onClick={() => setSample(entry)}
+                >
+                  {inner}
+                </button>
+              ) : (
+                <a
+                  className="mag-open"
+                  aria-label={"Open " + entry.title}
+                  href={entry.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {inner}
+                </a>
               )}
-            </a>
-            <div>
-              <strong>{entry.title}</strong>
-              <p className="muted">
-                {[entry.publisher, entry.date].filter(Boolean).join(" · ")}
-              </p>
-              {entry.description && (
-                <details>
-                  <summary>Issue details</summary>
-                  <p>{entry.description}</p>
-                </details>
-              )}
-              <div className="mag-results-actions">
-                {follow && (
-                  <button onClick={() => follow(entry.title)}>Follow</button>
-                )}
-                {entry.sample ? (
-                  <button onClick={() => setSample(entry)}>Read sample</button>
-                ) : (
-                  <a href={entry.url} target="_blank" rel="noreferrer">
-                    View issue
-                  </a>
-                )}
-                {find && (
-                  <button
-                    onClick={() => {
-                      find(
-                        [
-                          entry.title,
-                          entry.date &&
-                          !entry.title.includes(entry.date.slice(0, 4))
-                            ? entry.date.slice(0, 4)
-                            : "",
-                        ]
-                          .join(" ")
-                          .trim()
-                          .slice(0, 120),
-                      );
-                      document
-                        .getElementById("mag-source-results")
-                        ?.scrollIntoView({ block: "start" });
-                    }}
-                  >
-                    Find releases
-                  </button>
-                )}
-              </div>
-            </div>
-          </article>
-        ))}
+            </article>
+          );
+        })}
       </div>
       {sample?.sample && (
         <SampleReader
@@ -136,44 +120,29 @@ export function CatalogueIssues({
   );
 }
 
-type Release = Results["items"][number];
-
-const normal = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/\.(pdf|epub|cbz|cbr)$/, "")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-
-function unique<T>(rows: T[], key: (row: T) => string) {
-  return Array.from(new Map(rows.map((row) => [key(row), row])).values());
-}
-
 export default function MagazineSearch({
-  follow,
+  open,
+  grid,
   admin,
   term,
   catalogue,
-  sources,
   setCatalogue,
-  setSources,
   genres,
   genre,
   genreOf,
 }: {
+  open: (name: string) => void;
+  grid: Grid;
   admin: boolean;
-  follow: (name: string) => void;
   term: string;
   catalogue: string;
-  sources: string;
   setCatalogue: (q: string) => void;
-  setSources: (q: string) => void;
   genres: string[];
   genre: string;
   genreOf: (title: string) => string;
 }) {
-  // One search asks every source; "Find releases" narrows the releases to one issue.
-  const releaseQuery = admin ? sources || catalogue : "";
+  // One search asks every source; issues offered by several are shown once.
+  const releaseQuery = admin ? catalogue : "";
   const google = useLookup<Entry[]>("catalogue/google", catalogue);
   const internet = useLookup<Entry[]>("catalogue/archive", catalogue);
   const indexed = useLookup<Results>("releases/prowlarr", releaseQuery);
@@ -182,49 +151,37 @@ export default function MagazineSearch({
     ...(catalogue ? [google, internet] : []),
     ...(releaseQuery ? [indexed, soulseek] : []),
   ];
-  const entries = unique(
-    catalogue ? [...(google.data ?? []), ...(internet.data ?? [])] : [],
-    (e) => normal(e.title) + "|" + e.date,
-  );
-  const releases = unique<Release>(
-    releaseQuery
-      ? [...(indexed.data?.items ?? []), ...(soulseek.data?.items ?? [])]
-      : [],
-    (r) => normal(r.title) + "|" + Math.round((r.size ?? 0) / 1048576),
-  );
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const cards = catalogue
+    ? searchCards(
+        catalogue,
+        [...(google.data ?? []), ...(internet.data ?? [])].filter((e) =>
+          hasWords(e.title, catalogue),
+        ),
+        (releaseQuery
+          ? [...(indexed.data?.items ?? []), ...(soulseek.data?.items ?? [])]
+          : []
+        ).filter((r) => hasWords(r.title, catalogue)),
+      )
+    : [];
   const searching = lookups.some((l) => l.isFetching);
-  const problems = Array.from(
-    new Set(
-      [
-        ...lookups.map((l) => l.error?.message),
-        ...(releaseQuery
-          ? [indexed.data?.warning, soulseek.data?.warning]
-          : []),
-      ].flatMap((m) => (m ? [magazineText(m)] : [])),
-    ),
-  );
+  const warnings = [indexed.data?.warning, soulseek.data?.warning];
+  const failed =
+    !!catalogue &&
+    (lookups.some((l) => l.error) ||
+      (!!releaseQuery && warnings.some(Boolean)));
   const shelves = Array.from(new Set([...genres, "Other"]))
     .filter((g) => !genre || g === genre)
-    .map((g) => ({
-      g,
-      entries: entries.filter((e) => genreOf(e.title) === g),
-      releases: releases.filter((r) => genreOf(r.title) === g),
-    }))
-    .filter((shelf) => shelf.entries.length || shelf.releases.length);
-  const total = shelves.reduce(
-    (n, shelf) => n + shelf.entries.length + shelf.releases.length,
-    0,
-  );
-  const active = !!(catalogue || sources);
+    .map((g) => ({ g, cards: cards.filter((c) => genreOf(c.name) === g) }))
+    .filter((shelf) => shelf.cards.length);
+  const total = shelves.reduce((n, shelf) => n + shelf.cards.length, 0);
+  const active = !!catalogue;
   return (
     <section className="mag-lookup">
       <div className="mag-results-actions">
         <button
           aria-pressed={active}
-          onClick={() => {
-            setCatalogue(active ? "" : term);
-            setSources("");
-          }}
+          onClick={() => setCatalogue(active ? "" : term)}
         >
           {active ? "Hide results" : "Search all sources"}
         </button>
@@ -238,43 +195,73 @@ export default function MagazineSearch({
           </span>
         )}
       </div>
-      {active && problems.length > 0 && (
+      {failed && !searching && (
         <p className="muted">
-          {problems.join(" ")}{" "}
-          <button
-            onClick={() =>
-              lookups.filter((l) => l.error).forEach((l) => l.refetch())
-            }
-          >
+          Some sources didn’t respond.{" "}
+          <button onClick={() => lookups.forEach((l) => l.refetch())}>
             Retry
           </button>
         </p>
       )}
       <div id="mag-source-results">
-        {sources && (
-          <p className="muted">Release matches for “{sources}” · Search only</p>
-        )}
-        {shelves.map((shelf) => (
-          <section key={shelf.g} aria-label={shelf.g + " results"}>
-            <h2>
-              {shelf.g}
-              <small>{shelf.entries.length + shelf.releases.length}</small>
-            </h2>
-            <CatalogueIssues
-              entries={shelf.entries}
-              follow={admin ? follow : undefined}
-              find={admin ? setSources : undefined}
-            />
-            {shelf.releases.map((row, index) => (
-              <div className="mag-release" key={index}>
-                <span>{row.title}</span>
-                {!!row.size && (
-                  <small>{(row.size / 1048576).toFixed(1)} MB</small>
+        {shelves.map((shelf) => {
+          const limited = shelf.cards.length > 10;
+          return (
+            <section key={shelf.g} aria-label={shelf.g + " results"}>
+              <h2>
+                {shelf.g}
+                <small>{shelf.cards.length}</small>
+                {limited && (
+                  <button
+                    className="mag-show-all"
+                    aria-expanded={!!expanded[shelf.g]}
+                    onClick={() =>
+                      setExpanded((p) => ({ ...p, [shelf.g]: !p[shelf.g] }))
+                    }
+                  >
+                    {expanded[shelf.g] ? "Show less" : "View all"}
+                  </button>
                 )}
+              </h2>
+              <div className="mag-grid mag-shelf" {...grid}>
+                {(limited && !expanded[shelf.g]
+                  ? shelf.cards.slice(0, 10)
+                  : shelf.cards
+                ).map((card) => {
+                  const label = [card.name, card.label]
+                    .filter(Boolean)
+                    .join(" ");
+                  return (
+                    <article key={card.key}>
+                      <MagazineAccess
+                        publication={card.name}
+                        title={card.file}
+                        label={label}
+                        identifier={card.identifier}
+                        genre={shelf.g}
+                        download={admin}
+                      />
+                      <button
+                        className="mag-open"
+                        aria-label={"View issues of " + label}
+                        onClick={() => open(card.name)}
+                      >
+                        <Cover
+                          name={card.name}
+                          issue={{ label: card.label, cover: card.cover }}
+                        />
+                        <span className="mag-name">
+                          <strong>{card.name}</strong>
+                          {card.label && <span>{card.label}</span>}
+                        </span>
+                      </button>
+                    </article>
+                  );
+                })}
               </div>
-            ))}
-          </section>
-        ))}
+            </section>
+          );
+        })}
       </div>
     </section>
   );

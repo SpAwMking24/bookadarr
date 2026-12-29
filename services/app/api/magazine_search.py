@@ -4,23 +4,29 @@ import asyncio
 import re
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Literal
+from urllib.parse import quote
 
 import httpx
 from bs4 import BeautifulSoup
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 
 from app.adapters.contracts import AdapterError
 from app.adapters.prowlarr import MagazineSearch
 from app.adapters.slskd import leaf_name
 from app.api.dependencies import Admin, CurrentUser, Database
 from app.api.metadata import google_books_key
-from app.db.models import SourceConnection
+from app.config import get_settings
+from app.db.models import MagazineSubscription, SourceConnection
 from app.domain import slskd_connection
 from app.domain.catalog_network import CatalogGateway
 from app.domain.magazine_cache import snapshot
+from app.domain.operations import transaction_lock
 from app.domain.prowlarr_network import prowlarr_call
+from app.jobs.queue import enqueue
 
 router = APIRouter(prefix="/magazines/search", include_in_schema=False)
 
@@ -369,7 +375,10 @@ def merge_issues(name, *sources):
         if not found:
             continue
         key, entry = found
+        page = re.fullmatch(r"https://archive\.org/details/([^/?#]+)", entry["url"])
+        entry["archive"] = page[1] if page else None
         kept = issues.setdefault(key, entry)
+        kept["archive"] = kept["archive"] or entry["archive"]
         for field in ("cover", "publisher", "description", "sample"):
             kept[field] = kept[field] or entry[field]
     return sorted(issues.values(), key=lambda row: (row["date"], row["title"]), reverse=True)
@@ -424,3 +433,141 @@ async def back_issues(name: str, user: CurrentUser, db: Database):
         snapshot("back:archive:" + phrase.casefold(), lambda: archive_issues(phrase)),
     )
     return merge_issues(name, google, internet)
+
+
+class IssueDownload(BaseModel):
+    publication: str = Field(min_length=2, max_length=100)
+    title: str = Field(default="", max_length=150)
+    identifier: str = Field(default="", max_length=156)
+    genre: str = Field(default="Other", max_length=40)
+
+
+def pdf_file(item, limit):
+    """Pick the PDF of a freely readable item, never a lending-library copy."""
+    if str(item.get("metadata", {}).get("access-restricted-item", "")).lower() == "true":
+        raise HTTPException(409, "The Internet Archive only lends this issue.")
+    files = [
+        f
+        for f in item.get("files", [])
+        if str(f.get("name", "")).lower().endswith(".pdf") and str(f.get("private")) != "true"
+    ]
+    if not files:
+        raise HTTPException(404, "The Internet Archive has no PDF of this issue.")
+    fits = [f for f in files if 0 < int(f.get("size") or 0) <= limit]
+    if not fits:
+        raise HTTPException(409, "This scan is larger than 250 MB.")
+    # An uploaded PDF keeps the page quality; derived copies are re-compressed.
+    return min(fits, key=lambda f: f.get("source") != "original")["name"]
+
+
+async def direct_issue(name, title, identifier):
+    """A PDF that needs no download client: the Internet Archive or the publisher."""
+    from app.api.magazines import ARCHIVES, LIMIT, archive, key
+
+    if identifier:
+        try:
+            async with httpx.AsyncClient(timeout=20) as client:
+                result = await client.get(f"https://archive.org/metadata/{identifier}")
+                result.raise_for_status()
+                file = pdf_file(result.json(), LIMIT)
+        except (httpx.HTTPError, TypeError, ValueError, KeyError, AttributeError) as exc:
+            raise HTTPException(502, "Internet Archive is unavailable. Try again later.") from exc
+        return {
+            "id": key(Path(name, title + ".pdf")),
+            "title": title,
+            "pdf": f"https://archive.org/download/{identifier}/{quote(file)}",
+        }
+    if name in ARCHIVES:
+        listing = await asyncio.to_thread(archive, name)
+        if not title and listing:
+            return max(listing, key=lambda i: i["title"])
+        return next((i for i in listing if i["title"] == title), None)
+    return None
+
+
+async def queue_issue(db, actor, name, title, genre):
+    """Ask the download sources for one issue, using the follow worker."""
+    from app.api.magazines import COMICS, COUNTRIES
+    from app.domain.magazine_torrents import defaults
+
+    if get_settings().recovery_mode or not get_settings().download_dispatch_enabled:
+        raise HTTPException(409, "Automatic downloads are disabled on this server.")
+    await transaction_lock(db, "magazine:" + name.lower())
+    row = await db.scalar(
+        select(MagazineSubscription)
+        .where(func.lower(MagazineSubscription.publication) == name.lower())
+        .with_for_update()
+    )
+    if row:
+        route = dict(row.torrent or {})
+        if not route:
+            raise HTTPException(409, "Unfollow this publisher feed to request single issues.")
+        if not title:
+            if not route.get("pending"):
+                row.next_check = datetime.now(UTC)
+        elif route.get("wanted") or route.get("pending"):
+            queued = route.get("queue", [])
+            if title != route.get("wanted") and title not in queued:
+                route["queue"] = [*queued, title][-50:]
+            row.torrent = route
+        else:
+            row.torrent = {**route, "wanted": title, "status": "Queued · " + title}
+            row.next_check = datetime.now(UTC)
+    else:
+        clients = await defaults(db, actor)
+        if not clients:
+            raise HTTPException(
+                409, "Enable a download source and test the default client and folder in Settings."
+            )
+        route = {
+            "actor": str(actor),
+            "clients": clients,
+            "mode": "once",
+            "genre": "Comics" if name in COMICS else genre.strip() or "Other",
+            "country": COUNTRIES.get(name, ""),
+            "archive": False,
+        }
+        if title:
+            route["wanted"] = title
+        db.add(
+            MagazineSubscription(
+                publication=name, last_issue=0, torrent=route, next_check=datetime.now(UTC)
+            )
+        )
+    await enqueue(db, "magazines.refresh", timestamp=int(time.time()), job_lock="magazines.refresh")
+    await db.commit()
+
+
+@router.post("/download")
+async def download_issue(body: IssueDownload, user: Admin, db: Database):
+    from app.api.magazines import save_issue
+
+    name, title = " ".join(body.publication.split()), body.title.strip()
+    if (
+        not re.fullmatch(r"[^\W_][\w .&'’!+()#-]{1,99}", name)
+        or name.endswith(".")
+        or len(name.encode()) > 255
+        or title.startswith(".")
+        or re.search(r"[\\/\x00-\x1f]", title)
+        or (body.identifier and not re.fullmatch(r"\w[\w.-]{0,155}", body.identifier, re.A))
+        or not re.fullmatch(r"[\w &'’-]{1,40}", body.genre)
+    ):
+        raise HTTPException(422, "This issue can't be saved under that name.")
+    actor = user.id
+    await db.rollback()
+    reason = None
+    try:
+        issue = await direct_issue(name, title, body.identifier if title else "")
+        if issue:
+            await asyncio.to_thread(save_issue, name, issue)
+            return {"state": "saved"}
+    except HTTPException as error:
+        if error.status_code == 503 or "already downloading" in str(error.detail):
+            raise
+        reason = error
+    # No free copy: fetch the same issue from the download sources instead.
+    try:
+        await queue_issue(db, actor, name, title, body.genre)
+    except HTTPException as error:
+        raise reason or error from None
+    return {"state": "queued"}

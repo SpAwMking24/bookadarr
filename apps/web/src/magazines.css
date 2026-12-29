@@ -16,6 +16,7 @@
   flex: 1;
   overflow-wrap: anywhere;
 }
+.app-shell .mag-shelf article a.mag-open,
 .app-shell .mag-shelf article button.mag-open {
   display: flex;
   flex-direction: column;
@@ -30,11 +31,13 @@
   border: 0;
   box-shadow: none;
   border-radius: 5px;
+  text-decoration: none;
 }
 .mag-shelf .mag-open:hover .mag-cover {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
+.mag-grid[data-size="list"].mag-shelf article a.mag-open,
 .mag-grid[data-size="list"].mag-shelf article button.mag-open {
   grid-column: 1/-1;
   display: grid;
@@ -292,32 +295,21 @@
     grid-template-columns: 40px 1fr auto;
   }
 }
-.mag-results-actions,
-.mag-release {
+.mag-results-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
 .mag-results-actions button,
-.mag-results-actions a,
 .mag-lookup p button {
   font-size: 13px;
   padding: 7px 11px;
   border-radius: 24px;
   min-height: 36px;
 }
-.mag-results-actions a {
-  color: var(--accent);
-}
 .mag-results-actions button[aria-pressed="true"] {
   border-color: var(--accent);
-}
-.mag-release {
-  justify-content: space-between;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 14px;
 }
 .mag-lookup {
   overflow-wrap: anywhere;
@@ -325,37 +317,107 @@
 #mag-source-results {
   scroll-margin-top: 86px;
 }
-#mag-source-results > p {
-  margin-top: 14px;
-}
-.mag-catalogue {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 365px), 1fr));
-  gap: 18px;
-}
-.mag-catalogue article {
-  display: grid;
-  grid-template-columns: clamp(76px, 18vw, 112px) minmax(0, 1fr);
-  align-items: start;
-  gap: 14px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
-}
-.mag-catalogue article p,
-.mag-catalogue summary {
-  font-size: 13px;
-  line-height: 1.55;
-  margin: 5px 0;
-}
-.mag-catalogue summary {
-  cursor: pointer;
-}
-.mag-catalogue .mag-results-actions {
-  margin-top: 9px;
-  gap: 4px;
-}
 .mag-year summary {
   cursor: pointer;
   padding: 10px 0;
   font-weight: 600;
+}
+
+/* The ebook cover button: centred on the cover, above it rather than inside it. */
+.mag-art {
+  position: relative;
+  width: 100%;
+}
+.mag-grid article {
+  position: relative;
+}
+.mag-access {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  aspect-ratio: 3/4;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  z-index: 2;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+article:hover .mag-access,
+article:focus-within > .mag-access,
+.mag-art:hover > .mag-access,
+.mag-art:focus-within > .mag-access,
+.mag-access:has(.cover-quick-status) {
+  opacity: 1;
+}
+article:hover .mag-access :is(button, a),
+article:focus-within > .mag-access :is(button, a),
+.mag-art:hover > .mag-access :is(button, a),
+.mag-art:focus-within > .mag-access :is(button, a),
+.mag-access:has(.cover-quick-status) :is(button, a) {
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .mag-access {
+    opacity: 1;
+  }
+  .mag-access :is(button, a) {
+    pointer-events: auto;
+  }
+}
+.mag-access .cover-quick-formats {
+  display: flex;
+  gap: 12px;
+}
+.mag-grid[data-size="list"] .mag-access .cover-quick-formats {
+  flex-direction: column;
+  gap: 4px;
+}
+.app-shell .magazines article .mag-access button,
+.mag-access .cover-quick-formats a {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 3px 10px #0007;
+}
+.mag-access .cover-quick-formats svg {
+  width: 18px;
+  height: 18px;
+}
+.app-shell .magazines article .mag-access .cover-quick-formats a {
+  background: #155b40;
+  color: #c7ffe1;
+  box-shadow: 0 3px 10px #0007;
+}
+.mag-access .cover-quick-status {
+  max-width: 90%;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #000c;
+  color: #fff;
+  font-size: 12px;
+  text-align: center;
+}
+.mag-grid[data-size="list"] .mag-access {
+  width: 54px;
+}
+/* Keep the ebook button look without its hover-on-book-cover visibility. */
+.mag-access.cover-quick-add {
+  visibility: visible;
+  inset: 0 0 auto 0;
+  padding: 0;
+  background: none;
+}
+.mag-grid[data-size="list"] .mag-access.cover-quick-add {
+  right: auto;
 }

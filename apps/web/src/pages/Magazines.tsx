@@ -1,24 +1,17 @@
-import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useEffect, useState, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import {
   useMutation,
   useQueries,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import {
-  BookOpen,
-  Download,
-  RefreshCw,
-  ArrowLeft,
-  Plus,
-  Check,
-} from "lucide-react";
+import { RefreshCw, ArrowLeft, Plus, Check } from "lucide-react";
 import { plainRequest } from "../api/readingApps";
-import { coverImage } from "../coverImages";
 import { Empty, Loading, Notice as Message } from "../components";
 import { magazineText as safe } from "../magazineText";
 import { FilterSearch } from "../components/SectionSearch";
+import MagazineAccess from "../components/MagazineAccess";
 import MagazineSearch, {
   CatalogueIssues,
   type Entry,
@@ -26,6 +19,8 @@ import MagazineSearch, {
 import MagazineGuide from "../components/MagazineGuide";
 import { areaLayout, useDisplayPreferences } from "../displayPreferences";
 import "../magazines.css";
+import Cover from "../components/MagazineCover";
+import { hasWords } from "../magazineResults";
 
 type Listing = {
   name: string;
@@ -48,6 +43,7 @@ type Subscription = {
   issues?: Issue[];
   mode?: string;
   status?: string;
+  wanted?: string[];
   checked_at?: string;
   error?: string;
 };
@@ -56,33 +52,6 @@ const archive = (name: string) =>
 const followUrl = (name: string) =>
   "/magazines/subscriptions/" + encodeURIComponent(name);
 const sort = new Intl.Collator("en", { numeric: true });
-function Cover({
-  issue,
-  name,
-}: {
-  issue?: { title?: string; label?: string; cover?: string };
-  name: string;
-}) {
-  return (
-    <span className="mag-cover">
-      <span className="earth-issue" aria-hidden="true">
-        <span>{name === "The Earth Observer" ? "NASA" : "MAGAZINE"}</span>
-        <strong>{name}</strong>
-        <span>{issue?.label || issue?.title}</span>
-      </span>
-      {issue?.cover && (
-        <img
-          key={issue.cover}
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          alt=""
-          src={coverImage(issue.cover)}
-          onError={(e) => (e.currentTarget.hidden = true)}
-        />
-      )}
-    </span>
-  );
-}
 function Notice({ error }: { error: Error | null }) {
   return error ? <Message error={new Error(safe(error.message))} /> : null;
 }
@@ -99,7 +68,6 @@ export default function Magazines({ admin }: { admin: boolean }) {
   const cache = useQueryClient();
   const [query, setQuery] = useState("");
   const [catalogue, setCatalogue] = useState("");
-  const [sources, setSources] = useState("");
   const [view, setView] = useState("Browse");
   const location = useLocation();
   const [publication, setPublication] = useState<string>(
@@ -205,7 +173,6 @@ export default function Magazines({ admin }: { admin: boolean }) {
   function clear(value = "") {
     setQuery(value);
     setCatalogue("");
-    setSources("");
   }
   function open(name: string) {
     setPublication(name);
@@ -258,56 +225,7 @@ export default function Magazines({ admin }: { admin: boolean }) {
       }
     },
   });
-  const save = useMutation({
-    mutationFn: (i: Issue) =>
-      i.indexed && !sub(i.publication)
-        ? plainRequest<void>(
-            followUrl(i.publication) +
-              "?mode=once&genre=Comics&issue=" +
-              encodeURIComponent(i.id),
-            { method: "PUT" },
-          )
-        : plainRequest<void>(
-            i.indexed
-              ? followUrl(i.publication) + "/issues/" + i.id
-              : archive(i.publication) + "/" + i.id,
-            { method: "POST" },
-          ),
-    onSuccess: () =>
-      Promise.all(
-        ["saved", "subscriptions"].map((key) =>
-          cache.invalidateQueries({ queryKey: ["magazines", key] }),
-        ),
-      ),
-  });
   // Fetches the latest issue without leaving the shelf.
-  const grab = useMutation({
-    mutationFn: ({
-      name,
-      category,
-      location,
-    }: {
-      name: string;
-      category: string;
-      location: string;
-    }) =>
-      plainRequest<void>(
-        followUrl(name) +
-          "?" +
-          new URLSearchParams({
-            mode: "once",
-            genre: category,
-            country: location,
-          }),
-        { method: "PUT" },
-      ),
-    onSuccess: () =>
-      Promise.all(
-        ["saved", "subscriptions"].map((key) =>
-          cache.invalidateQueries({ queryKey: ["magazines", key] }),
-        ),
-      ),
-  });
   const saved = new Map(shelf.data?.map((i) => [i.id, i]));
   const rows = new Map(saved);
   for (const i of [
@@ -377,17 +295,14 @@ export default function Magazines({ admin }: { admin: boolean }) {
     staleTime: 21600000,
     retry: false,
   });
+  const matches = (s: string) => hasWords(s, term);
   const previews =
     selected?.id && view === "Browse"
       ? [selected, ...(history.data ?? [])].filter(
           (x, i, a) =>
             a.findIndex(
               (y) => y.cover.split("/").pop() === x.cover.split("/").pop(),
-            ) === i &&
-            [publication, x.label]
-              .join(" ")
-              .toLowerCase()
-              .includes(term.toLowerCase()),
+            ) === i && matches([publication, x.label].join(" ")),
         )
       : [];
   const sub = (name: string) => follows.find((s) => s.publication === name);
@@ -420,7 +335,6 @@ export default function Magazines({ admin }: { admin: boolean }) {
   };
   const available = (i: Issue) =>
     view === "Browse" || (view === "Saved") === saved.has(i.id);
-  const matches = (s: string) => s.toLowerCase().includes(term.toLowerCase());
   const external =
     view === "Browse"
       ? Array.from(extra.get(active)?.values() ?? [])
@@ -445,6 +359,14 @@ export default function Magazines({ admin }: { admin: boolean }) {
         )
       : [];
   const years = Array.from(new Set(older.map((i) => i.year)));
+  // The archive icon lands on the back issues once they have loaded.
+  const [jump, setJump] = useState(false);
+  const backSection = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!jump || (!older.length && !back.isFetched)) return;
+    backSection.current?.scrollIntoView({ block: "start" });
+    setJump(false);
+  }, [jump, older.length, back.isFetched]);
   const [openYears, setOpenYears] = useState<Record<string, boolean>>({});
   const byTitle = new Map<string, Issue[]>();
   for (const i of rows.values()) {
@@ -592,7 +514,6 @@ export default function Magazines({ admin }: { admin: boolean }) {
           </p>
         )}
       <Notice error={shelf.error} />
-      <Notice error={save.error} />
       {admin && <Notice error={subscriptions.error} />}
       {guide === null && <Notice error={change.error} />}
       {term.length > 120 ? (
@@ -603,10 +524,9 @@ export default function Magazines({ admin }: { admin: boolean }) {
             admin={admin}
             term={term}
             catalogue={catalogue}
-            sources={sources}
             setCatalogue={setCatalogue}
-            setSources={setSources}
-            follow={follow}
+            open={open}
+            grid={grid}
             genres={genres}
             genre={publication ? "" : genre}
             genreOf={genreOf}
@@ -666,17 +586,19 @@ export default function Magazines({ admin }: { admin: boolean }) {
                       s = sub(name),
                       file = all.find((i) => saved.has(i.id)),
                       latest = all[0];
-                    const busy =
-                      (grab.isPending && grab.variables.name === name) ||
-                      (save.isPending && save.variables.publication === name);
-                    const failed =
-                      grab.variables?.name === name
-                        ? grab.error
-                        : save.variables?.publication === name
-                          ? save.error
-                          : null;
                     return (
                       <article key={name}>
+                        <MagazineAccess
+                          publication={name}
+                          title={file?.title ?? latest?.title ?? ""}
+                          label={name}
+                          genre={g}
+                          download={admin}
+                          backIssues={() => {
+                            open(name);
+                            setJump(true);
+                          }}
+                        />
                         <button
                           className="mag-open"
                           aria-label={"View issues of " + name}
@@ -697,48 +619,6 @@ export default function Magazines({ admin }: { admin: boolean }) {
                             )}
                           </span>
                         </button>
-                        {file ? (
-                          <div className="mag-links">
-                            <a
-                              href={"/api/magazines/" + file.id + "/file"}
-                              download={name + " " + file.title + ".pdf"}
-                              aria-label={"Download " + name}
-                            >
-                              <Download size={15} />
-                              Download
-                            </a>
-                          </div>
-                        ) : (
-                          admin &&
-                          !s && (
-                            <button
-                              aria-label={"Download " + name}
-                              disabled={
-                                busy ||
-                                grab.isPending ||
-                                save.isPending ||
-                                !shelf.data ||
-                                !subscriptions.data
-                              }
-                              onClick={() => {
-                                grab.reset();
-                                save.reset();
-                                if (latest) save.mutate(latest);
-                                else
-                                  grab.mutate({
-                                    name,
-                                    category: g,
-                                    location:
-                                      directory.data?.[name]?.country || "",
-                                  });
-                              }}
-                            >
-                              <Download size={15} />
-                              {busy ? "Adding…" : "Download"}
-                            </button>
-                          )
-                        )}
-                        {failed && <Notice error={failed} />}
                       </article>
                     );
                   },
@@ -777,7 +657,12 @@ export default function Magazines({ admin }: { admin: boolean }) {
               <h2>
                 Catalogue issues <small>{external.length}</small>
               </h2>
-              <CatalogueIssues entries={external} />
+              <CatalogueIssues
+                entries={external}
+                grid={grid}
+                publication={publication}
+                download={admin}
+              />
             </section>
           )}
           {current.length > 0 && (
@@ -787,47 +672,28 @@ export default function Magazines({ admin }: { admin: boolean }) {
           )}
           <div className="mag-grid" {...grid}>
             {current.map((i) => {
-              const url = "/api/magazines/" + i.id + "/file";
               return (
                 <article key={i.id} aria-label={publication + " " + i.title}>
-                  <Cover name={publication} issue={i} />
+                  <div className="mag-art">
+                    <Cover name={publication} issue={i} />
+                    <MagazineAccess
+                      publication={publication}
+                      title={i.title}
+                      label={publication + " " + i.title}
+                      genre={group(publication)}
+                      download={admin}
+                    />
+                  </div>
                   <div className="mag-name">
                     <strong>{i.title}</strong>
                     {i.label && <span>{i.label}</span>}
                   </div>
-                  {saved.has(i.id) ? (
-                    <div className="mag-links">
-                      <Link to={"/read/magazine/" + i.id}>
-                        <BookOpen size={15} />
-                        Read
-                      </Link>
-                      <a
-                        href={url}
-                        download={publication + " " + i.title + ".pdf"}
-                        aria-label={"Download " + publication + " " + i.title}
-                      >
-                        <Download size={15} />
-                      </a>
-                    </div>
-                  ) : admin ? (
-                    <button
-                      disabled={save.isPending || !shelf.data}
-                      onClick={() => save.mutate(i)}
-                    >
-                      <Download size={15} />
-                      {save.isPending && save.variables.id === i.id
-                        ? "Adding…"
-                        : "Add issue"}
-                    </button>
-                  ) : (
-                    <span className="muted">Not saved</span>
-                  )}
                 </article>
               );
             })}
           </div>
           {older.length > 0 && (
-            <section aria-label="Back issues">
+            <section aria-label="Back issues" ref={backSection}>
               <h2>
                 Back issues <small>{older.length}</small>
               </h2>
@@ -845,7 +711,14 @@ export default function Magazines({ admin }: { admin: boolean }) {
                     >
                       {year || "Undated"} <small>{rows.length}</small>
                     </summary>
-                    {shown && <CatalogueIssues entries={rows} />}
+                    {shown && (
+                      <CatalogueIssues
+                        entries={rows}
+                        grid={grid}
+                        publication={publication}
+                        download={admin}
+                      />
+                    )}
                   </details>
                 );
               })}
@@ -858,7 +731,6 @@ export default function Magazines({ admin }: { admin: boolean }) {
         !external.length &&
         !older.length &&
         !catalogue &&
-        !sources &&
         (loading ? (
           <Loading label="Finding issues…" />
         ) : !watching || view !== "Browse" ? (

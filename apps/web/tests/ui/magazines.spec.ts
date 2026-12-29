@@ -132,9 +132,11 @@ test("genre shelves rank publications, expand independently and preserve filters
     /cover-image\?size=320.*k6/,
   );
   await kitchen.click();
-  await expect(page.getByRole("button", { name: "Read sample" })).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "View issue", exact: true }),
+    page.getByRole("button", { name: /^Read sample of kitchen/i }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /^Open kitchen/i }).last(),
   ).toHaveAttribute("href", "https://archive.org/details/k5");
   await page.getByRole("button", { name: "Back to genres" }).click();
   await expect(home.getByRole("article")).toHaveCount(10);
@@ -157,15 +159,15 @@ test("genre shelves rank publications, expand independently and preserve filters
 });
 for (const role of ["admin", "viewer"]) {
   test(role + " downloads a magazine from its shelf card", async ({ page }) => {
-    const puts: string[] = [];
+    const asked: unknown[] = [];
     let done = false;
     await page.route("**/api/**", (route) => {
       const url = new URL(route.request().url());
       const path = decodeURIComponent(url.pathname);
-      if (route.request().method() === "PUT") {
-        puts.push(path + url.search);
+      if (path === "/api/magazines/search/download") {
+        asked.push(route.request().postDataJSON());
         done = true;
-        return route.fulfill({ status: 204 });
+        return route.fulfill({ json: { state: "saved" } });
       }
       const data: Record<string, unknown> = {
         "/api/auth/me": {
@@ -195,15 +197,21 @@ for (const role of ["admin", "viewer"]) {
     await page.goto("/magazines");
     await expect(page.getByRole("article")).toHaveCount(1);
     const button = page.getByRole("button", { name: "Download Kitchen" });
+    await page.getByRole("article").hover();
+    await expect(
+      page.getByRole("button", { name: "Back issues of Kitchen" }),
+    ).toBeVisible();
     if (role === "viewer") return await expect(button).toHaveCount(0);
     await button.click();
-    // The finished one-off subscription is gone; the card now offers the file.
+    // Once saved, the same button reads the issue in the built-in reader.
     await expect(
-      page.getByRole("link", { name: "Download Kitchen" }),
-    ).toHaveAttribute("href", "/api/magazines/new/file");
-    expect(puts).toEqual([
-      "/api/magazines/subscriptions/Kitchen?mode=once&genre=Food&country=",
+      page.getByRole("link", { name: "Read Kitchen" }),
+    ).toHaveAttribute("href", "/read/magazine/new");
+    expect(asked).toEqual([
+      { publication: "Kitchen", title: "", identifier: "", genre: "Food" },
     ]);
+    await page.getByRole("button", { name: "Back issues of Kitchen" }).click();
+    await expect(page.getByRole("heading", { name: "Kitchen" })).toBeVisible();
   });
 }
 for (const role of ["admin", "viewer"]) {
@@ -221,6 +229,7 @@ for (const role of ["admin", "viewer"]) {
       label: "Annual edition",
     };
     let saved = false;
+    let scanned = false;
     let torrent = false;
     let subscribed = false;
     const searches: string[] = [];
@@ -239,19 +248,18 @@ for (const role of ["admin", "viewer"]) {
         subscribed = route.request().method() === "PUT";
         return route.fulfill({ status: 204 });
       }
+      if (path === "/api/magazines/search/download") {
+        const body = route.request().postDataJSON();
+        if (body.identifier === "hs16") scanned = true;
+        else saved = body.title === "Issue 81";
+        return route.fulfill({ json: { state: "saved" } });
+      }
       // Opening a title loads its back issues; only typed searches are counted.
       if (
         path.includes("/magazines/search/") &&
         !path.includes("/search/issues/")
       )
         searches.push(path);
-      if (
-        path === "/api/magazines/archive/HackSpace/one" &&
-        route.request().method() === "POST"
-      ) {
-        saved = true;
-        return route.fulfill({ status: 204 });
-      }
       const data: Record<string, unknown> = {
         "/api/auth/me": {
           user: {
@@ -265,7 +273,19 @@ for (const role of ["admin", "viewer"]) {
         },
         "/api/setup/onboarding": { status: "completed" },
         "/api/requests": { items: [], total: 0 },
-        "/api/magazines": saved ? [item, other] : [other],
+        "/api/magazines": [
+          ...(saved ? [item] : []),
+          other,
+          ...(scanned
+            ? [
+                {
+                  id: "hs16",
+                  publication: "HackSpace",
+                  title: "2019-03",
+                },
+              ]
+            : []),
+        ],
         "/api/magazines/classification": {
           HackSpace: { country: "United Kingdom" },
           "NASA Spinoff": { country: "United States" },
@@ -419,15 +439,23 @@ for (const role of ["admin", "viewer"]) {
     await expect(page.getByRole("article")).toHaveCount(1);
     await open("NASA Spinoff").click();
     await expect(
-      page.getByRole("link", { name: "Read", exact: true }),
+      page.getByRole("link", { name: "Read NASA Spinoff 2026" }),
     ).toHaveAttribute("href", "/read/magazine/two");
     await back();
     await page.getByLabel("Genre", { exact: true }).selectOption("");
     await open("HackSpace").click();
     await expect(page.getByText("July 2017").last()).toBeVisible();
-    await expect(
-      page.getByRole("region", { name: "Back issues" }),
-    ).toContainText("Mar 2019 · Issue 16");
+    const back16 = page.getByRole("region", { name: "Back issues" });
+    await expect(back16).toContainText("Mar 2019 · Issue 16");
+    if (role === "admin") {
+      await back16.getByRole("button", { name: /^Download / }).click();
+      await expect(
+        back16.getByRole("link", { name: /^Read / }),
+      ).toHaveAttribute("href", "/read/magazine/hs16");
+    } else
+      await expect(
+        back16.getByRole("button", { name: /^Download / }),
+      ).toHaveCount(0);
     await expect(page.getByRole("article").first()).toContainText("Issue 81");
     const follow = page.getByRole("button", { name: "Follow", exact: true });
     if (role === "admin") {
@@ -450,28 +478,25 @@ for (const role of ["admin", "viewer"]) {
     const search = page.getByLabel("Search magazines and issues");
     await search.fill("Science");
     await search.press("Enter");
-    await expect(page.getByText("Science Archives")).toBeVisible();
-    await page.getByRole("button", { name: "Read sample" }).click();
-    await expect(
-      page.getByRole("dialog", { name: "Sample of Science Weekly" }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Close sample" }).click();
-    // One search asks every source and files the results under genres.
+    // One search asks every source and files the results under genres,
+    // in the same cards as the shelves.
+    const results = page.getByRole("region", { name: "Science results" });
+    await expect(results).toContainText("Science Archives");
+    await expect(results).toContainText("Science Weekly");
+    // The same issue offered by several sources is one card.
+    await expect(results.getByRole("article")).toHaveCount(2);
     expect(searches).toHaveLength(role === "admin" ? 4 : 2);
-    await expect(
-      page.getByRole("region", { name: "Science results" }),
-    ).toContainText("Science Archives");
     await expect(
       page.getByRole("heading", { name: /Google|Soulseek/ }),
     ).toHaveCount(0);
-    if (role === "admin") {
-      await page.getByRole("button", { name: "Find releases" }).first().click();
-      // The same release offered by two sources is listed once.
-      await expect(page.locator(".mag-release")).toHaveCount(1);
-    } else {
-      await expect(page.getByText("Find releases")).toHaveCount(0);
-      await expect(page.getByText("Search download sources")).toHaveCount(0);
-    }
+    await expect(
+      results.getByRole("button", { name: /^Download / }),
+    ).toHaveCount(role === "admin" ? 2 : 0);
+    // Titles missing any of the words are left out.
+    await search.fill("Science Weekly");
+    await search.press("Enter");
+    await expect(results.getByRole("article")).toHaveCount(1);
+    await expect(results).not.toContainText("Science Archives");
     await expect(page.getByText(/prowlarr/i)).toHaveCount(0);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
@@ -486,11 +511,13 @@ for (const role of ["admin", "viewer"]) {
     await expect(open("Beano")).toBeVisible();
     await expect(open("HackSpace")).toBeVisible();
     await open("HackSpace").click();
-    const button = page.getByRole("button", { name: "Add issue" }).first();
+    const button = page
+      .getByRole("button", { name: /^Download HackSpace/ })
+      .first();
     if (role === "admin") {
       await button.click();
       await expect(
-        page.getByRole("link", { name: "Read", exact: true }),
+        page.getByRole("link", { name: "Read HackSpace Issue 81" }),
       ).toBeVisible();
     } else await expect(button).toHaveCount(0);
     await back();

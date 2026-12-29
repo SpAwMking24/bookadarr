@@ -333,3 +333,40 @@ async def test_prowlarr_to_qbit_then_shared_shelf(client, admin, database, monke
     assert (await tick())["status"] == "Watching for new issues"
     assert submit.await_count == 1
     assert (await client.delete(path)).status_code == 204
+
+
+async def test_download_queues_issues_without_a_free_copy(client, admin, database, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from app.domain import magazine_torrents as mt
+
+    monkeypatch.setattr(mt, "defaults", AsyncMock(return_value={"torrent": "1"}))
+    path = "/api/magazines/search/download"
+    for title in ["2019-03", "2019-04", "2019-04"]:
+        response = await client.post(path, json={"publication": "Kitchen", "title": title})
+        assert response.json() == {"state": "queued"}, response.text
+    subscription = "/api/magazines/subscriptions"
+    assert (await client.get(subscription)).json()[0]["wanted"] == ["2019-03", "2019-04"]
+
+    # An issue nobody has moves behind the others instead of blocking them.
+    async def missing(*args):
+        raise HTTPException(404, "This issue is no longer available.")
+
+    monkeypatch.setattr(mt, "advance", missing)
+    await mt.refresh_torrents()
+    assert (await client.get(subscription)).json()[0]["wanted"] == ["2019-04", "2019-03"]
+
+    async def found(uid, lease, name, cursor, route):
+        return "Saved · " + route["wanted"], 20190401, 0
+
+    monkeypatch.setattr(mt, "advance", found)
+    async with database() as db, db.begin():
+        await db.execute(update(MagazineSubscription).values(next_check=datetime.now(UTC)))
+    await mt.refresh_torrents()
+    assert (await client.get(subscription)).json()[0]["wanted"] == ["2019-03"]
+    async with database() as db, db.begin():
+        await db.execute(update(MagazineSubscription).values(next_check=datetime.now(UTC)))
+    await mt.refresh_torrents()
+    assert (await client.get(subscription)).json() == []
+    bad = {"publication": "../etc", "title": "x"}
+    assert (await client.post(path, json=bad)).status_code == 422

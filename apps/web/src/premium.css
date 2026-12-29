@@ -31,7 +31,8 @@
   --glass-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
   --radius: 18px;
   --radius-sm: 10px;
-  --font-sans: "Lato", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans:
+    "Lato", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: var(--text);
   color-scheme: dark;
 }
@@ -75,8 +76,16 @@ body {
   font-family: var(--font-sans);
   background-color: var(--bg);
   background-image:
-    radial-gradient(60rem 36rem at 82% -10%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 62%),
-    radial-gradient(40rem 28rem at 12% 100%, color-mix(in srgb, var(--sand-700) 10%, transparent), transparent 65%);
+    radial-gradient(
+      60rem 36rem at 82% -10%,
+      color-mix(in srgb, var(--accent) 8%, transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      40rem 28rem at 12% 100%,
+      color-mix(in srgb, var(--sand-700) 10%, transparent),
+      transparent 65%
+    );
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
 }
@@ -138,7 +147,9 @@ label small {
 .application-release-dialog,
 dialog,
 [role="dialog"],
-details.panel:not(:where(.settings-section-body .panel, .book-dialog-content .panel)),
+details.panel:not(
+    :where(.settings-section-body .panel, .book-dialog-content .panel)
+  ),
 .recovery-panel,
 .source-table-scroll {
   background: var(--surface);
@@ -164,7 +175,9 @@ details.panel:not(:where(.settings-section-body .panel, .book-dialog-content .pa
 .request-row {
   padding: 16px 20px;
   margin-bottom: 12px;
-  transition: border-color 160ms, background 160ms;
+  transition:
+    border-color 160ms,
+    background 160ms;
 }
 .request-row:hover,
 .request-row:focus-within {
@@ -272,7 +285,9 @@ dialog::backdrop {
 nav a {
   color: var(--muted);
   border-radius: var(--radius-sm);
-  transition: background 150ms, color 150ms;
+  transition:
+    background 150ms,
+    color 150ms;
 }
 nav a:hover {
   background: var(--surface-2);
@@ -330,7 +345,10 @@ button {
   border: 1px solid var(--line);
   color: var(--text);
   font-weight: 600;
-  transition: background 150ms, border-color 150ms, transform 120ms;
+  transition:
+    background 150ms,
+    border-color 150ms,
+    transform 120ms;
 }
 button:hover {
   background: color-mix(in srgb, var(--surface-2) 72%, var(--accent) 16%);
@@ -474,7 +492,9 @@ a {
   z-index: 2;
 }
 .book-card .book-cover {
-  transition: transform 200ms, box-shadow 200ms;
+  transition:
+    transform 200ms,
+    box-shadow 200ms;
 }
 .book-card:hover .book-cover {
   transform: translateY(-5px);
@@ -613,7 +633,10 @@ a {
   font-weight: 700;
   text-decoration: none;
   box-shadow: none;
-  transition: background 150ms, border-color 150ms, color 150ms;
+  transition:
+    background 150ms,
+    border-color 150ms,
+    color 150ms;
 }
 .nn-pill-btn:hover,
 .nn-book-actions .quick-add-formats button:hover {
@@ -663,7 +686,9 @@ a {
   flex-shrink: 0;
   text-decoration: none;
   color: var(--muted);
-  transition: transform 200ms ease, color 150ms;
+  transition:
+    transform 200ms ease,
+    color 150ms;
 }
 .nn-carousel-item:hover {
   transform: translateY(-6px);
@@ -812,6 +837,19 @@ a {
   }
   [data-expanded-sidebar="true"] .sidebar nav a[data-label]::after {
     content: none;
+  }
+  /* Open sidebar: the request count follows the word, not the icon. */
+  [data-expanded-sidebar="true"] #main-navigation a[data-label="Downloads"] {
+    position: relative;
+  }
+  [data-expanded-sidebar="true"] #main-navigation .downloads-icon {
+    position: static;
+  }
+  [data-expanded-sidebar="true"] #main-navigation .downloads-icon .nav-count {
+    top: 50%;
+    left: auto;
+    right: 10px;
+    transform: translateY(-50%);
   }
   [data-expanded-sidebar="true"] .sidebar :is(.nav-theme, .sidebar-toggle) {
     justify-content: flex-start;
@@ -988,7 +1026,10 @@ a {
   font-size: 13px;
   font-weight: 700;
   text-decoration: none;
-  transition: background 150ms, filter 150ms, border-color 150ms;
+  transition:
+    background 150ms,
+    filter 150ms,
+    border-color 150ms;
 }
 .hero-button:hover {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -1017,7 +1058,9 @@ a {
   color: var(--accent);
   transform: rotate(45deg);
   margin-left: 4px;
-  transition: background 150ms, border-color 150ms;
+  transition:
+    background 150ms,
+    border-color 150ms;
 }
 .hero-diamond svg {
   transform: rotate(-45deg);
@@ -1127,7 +1170,9 @@ a {
   font-weight: 900;
   letter-spacing: 0.03em;
   box-shadow: 0 10px 22px rgba(0, 0, 0, 0.35);
-  transition: transform 180ms, border-color 180ms;
+  transition:
+    transform 180ms,
+    border-color 180ms;
 }
 .nn-author-photo {
   width: 100%;
@@ -1173,7 +1218,9 @@ a {
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 12px 26px rgba(0, 0, 0, 0.32);
-  transition: transform 180ms, box-shadow 180ms;
+  transition:
+    transform 180ms,
+    box-shadow 180ms;
 }
 .nn-genre-tile:hover {
   transform: translateY(-4px);
@@ -1222,7 +1269,9 @@ a {
   border-radius: 14px;
   border: 1px solid var(--line);
   background: var(--surface);
-  transition: border-color 150ms, background 150ms;
+  transition:
+    border-color 150ms,
+    background 150ms;
 }
 .result-row:hover {
   border-color: var(--accent);
@@ -1439,7 +1488,10 @@ a {
   color: var(--accent);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 150ms, color 150ms, transform 150ms;
+  transition:
+    background 150ms,
+    color 150ms,
+    transform 150ms;
 }
 .nn-book-heart:hover {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -1520,7 +1572,9 @@ a {
     white-space: nowrap;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 120ms, transform 120ms;
+    transition:
+      opacity 120ms,
+      transform 120ms;
     z-index: 50;
   }
   .sidebar nav a[data-label]:hover::after,
@@ -1597,7 +1651,10 @@ a {
   color: var(--accent);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 150ms, color 150ms, transform 150ms;
+  transition:
+    background 150ms,
+    color 150ms,
+    transform 150ms;
 }
 .nn-book-icon-btn:hover {
   background: color-mix(in srgb, var(--accent) 14%, transparent);

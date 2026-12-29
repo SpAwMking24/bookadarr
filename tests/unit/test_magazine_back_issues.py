@@ -1,4 +1,8 @@
-from app.api.magazine_search import merge_issues
+import pytest
+from fastapi import HTTPException
+
+from app.api.magazine_search import merge_issues, pdf_file
+from app.api.magazines import allowed
 
 
 def row(title, date="", cover="", sample=None, url=None):
@@ -24,6 +28,20 @@ def test_merges_sources_and_builds_consistent_titles():
     issues = merge_issues("Linux Format", google, archive)
     assert [i["title"] for i in issues] == ["Jul 2008", "Feb 2007 · Issue 89"]
     assert (issues[0]["cover"], issues[0]["sample"]) == ("c.jpg", "abc")
+
+
+def test_only_free_pdfs_are_downloaded():
+    files = [
+        {"name": "scan_text.pdf", "size": "10", "source": "derivative"},
+        {"name": "scan.pdf", "size": "20", "source": "original"},
+        {"name": "locked.pdf", "size": "5", "private": "true"},
+    ]
+    assert pdf_file({"files": files}, 100) == "scan.pdf"
+    assert pdf_file({"files": files}, 15) == "scan_text.pdf"
+    with pytest.raises(HTTPException, match="only lends"):
+        pdf_file({"metadata": {"access-restricted-item": "true"}, "files": files}, 100)
+    assert allowed("https://ia800.us.archive.org/1/items/x/x.pdf")
+    assert not allowed("https://archive.org.example.com/x.pdf")
 
 
 def test_title_date_beats_upload_date_and_books_are_left_out():

@@ -732,12 +732,18 @@ test("downloads show one status column and a bar only while transferring", async
     "4 active requests",
   );
   const badge = page.locator(".sidebar .nav-count");
-  const checkBadge = async () => {
+  const checkBadge = async (open = false) => {
     const count = (await badge.boundingBox())!;
     const icon = (await page.locator(".downloads-icon svg").boundingBox())!;
     expect(count.width).toBe(count.height);
     expect(count.x + count.width / 2).toBeGreaterThan(icon.x + icon.width);
-    expect(count.y).toBeLessThan(icon.y);
+    // Closed: on the icon's corner. Open: to the right of the word, level with it.
+    if (open) {
+      expect(count.x).toBeGreaterThan(icon.x + 100);
+      expect(
+        Math.abs(count.y + count.height / 2 - icon.y - icon.height / 2),
+      ).toBeLessThan(3);
+    } else expect(count.y).toBeLessThan(icon.y);
     await expect(badge).toHaveCSS("border-radius", "50%");
     await expect(badge).toBeInViewport({ ratio: 0.99 });
   };
@@ -749,8 +755,8 @@ test("downloads show one status column and a bar only while transferring", async
   await expect(library).toHaveCSS("font-size", "0px");
   await page.getByRole("button", { name: "Expand sidebar" }).click();
   await expect(library).toHaveCSS("font-size", "14px");
-  await expect(rail.locator(".brand span")).toBeVisible();
-  await checkBadge();
+  await expect(rail.locator(".brand span")).toHaveCount(0);
+  await checkBadge(true);
   await expect(page.locator(".workspace")).toHaveCSS("margin-left", "212px");
   await page.reload();
   const collapse = page.getByRole("button", { name: "Collapse sidebar" });

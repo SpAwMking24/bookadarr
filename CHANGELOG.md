@@ -1,5 +1,14 @@
 # Bookadarr build notes
 
+## 1.1.3 · 29 December 2026
+
+- Magazine search shows only titles containing every search word, as the same cover cards used on the shelves. The same issue from several sources appears once.
+- Every magazine has the ebook-style button on its cover: it downloads the issue, then opens it in the built-in reader. A second button jumps to back issues.
+- Back issues are listed by year from the Internet Archive and Google Books.
+- **Search all sources** files results under genres.
+- The Downloads count shows the real number of pending requests, beside the word when the sidebar is expanded. The sidebar wordmark is gone and the expand button is two arrows.
+- Scheduled book searches take the longest-waiting titles first, so queued books are no longer passed over.
+
 ## 1.1.2 · 29 December 2026
 
 - The desktop sidebar starts with icons only. Expand it below the logo or in Settings → Display to keep navigation labels visible on this device.

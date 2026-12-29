@@ -79,7 +79,12 @@ _transfer = Lock()
 
 def allowed(url):
     parts = urlsplit(url)
-    return parts.scheme == "https" and parts.netloc in HOSTS
+    # The Internet Archive serves files from numbered subdomains.
+    return parts.scheme == "https" and (
+        parts.netloc in HOSTS
+        or parts.netloc == "archive.org"
+        or parts.netloc.endswith(".archive.org")
+    )
 
 
 def publication_rows(name, page):
@@ -350,6 +355,11 @@ async def subscriptions(user: Admin, db: Database):
             "mode": (row.torrent or {}).get("mode", "latest"),
             "issues": (row.torrent or {}).get("issues", []),
             "status": (row.torrent or {}).get("status"),
+            "wanted": [
+                t
+                for t in [(row.torrent or {}).get("wanted"), *(row.torrent or {}).get("queue", [])]
+                if t
+            ],
         }
         for row in rows
     ]

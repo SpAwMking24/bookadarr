@@ -599,7 +599,15 @@ async def run(identifier):
         from app.domain import search_pressure
 
         due = [item for item in queue if item.next_check_at is None or item.next_check_at <= now]
-        due.sort(key=lambda item: item.state not in {"searching", "selecting"})
+        # Running searches finish first, then whoever has waited longest. Creation
+        # order let early books' retries starve the rest when only one fits a pass.
+        never = datetime.min.replace(tzinfo=UTC)
+        due.sort(
+            key=lambda item: (
+                item.state not in {"searching", "selecting"},
+                item.next_check_at or never,
+            )
+        )
         books = due[: search_pressure.block_size(BLOCK_SIZE, await search_pressure.factor())]
         # Revisit a due dual-format request from earlier versions without taking
         # a new book's search slot. Existing reservations prevent resubmission.

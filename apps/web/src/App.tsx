@@ -24,8 +24,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Podcast,
   Newspaper,
-  PanelLeftOpen,
-  PanelLeftClose,
+  ChevronsRight,
+  ChevronsLeft,
   Download,
   BookOpen,
   Compass,
@@ -466,14 +466,13 @@ function Shell({ auth }: { auth: Auth }) {
           >
             {mobileMenu ? "Close menu" : "Menu"}
           </button>
-          <NavLink to="/" className="brand">
+          <NavLink to="/" className="brand" aria-label="Bookadarr home">
             <img
               src="/assets/bookadarr-mark.png?v=4"
               width="40"
               height="40"
               alt=""
             />
-            <span>Bookadarr</span>
           </NavLink>
           <button
             type="button"
@@ -487,12 +486,9 @@ function Shell({ auth }: { auth: Auth }) {
             }
           >
             {expanded ? (
-              <>
-                <PanelLeftClose size={18} />
-                Collapse sidebar
-              </>
+              <ChevronsLeft size={18} />
             ) : (
-              <PanelLeftOpen size={18} />
+              <ChevronsRight size={18} />
             )}
           </button>
           <nav

@@ -543,13 +543,23 @@ async def refresh_torrents():
                     updated["issues"] = route["issues"]
                 if number > cursor or status.startswith(("Saved ·", "Already saved ·")):
                     updated.pop("pending", None)
-                    if updated.get("mode") == "once":
-                        await db.delete(row)
-                        continue
+                    queued = list(updated.pop("queue", []))
                     if updated.pop("wanted", None):
                         number = cursor
+                    if queued:
+                        updated["wanted"], delay = queued.pop(0), 0
+                        updated["queue"] = queued
+                    elif updated.get("mode") == "once":
+                        await db.delete(row)
+                        continue
                 row.torrent = updated
                 row.last_issue = number
+            elif row.torrent.get("queue") and not row.torrent.get("pending"):
+                # An issue nobody has must not hold up the ones queued behind it.
+                queued = [*row.torrent["queue"]]
+                if row.torrent.get("wanted"):
+                    queued.append(row.torrent["wanted"])
+                row.torrent = {**row.torrent, "wanted": queued.pop(0), "queue": queued}
             row.last_error = error
             row.checked_at = datetime.now(UTC)
             row.next_check = row.checked_at + timedelta(minutes=delay)

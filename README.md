@@ -14,9 +14,9 @@
 
 Search for a title, choose ebook or audio, and Bookadarr finds a matching release, downloads it and adds it to your library. Read, listen or save a copy for a journey. Each person in the household has their own shelves and progress.
 
-## What's new in 1.1.2
+## What's new in 1.1.3
 
-Browse ten picks per magazine genre, expand a shelf with **View all**, and read saved issues in the built-in reader. The opening animation now includes Magazines, and the desktop sidebar puts Settings at the bottom and the download count on the icon.
+Magazine search now matches every word and shows results as cover cards. One button on each cover downloads an issue and then reads it, and another opens the back issues. Queued books are searched in turn.
 
 **Magazines** groups titles by genre and country. Open a cover for issue history, follow a magazine or comic, or save one issue. All signed-in users can read the shared shelf. See [magazine titles, subscriptions, storage and access](docs/guide/magazines.md).
 

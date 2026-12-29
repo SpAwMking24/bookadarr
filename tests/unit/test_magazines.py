@@ -10,6 +10,21 @@ from app.api.dependencies import current_user
 from app.domain.magazine_torrents import import_pdf, issue_key
 
 
+@pytest.mark.asyncio
+async def test_saved_issue_finishes_before_search(tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from app.domain.magazine_torrents import advance
+
+    monkeypatch.setattr(mag, "ROOT", tmp_path)
+    folder = tmp_path / "Airgun World"
+    folder.mkdir()
+    (folder / "1986-08.pdf").write_bytes(b"%PDF-1.4")
+    route = {"actor": str(uuid4()), "wanted": "1986-08"}
+    result = await advance(None, None, "Airgun World", 42, route)
+    assert result == ("Already saved · 1986-08", 42, 30)
+
+
 def test_comic_history():
     image = '<img alt="Beano Magazine Issue 12/12/2026" data-src="https://www.newsstand.co.uk/issueimages/230x320/2831408.jpg">'
     issues = list(

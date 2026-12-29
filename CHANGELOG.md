@@ -2,6 +2,7 @@
 
 ## 1.1.5 · unreleased
 
+- Saved magazine cards show the issue on disk, not a failed search for another issue. Queued requests check for an existing copy before searching again.
 - The opening logo shows Ebook, Audiobook, Podcast and Magazine in turn, then reveals Bookadarr.
 
 ## 1.1.4 · 29 December 2026

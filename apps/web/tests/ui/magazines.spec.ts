@@ -677,6 +677,18 @@ test("a newsstand cover downloads its issue and then opens it", async ({
       "/api/magazines": asked.length
         ? [{ id: "jan", publication: "Airgun World", title: "2027-01" }]
         : [],
+      "/api/magazines/subscriptions": asked.length
+        ? [
+            {
+              publication: "Airgun World",
+              error: "This issue is no longer available.",
+              wanted: ["2027-02"],
+              issues: [
+                { id: "feb", publication: "Airgun World", title: "2027-02" },
+              ],
+            },
+          ]
+        : [],
       "/api/magazines/categories": {},
       "/api/magazines/classification": {},
       "/api/magazines/discovery": ["Sport"],
@@ -704,6 +716,22 @@ test("a newsstand cover downloads its issue and then opens it", async ({
     page.getByRole("link", { name: "Open Airgun World JAN 27" }),
   ).toHaveAttribute("href", "/read/magazine/jan");
   expect(asked.map((body) => body.title)).toEqual(["2027-01"]);
+  await expect(
+    page.getByText("Last search found no matching download."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Back to genres" }).click();
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
+  const card = page
+    .locator("article")
+    .filter({ hasText: "Airgun World" })
+    .first();
+  await expect(card).toContainText("2027-01");
+  await expect(card).not.toContainText(
+    /2027-02|no longer available|last search/i,
+  );
+  await expect(
+    card.getByRole("link", { name: "Read Airgun World" }),
+  ).toHaveAttribute("href", "/read/magazine/jan");
 });
 test("a queued issue shows the ebook animation and is listed in Downloads", async ({
   page,

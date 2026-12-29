@@ -328,6 +328,12 @@ async def advance(uid, lease, name, cursor, route):
     actor = UUID(route["actor"])
     pending = route.get("pending")
     wanted = route.get("wanted")
+    # A copy can arrive between retries. Finish the exact request without
+    # another search, but never abandon a transfer already being tracked.
+    if wanted and not pending:
+        held = await asyncio.to_thread(magazines.shelf)
+        if any(p.parent.name.lower() == name.lower() and p.stem == wanted for p in held.values()):
+            return "Already saved · " + wanted, cursor, 30
     if pending and pending.get("client") == "slskd":
         return await magazine_soulseek.observe(uid, lease, name, cursor, route, actor)
     if not pending and route.get("archive") and not wanted:

@@ -56,6 +56,8 @@ function Notice({ error }: { error: Error | null }) {
   return error ? <Message error={new Error(safe(error.message))} /> : null;
 }
 function status(s: Subscription) {
+  if (s.error === "This issue is no longer available.")
+    return "Last search found no matching download.";
   return s.error
     ? safe(s.error)
     : s.status
@@ -463,7 +465,7 @@ export default function Magazines({ admin }: { admin: boolean }) {
           <RefreshCw size={17} />
         </button>
       </header>
-      {watching && (
+      {watching && view !== "Saved" && (
         <p role="status" className="muted">
           {status(watching)}
         </p>
@@ -581,14 +583,16 @@ export default function Magazines({ admin }: { admin: boolean }) {
               >
                 {(limited && !expanded[g] ? books.slice(0, 10) : books).map(
                   ({ name, all }) => {
+                    const file = all.find((i) => saved.has(i.id));
                     const issue =
-                        view === "Browse" &&
-                        !publishers.includes(name) &&
-                        listings.has(name)
-                          ? { ...listings.get(name)!, title: "" }
-                          : (all[0] ?? { ...listings.get(name), title: "" }),
+                        view === "Saved" && file
+                          ? file
+                          : view === "Browse" &&
+                              !publishers.includes(name) &&
+                              listings.has(name)
+                            ? { ...listings.get(name)!, title: "" }
+                            : (all[0] ?? { ...listings.get(name), title: "" }),
                       s = sub(name),
-                      file = all.find((i) => saved.has(i.id)),
                       latest = all[0];
                     return (
                       <article key={name}>
@@ -618,7 +622,7 @@ export default function Magazines({ admin }: { admin: boolean }) {
                                   : issue.title}
                               </span>
                             )}
-                            {s && (
+                            {s && view !== "Saved" && !(file && s.error) && (
                               <span className="mag-watch">{status(s)}</span>
                             )}
                           </span>

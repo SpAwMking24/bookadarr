@@ -22,7 +22,12 @@ import {
   saveReadingProgress,
 } from "../api/reader";
 import { Loading } from "../components";
-import { magazineBook, magazineInfo } from "../api/magazineReader";
+import {
+  magazineBook,
+  magazineInfo,
+  magazinePage,
+} from "../api/magazineReader";
+import { swipePages } from "../api/magazineSwipe";
 import type { ReaderBook } from "../api/reader";
 import "../reader.css";
 
@@ -157,6 +162,8 @@ interface CurlBox {
 
 interface CurlPreview {
   html: string;
+  /** Set when the revealed page is a different document (magazines). */
+  nextHtml?: string;
   /** Visible page window inside the reader stage. */
   win: { left: number; width: number };
   /** The page being turned, in stage coordinates. */
@@ -263,7 +270,10 @@ function PageCurlEdges({
       return tween(dir, p, 0, end);
     }
     const turn = () => (dir === 1 ? next() : prev());
-    if (reduced) return turn();
+    if (reduced) {
+      turn();
+      return end();
+    }
     tween(dir, p, 1, () => {
       turn();
       setCurl({ dir, p: 1, fading: true });
@@ -366,7 +376,11 @@ function PageCurlEdges({
                 : `inset(0 ${fold}% 0 0)`,
           }}
         >
-          <CurlPage html={preview.html} win={preview.win} box={preview.next} />
+          <CurlPage
+            html={preview.nextHtml ?? preview.html}
+            win={preview.win}
+            box={preview.next}
+          />
         </div>
       )}
       {curl && preview && (
@@ -454,6 +468,7 @@ export default function EbookReader({
     chapter: string | null;
   } | null>(null);
   const saveTimerRef = useRef<number | null>(null);
+  const pageRef = useRef(1);
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
 
@@ -560,6 +575,14 @@ export default function EbookReader({
         mount.appendChild(view);
         viewRef.current = view;
 
+        // The fixed-page renderer has no swipe of its own.
+        const turn = (dir: 1 | -1) => {
+          const page = pageRef.current + dir;
+          if (!pages || page < 1 || page > pages) return null;
+          return dir === 1 ? view.next() : view.prev();
+        };
+        if (pages) swipePages(view, view, turn);
+
         const onRelocate = (event: Event) => {
           const detail = (event as CustomEvent<FoliateRelocateDetail>).detail;
           if (!detail || fixed) return;
@@ -598,6 +621,13 @@ export default function EbookReader({
               return;
             }
             setRenderError(null);
+            pageRef.current = detail.index + 1;
+            swipePages(doc.documentElement, view, turn);
+            // Have the neighbouring pages ready for the page turn.
+            for (const near of [detail.index, detail.index + 2]) {
+              if (near >= 1 && near <= pages)
+                new Image().src = magazinePage(assetId, near);
+            }
             setChapter("Page " + (detail.index + 1) + " of " + pages);
             setActiveHref("page-" + (detail.index + 1));
             setFraction(pages === 1 ? 1 : detail.index / (pages - 1));
@@ -825,6 +855,29 @@ export default function EbookReader({
             // Copy the current chapter and shift it one page, so the turn
             // reveals the real next page. At a chapter end there is no copy.
             const renderer = viewRef.current?.renderer;
+            const pages = book.data?.pages;
+            if (pages) {
+              const frame =
+                renderer?.getContents?.()[0]?.doc?.defaultView?.frameElement;
+              if (!frame) return null;
+              const box = frame.getBoundingClientRect();
+              const here = {
+                left: box.left - origin.left,
+                top: box.top - origin.top,
+                width: box.width,
+                height: box.height,
+              };
+              const near = pageRef.current + dir;
+              const sheet = (page: number) =>
+                `<!doctype html><body style="margin:0"><img alt="" src="${magazinePage(assetId, page)}" style="display:block;width:100%;height:100%;object-fit:contain">`;
+              return {
+                html: sheet(pageRef.current),
+                nextHtml: near >= 1 && near <= pages ? sheet(near) : undefined,
+                win: { left: 0, width: origin.width },
+                here,
+                next: near >= 1 && near <= pages ? here : null,
+              };
+            }
             const doc = renderer?.getContents?.()[0]?.doc;
             const frame = doc?.defaultView?.frameElement;
             const { size, start, viewSize } = renderer ?? {};

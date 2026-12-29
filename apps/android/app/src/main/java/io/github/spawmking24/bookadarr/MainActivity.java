@@ -121,6 +121,8 @@ public class MainActivity extends Activity {
                         String scheme = String.valueOf(request.getUrl().getScheme());
                         // Sign-in pages (OpenID Connect, Plex) redirect and must stay in the app.
                         if (scheme.equals("http") || scheme.equals("https")) return false;
+                        // The readers draw pages in frames from blob: addresses.
+                        if (!request.isForMainFrame() || scheme.equals("blob")) return false;
                         openOutside(request.getUrl());
                         return true;
                     }

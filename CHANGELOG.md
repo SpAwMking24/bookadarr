@@ -2,6 +2,9 @@
 
 ## 1.1.4 · unreleased
 
+- Magazine pages turn like ebooks: swipe to slide, or Paper curl showing the next page.
+- The paper curl no longer stays on screen when reduced motion is on.
+- Magazines open in the Android app instead of showing 'No app can open this link'. The updated app fixes the same for the built-in readers.
 - Magazines in Downloads sit in the same table as books, with the same columns, date added and cancel button.
 - Downloads uses the same status words for magazines as for ebooks, no longer lists anything already in the library, and no longer names the service a download comes from.
 - Magazine issues in PDF, CBZ, CBR, EPUB, MOBI and similar formats, from any source, open in the built-in reader.

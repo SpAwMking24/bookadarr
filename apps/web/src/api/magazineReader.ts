@@ -43,24 +43,16 @@ export async function magazineInfo(
   };
 }
 
+export const magazinePage = (id: string, page: number) =>
+  `/api/magazines/${encodeURIComponent(id)}/pages/${page}`;
+
 // Use Foliate's fixed-layout book interface. Only the open page needs a full image.
 export function magazineBook(id: string, pages: number) {
-  const urls = new Map<number, string>();
   const sections = Array.from({ length: pages }, (_, i) => ({
     id: "page-" + (i + 1),
     size: 1,
-    load: () => {
-      const existing = urls.get(i);
-      if (existing) return existing;
-      const src = new URL(
-        `/api/magazines/${encodeURIComponent(id)}/pages/${i + 1}`,
-        window.location.origin,
-      );
-      const html = `<!doctype html><body style="margin:0"><img style="display:block" alt="Page ${i + 1}" src="${src.href}">`;
-      const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-      urls.set(i, url);
-      return url;
-    },
+    // A normal address: the Android app hands blob: pages to another app.
+    load: () => `/api/magazines/${encodeURIComponent(id)}/view/${i + 1}`,
   }));
   return {
     sections,
@@ -71,9 +63,6 @@ export function magazineBook(id: string, pages: number) {
     }),
     splitTOCHref: (href: string) => [href, null],
     getTOCFragment: (doc: Document) => doc.documentElement,
-    destroy: () => {
-      for (const url of urls.values()) URL.revokeObjectURL(url);
-      urls.clear();
-    },
+    destroy: () => {},
   };
 }

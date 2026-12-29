@@ -19,7 +19,7 @@ from uuid import UUID
 import httpx
 from bs4 import BeautifulSoup
 from fastapi import APIRouter, HTTPException, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy import func, select
 
 from app.api.dependencies import Admin, CurrentUser, Database
@@ -724,6 +724,18 @@ def reader_issue(uid):
 def reader(uid: str, user: CurrentUser):
     path, pages = reader_issue(uid)
     return {"publication": path.parent.name, "title": path.stem, "pages": pages}
+
+
+@router.get("/{uid}/view/{number}")
+def reader_view(uid: str, number: int, user: CurrentUser):
+    """One page as a document, which the reader shows in a frame."""
+    _, pages = reader_issue(uid)
+    if not 1 <= number <= pages:
+        raise HTTPException(404, "Page not found.")
+    return HTMLResponse(
+        '<!doctype html><body style="margin:0">'
+        f'<img style="display:block" alt="Page {number}" src="../pages/{number}">'
+    )
 
 
 @router.get("/{uid}/pages/{number}")

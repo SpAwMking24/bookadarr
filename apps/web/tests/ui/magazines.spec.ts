@@ -7,6 +7,11 @@ test("magazine pages use the built-in reader and resume locally", async ({
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     calls.push(path);
+    if (path.includes("/two/view/"))
+      return route.fulfill({
+        contentType: "text/html",
+        body: '<!doctype html><body style="margin:0"><img alt="Page" src="../pages/1">',
+      });
     if (path.includes("/two/pages/"))
       return route.fulfill({
         contentType: "image/svg+xml",
@@ -51,9 +56,114 @@ test("magazine pages use the built-in reader and resume locally", async ({
   await page.getByRole("button", { name: "Table of contents" }).click();
   await page.getByRole("button", { name: "Page 3", exact: true }).click();
   await expect(page.getByText("Page 3 of 3")).toBeVisible();
+  // Pages are ordinary addresses, which the Android app keeps to itself.
+  expect(page.frames().some((f) => f.url().endsWith("/two/view/3"))).toBe(true);
+  expect(page.frames().some((f) => f.url().startsWith("blob:"))).toBe(false);
   await page.getByRole("link", { name: "Back to magazines" }).click();
   await expect(page.getByRole("heading", { name: "Beano" })).toBeVisible();
   expect(calls.some((p) => p.includes("/reader/assets/"))).toBe(false);
+});
+test.describe("magazine page turns", () => {
+  test.use({
+    hasTouch: true,
+    reducedMotion: "no-preference",
+  });
+  test("curl shows the next page and a swipe turns it", async ({ page }) => {
+    await page.route("**/api/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.includes("/two/view/"))
+        return route.fulfill({
+          contentType: "text/html",
+          body: '<!doctype html><body style="margin:0"><img alt="Page" src="../pages/1">',
+        });
+      if (path.includes("/two/pages/"))
+        return route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="teal"/></svg>',
+        });
+      const data: Record<string, unknown> = {
+        "/api/auth/me": {
+          user: {
+            id: "reader",
+            role: "viewer",
+            display_name: "Reader",
+            onboarding_status: "complete",
+            permissions: [],
+          },
+          csrf_token: "test",
+        },
+        "/api/setup/onboarding": { status: "completed" },
+        "/api/requests": { items: [], total: 0 },
+        "/api/magazines/two/reader": {
+          publication: "Beano",
+          title: "Issue 12",
+          pages: 3,
+        },
+        "/api/magazines": [
+          { id: "two", publication: "Beano", title: "Issue 12" },
+        ],
+        "/api/magazines/categories": {},
+        "/api/magazines/classification": {},
+      };
+      return route.fulfill({ json: data[path] ?? [] });
+    });
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        "dewarr:ebook-reader-prefs:v1",
+        JSON.stringify({ curl: true }),
+      ),
+    );
+    await page.goto("/read/magazine/two");
+    await page.locator(".opening-logo").click(); // skip the intro
+    await expect(page.getByText("Page 1 of 3")).toBeVisible();
+
+    const edge = await page
+      .locator(".ebook-reader-curl-edge.next")
+      .boundingBox();
+    const y = edge!.y + edge!.height / 2;
+    await page.mouse.move(edge!.x + edge!.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(edge!.x - 150, y, { steps: 8 });
+    await expect(
+      page.locator(".ebook-reader-curl-preview iframe"),
+    ).toHaveAttribute("srcdoc", /two\/pages\/2/);
+    await expect(
+      page.locator(".ebook-reader-curl-ghost iframe"),
+    ).toHaveAttribute("srcdoc", /two\/pages\/1/);
+    await page.mouse.up();
+    await expect(page.getByText("Page 2 of 3")).toBeVisible();
+    await expect(page.locator(".ebook-reader-curl")).toHaveCount(0);
+
+    const stage = await page.locator(".ebook-reader-canvas").boundingBox();
+    const touch = await page.context().newCDPSession(page);
+    const swipe = async (from: number, to: number) => {
+      const at = (x: number) => [
+        { x: stage!.x + stage!.width * x, y: stage!.y + stage!.height / 2 },
+      ];
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: at(from),
+      });
+      for (let i = 1; i <= 5; i++)
+        await touch.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: at(from + ((to - from) * i) / 5),
+        });
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    };
+    await swipe(0.7, 0.3);
+    await expect(page.getByText("Page 3 of 3")).toBeVisible();
+    // Nothing past the last page.
+    await page.waitForTimeout(500);
+    await swipe(0.7, 0.3);
+    await page.waitForTimeout(500);
+    await expect(page.getByText("Page 3 of 3")).toBeVisible();
+    await swipe(0.3, 0.7);
+    await expect(page.getByText("Page 2 of 3")).toBeVisible();
+  });
 });
 test("genre shelves rank publications, expand independently and preserve filters", async ({
   page,

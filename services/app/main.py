@@ -1,4 +1,5 @@
 import logging
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from time import perf_counter
@@ -155,6 +156,13 @@ def create_app() -> FastAPI:
             "media-src 'self' blob: https://audio-ssl.itunes.apple.com; "
             "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         )
+        if re.fullmatch(r"/api/magazines/[\w-]+/view/\d+", request.url.path):
+            # The magazine reader frames its own pages.
+            response.headers["X-Frame-Options"] = "SAMEORIGIN"
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; "
+                "frame-ancestors 'self'"
+            )
         if request.url.path.startswith("/api"):
             response.headers.setdefault("Cache-Control", "no-store")
         return response

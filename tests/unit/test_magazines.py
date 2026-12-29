@@ -45,6 +45,7 @@ def test_cbz_pages(tmp_path, monkeypatch):
         uid = next(iter(mag.shelf()))
         assert mag.reader(uid, None)["pages"] == 3
         assert mag.reader_page(uid, 2, None).body.startswith(b"\xff\xd8")
+        assert b'src="../pages/2"' in mag.reader_view(uid, 2, None).body
         with pytest.raises(mag.HTTPException) as err:
             mag.reader_page(uid, 4, None)
         assert err.value.status_code == 404

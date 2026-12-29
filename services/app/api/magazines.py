@@ -27,6 +27,7 @@ from app.config import get_settings
 from app.db.models import MagazineSubscription
 from app.domain.magazine_cache import snapshot
 from app.domain.operations import transaction_lock
+from app.importing.magazine_pdf import READABLE, write_pdf
 from app.jobs.queue import enqueue
 
 router = APIRouter(prefix="/magazines", tags=["magazines"], include_in_schema=False)
@@ -342,6 +343,60 @@ async def discover(name: str, user: CurrentUser, db: Database):
     return rows
 
 
+@router.get("/downloads")
+async def downloads(user: Admin, db: Database):
+    """Magazine issues being fetched, and those saved in the last month, for Downloads."""
+    items = []
+    for row in await db.scalars(select(MagazineSubscription)):
+        route = row.torrent or {}
+        pending = route.get("pending")
+        wanted = [t for t in [route.get("wanted"), *route.get("queue", [])] if t]
+        current = pending["title"] if pending else next(iter(wanted), None)
+        if not current and route.get("mode") == "once":
+            current = ""
+        titles = list(dict.fromkeys([t for t in [current, *wanted] if t is not None]))
+        status = str(route.get("status") or "")
+        # A paused search is only waiting its turn, not a failure.
+        paused = "paused" in (row.last_error or "").lower()
+        for index, title in enumerate(titles):
+            active = index == 0
+            percent = re.search(r"Downloading · (\d+)%", status) if active else None
+            items.append(
+                {
+                    "publication": row.publication,
+                    "title": title,
+                    "state": "failed"
+                    if active and row.last_error and not paused and not pending
+                    else "downloading"
+                    if active and pending
+                    else "queued",
+                    "progress": int(percent[1]) / 100 if percent and pending else None,
+                    "message": row.last_error if active else None,
+                    "id": None,
+                    "date": None,
+                }
+            )
+    try:
+        saved = [(path.stat().st_mtime, uid, path) for uid, path in shelf().items()]
+    except OSError:
+        saved = []
+    for modified, uid, path in sorted(saved, key=lambda item: item[0], reverse=True)[:50]:
+        if modified < time.time() - 30 * 86400:
+            break
+        items.append(
+            {
+                "publication": path.parent.name,
+                "title": path.stem,
+                "state": "saved",
+                "progress": 1,
+                "message": None,
+                "id": uid,
+                "date": datetime.fromtimestamp(modified, UTC),
+            }
+        )
+    return items
+
+
 @router.get("/subscriptions")
 async def subscriptions(user: Admin, db: Database):
     rows = await db.scalars(select(MagazineSubscription))
@@ -402,8 +457,10 @@ async def subscribe(
                 name = "Beano"
             if name in COMICS:
                 genre = "Comics"
+            from app.domain.magazine_soulseek import settings as soulseek
+
             clients = await defaults(db, user.id)
-            if not clients and name not in ARCHIVES:
+            if not clients and name not in ARCHIVES and not await soulseek(db):
                 raise HTTPException(
                     409,
                     "Enable a download source and test the default client and folder in Settings.",
@@ -496,7 +553,7 @@ async def unsubscribe(name: str, user: Admin, db: Database):
     await db.commit()
 
 
-def download(url, output):
+def download(url, output, *, pdf=True):
     deadline = time.monotonic() + 180
     with httpx.Client(timeout=20) as client:
         for _ in range(5):
@@ -512,11 +569,11 @@ def download(url, output):
                 for chunk in response.iter_bytes(65536):
                     if output.tell() + len(chunk) > LIMIT or time.monotonic() > deadline:
                         raise ValueError
-                    if not output.tell() and not chunk.startswith(b"%PDF-"):
+                    if pdf and not output.tell() and not chunk.startswith(b"%PDF-"):
                         raise ValueError
                     output.write(chunk)
                 output.seek(max(0, output.tell() - 4096))
-                if b"%%EOF" not in output.read():
+                if pdf and b"%%EOF" not in output.read():
                     raise ValueError
                 return
     raise ValueError
@@ -547,15 +604,21 @@ def save_issue(name, issue, *, copy_pdf=None):
             raise HTTPException(409, "Not enough free space to save a magazine.")
         target = folder / (issue["title"] + ".pdf")
         with NamedTemporaryFile(dir=folder) as tmp:
+            suffix = "" if copy_pdf else Path(urlsplit(issue["pdf"]).path).suffix.lower()
             if copy_pdf:
                 copy_pdf(tmp)
+            elif suffix != ".pdf" and suffix in READABLE:
+                with NamedTemporaryFile() as raw:
+                    download(issue["pdf"], raw, pdf=False)
+                    raw.flush()
+                    write_pdf(raw.fileno(), suffix, tmp)
             else:
                 download(issue["pdf"], tmp)
             tmp.flush()
             target.hardlink_to(tmp.name)
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(
-            502, "Could not download a complete PDF up to 250 MB. Try again."
+            502, "Could not download a complete copy up to 250 MB. Try again."
         ) from exc
     except OSError as exc:
         raise HTTPException(

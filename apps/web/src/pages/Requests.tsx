@@ -1,4 +1,5 @@
 import SectionSearch from "../components/SectionSearch";
+import MagazineDownloads from "./MagazineDownloads";
 import { Search } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -64,6 +65,9 @@ export default function Requests({
         </form>
       </SectionSearch>
       <Suspense fallback={<ContentSkeleton />}>
+        {admin && (
+          <MagazineDownloads filter={status} q={params.get("q") || ""} />
+        )}
         <SavedRequests
           canManage={canRequest}
           admin={admin}

@@ -232,7 +232,11 @@ export default function MagazineSearch({
                       >
                         <Cover
                           name={card.name}
-                          issue={{ label: card.label, cover: card.cover }}
+                          issue={{
+                            label: card.label,
+                            cover: card.cover,
+                            file: card.file,
+                          }}
                         />
                         <span className="mag-name">
                           <strong>{card.name}</strong>

@@ -4,8 +4,6 @@ import asyncio
 import calendar
 import os
 import re
-import subprocess
-import sys
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -29,8 +27,12 @@ from app.domain.prowlarr_network import background_pause, prowlarr_call
 from app.domain.release_profiles import profile_snapshot
 from app.domain.source_network import check_actor
 from app.importing.filesystem import beneath, directory, enumerate_files
+from app.importing.magazine_pdf import preference, readable, write_pdf
 from app.importing.storage import import_sources
 from app.security import decrypt_secrets
+
+# Minutes to wait after each search in a row that brought nothing.
+BACK_OFF = (30, 120, 360, 1440)
 
 
 def words(text):
@@ -47,7 +49,8 @@ def issue_key(name, title):
         return None
     tail = text[len(prefix) :]
     tail = tail.removeprefix("magazine ")
-    tail = re.sub(r"(?: (?:pdf|cbz|english|digital|retail|truepdf|true pdf))+$", "", tail)
+    noise = "pdf|cbz|cbr|epub|azw3|azw|mobi|fb2|english|digital|retail|truepdf|true pdf"
+    tail = re.sub(rf"(?: (?:{noise}))+$", "", tail)
     if name in magazines.COMICS:
         tail = re.sub(r"^(?:prog|no|issue)?\s*(\d{1,6})(?: 20\d\d)?$", r"issue \1", tail)
     number = re.fullmatch(r"(?:issue|no|number) (\d{1,6})", tail)
@@ -141,7 +144,7 @@ async def search(
         for p in protocols
         if any(s.protocol == p for s in eligible)
     ]
-    for source in (preferred + [s for s in eligible if s not in preferred])[:4]:
+    for source in (preferred + [s for s in eligible if s not in preferred])[:2]:
         if await background_pause():
             raise HTTPException(
                 429, "Search paused temporarily. Bookadarr will retry automatically."
@@ -196,15 +199,22 @@ async def inspect_hit(actor, client, generation, name, key, hit):
         if isinstance(result, MagnetRedirect):
             return None
         descriptor = inspect_nzb(result.content)
-        files = [f for f in descriptor.files if f.path.lower().endswith((".pdf", ".cbz"))]
+        files = sorted(
+            (
+                f
+                for f in descriptor.files
+                if readable(f.path) and issue_key(name, Path(f.path).stem) == key
+            ),
+            key=lambda f: preference(f.path),
+        )
+        extras = (".par2", ".nfo", ".sfv", ".txt", ".url", ".jpg", ".jpeg", ".png")
         if (
-            len(files) != 1
+            not files
             or descriptor.content_bytes > magazines.LIMIT
             or any(
-                not f.path.lower().endswith((".pdf", ".cbz", ".par2", ".nfo", ".sfv"))
+                not readable(f.path) and not f.path.lower().endswith(extras)
                 for f in descriptor.files
             )
-            or issue_key(name, Path(files[0].path).stem) != key
         ):
             return None
         return result.content, dict(
@@ -226,7 +236,7 @@ async def inspect_hit(actor, client, generation, name, key, hit):
         return None
     file = descriptor.files[0]
     if (
-        not file.path.lower().endswith((".pdf", ".cbz"))
+        not readable(file.path)
         or not 0 < file.size_bytes <= magazines.LIMIT
         or issue_key(name, Path(file.path).stem) != key
     ):
@@ -244,38 +254,12 @@ async def inspect_hit(actor, client, generation, name, key, hit):
 def import_pdf(root, name, pending):
     def copy(output):
         with directory(Path(root)) as folder, beneath(folder, pending["path"]) as fd:
-            size = pending["size"]
-            if os.fstat(fd).st_size != size:
+            if os.fstat(fd).st_size != pending["size"]:
                 raise ValueError
-            if pending["path"].lower().endswith(".cbz"):
-                try:
-                    subprocess.run(
-                        [
-                            sys.executable,
-                            "-m",
-                            "app.importing.comic_pdf",
-                            str(fd),
-                            str(output.fileno()),
-                        ],
-                        pass_fds=(fd, output.fileno()),
-                        timeout=60,
-                        check=True,
-                        stderr=subprocess.DEVNULL,
-                    )
-                except subprocess.SubprocessError as exc:
-                    raise HTTPException(422, "Unable to read comic pages.") from exc
-                output.seek(0)
-                if output.read(5) != b"%PDF-":
-                    raise ValueError
-                return
-            while output.tell() < size:
-                chunk = os.read(fd, min(size - output.tell(), 65536))
-                if not chunk or (not output.tell() and not chunk.startswith(b"%PDF-")):
-                    raise ValueError
-                output.write(chunk)
-            output.seek(max(0, size - 4096))
-            if b"%%EOF" not in output.read():
-                raise ValueError
+            try:
+                write_pdf(fd, Path(pending["path"]).suffix, output)
+            except ValueError as exc:
+                raise HTTPException(422, "Unable to read the downloaded file.") from exc
 
     title = pending["title"]
     magazines.save_issue(
@@ -298,16 +282,16 @@ async def active(db, uid, lease):
 def completed_pdf(root, location, state, name, pending):
     relative = Path(state.save_path).relative_to(location["save_path"])
     with directory(Path(root)) as folder, beneath(folder, str(relative), folder=True) as job:
-        pdfs = [
-            (path, info["size"])
-            for path, info in enumerate_files(job, max_entries=128, max_depth=4)
-            if path.lower().endswith((".pdf", ".cbz"))
-        ]
-    if (
-        len(pdfs) != 1
-        or not 0 < pdfs[0][1] <= magazines.LIMIT
-        or issue_key(name, Path(pdfs[0][0]).stem) != (pending["number"], pending["title"])
-    ):
+        pdfs = sorted(
+            (
+                (path, info["size"])
+                for path, info in enumerate_files(job, max_entries=128, max_depth=4)
+                if readable(path)
+                and issue_key(name, Path(path).stem) == (pending["number"], pending["title"])
+            ),
+            key=lambda found: preference(found[0]),
+        )
+    if not pdfs or not 0 < pdfs[0][1] <= magazines.LIMIT:
         raise HTTPException(409, "Completed folder does not contain one matching issue.")
     return {**pending, "path": str(relative / pdfs[0][0]), "size": pdfs[0][1]}
 
@@ -339,16 +323,51 @@ async def archive_first(uid, lease, actor, name, cursor, route):
 
 
 async def advance(uid, lease, name, cursor, route):
+    from app.domain import magazine_soulseek
+
     actor = UUID(route["actor"])
     pending = route.get("pending")
     wanted = route.get("wanted")
+    if pending and pending.get("client") == "slskd":
+        return await magazine_soulseek.observe(uid, lease, name, cursor, route, actor)
     if not pending and route.get("archive") and not wanted:
         try:
             return await archive_first(uid, lease, actor, name, cursor, route)
         except HTTPException as exc:
-            if exc.status_code != 502 or not route["clients"]:
+            if exc.status_code != 502:
                 raise
-    clients = route.get("clients") or {"torrent": route.get("client")}
+    if pending:
+        return await from_indexers(uid, lease, name, cursor, route)
+    missing = None
+    try:
+        result = await from_indexers(uid, lease, name, cursor, route)
+        if not result[0].startswith("Watching"):
+            return result
+    except (HTTPException, AdapterError) as exc:
+        async with session_factory()() as db:
+            row = await db.get(MagazineSubscription, uid)
+            # Something was already sent to a download client: keep following it.
+            if not row or (row.torrent or {}).get("pending"):
+                raise
+        missing, result = exc, None
+    fallback = await magazine_soulseek.start(uid, lease, name, cursor, route, actor)
+    if fallback:
+        return fallback
+    if missing:
+        raise missing
+    return result
+
+
+async def from_indexers(uid, lease, name, cursor, route):
+    actor = UUID(route["actor"])
+    pending = route.get("pending")
+    wanted = route.get("wanted")
+    clients = route.get("clients")
+    if clients is None:
+        clients = {"torrent": route.get("client")}
+    elif not clients:
+        async with session_factory()() as db:
+            clients = await defaults(db, actor)
     available = {}
     async with session_factory()() as db:
         for protocol, identifier in clients.items():
@@ -563,3 +582,18 @@ async def refresh_torrents():
             row.last_error = error
             row.checked_at = datetime.now(UTC)
             row.next_check = row.checked_at + timedelta(minutes=delay)
+            if not error:
+                if row.torrent.get("misses"):
+                    row.torrent = {k: v for k, v in row.torrent.items() if k != "misses"}
+            elif not row.torrent.get("pending"):
+                resume = await background_pause()
+                if resume:
+                    # Nothing was searched; come back when searching reopens.
+                    row.next_check = max(resume, row.next_check)
+                else:
+                    misses = int(row.torrent.get("misses", 0)) + 1
+                    wait = BACK_OFF[min(misses, len(BACK_OFF)) - 1]
+                    if row.torrent.get("queue"):
+                        wait = min(wait, 120)
+                    row.torrent = {**row.torrent, "misses": misses}
+                    row.next_check = row.checked_at + timedelta(minutes=wait)

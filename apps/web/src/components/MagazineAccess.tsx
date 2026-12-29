@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, BookOpen, LoaderCircle } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -6,7 +6,12 @@ import { plainRequest } from "../api/readingApps";
 import { magazineText } from "../magazineText";
 
 type Saved = { id: string; publication: string; title: string };
-type Following = { publication: string; wanted?: string[]; error?: string };
+type Following = {
+  publication: string;
+  wanted?: string[];
+  status?: string | null;
+  error?: string;
+};
 
 const clean = (text: string) =>
   text
@@ -81,6 +86,9 @@ export default function MagazineAccess({
     queryKey: ["magazines", "subscriptions"],
     queryFn: () => plainRequest<Following[]>("/magazines/subscriptions"),
     enabled: download,
+    // Watch a queued issue so its cover keeps filling and turns readable.
+    refetchInterval: (query) =>
+      query.state.data?.some((f) => f.wanted?.includes(title)) ? 5000 : false,
   });
   const same = (name: string) =>
     name.toLowerCase() === publication.toLowerCase();
@@ -100,13 +108,50 @@ export default function MagazineAccess({
       }),
     onSuccess: () => cache.invalidateQueries({ queryKey: ["magazines"] }),
   });
+  const follow = title
+    ? follows.data?.find(
+        (f) => same(f.publication) && f.wanted?.includes(title),
+      )
+    : undefined;
+  const busy = !issue && (save.isPending || !!follow);
+  const percent = follow?.status?.startsWith(title + " ·")
+    ? Number(follow.status.match(/(\d+)%/)?.[1] ?? 0)
+    : 0;
+  // A queued issue that has just arrived is no longer in the queue.
+  const queued = useRef(false);
+  useEffect(() => {
+    if (queued.current && !follow)
+      void cache.invalidateQueries({ queryKey: ["magazines", "saved"] });
+    queued.current = !!follow;
+  }, [follow, cache]);
+  const art = (
+    <span className="mag-art-state">
+      {children}
+      {busy &&
+        (percent ? (
+          <span className="cover-water" aria-hidden="true">
+            <span className="cover-water-col water-ebook">
+              <span
+                className="cover-water-level"
+                style={{ height: Math.max(8, percent) + "%" }}
+              />
+              <span className="cover-water-pct">{percent}%</span>
+            </span>
+          </span>
+        ) : (
+          <span className="cover-download-waiting" role="status">
+            <span>Searching</span>
+          </span>
+        ))}
+    </span>
+  );
   const cover = !children ? null : issue ? (
     <Link
       className="mag-open"
       to={"/read/magazine/" + issue.id}
       aria-label={"Open " + label}
     >
-      {children}
+      {art}
     </Link>
   ) : download ? (
     <button
@@ -117,16 +162,12 @@ export default function MagazineAccess({
         if (!save.isPending && saved.data) save.mutate();
       }}
     >
-      {children}
+      {art}
     </button>
   ) : (
-    <div className="mag-open">{children}</div>
+    <div className="mag-open">{art}</div>
   );
   if (!issue && !download && !backIssues) return cover;
-  const queued =
-    !!title &&
-    follows.data?.some((f) => same(f.publication) && f.wanted?.includes(title));
-  const busy = save.isPending || queued;
   return (
     <>
       <div className="mag-access cover-quick-add">

@@ -411,3 +411,36 @@ article:focus-within > .mag-access :is(button, a),
 .mag-grid[data-size="list"] .mag-access.cover-quick-add {
   right: auto;
 }
+
+.mag-art-state {
+  position: relative;
+  display: block;
+  border-radius: 8px;
+}
+.mag-art-state .cover-water {
+  border-radius: inherit;
+}
+.mag-row-cover .mag-cover {
+  width: 100%;
+  height: 100%;
+}
+.mag-row-cover .earth-issue {
+  overflow: hidden;
+  font-size: 0.4rem;
+}
+.mag-row-cover .earth-issue strong {
+  font-size: 0.55rem;
+}
+/* Keep the animation on the cover, not the caption under it. */
+.mag-art-state > .cover-water,
+.mag-art-state > .cover-download-waiting {
+  inset: 0 0 auto;
+  aspect-ratio: 3/4;
+}
+.mag-row-cover .earth-issue > * {
+  display: none;
+}
+section[aria-label="Magazine downloads"] ~ .requests-empty,
+section[aria-label="Magazine downloads"] ~ * .requests-empty {
+  display: none;
+}

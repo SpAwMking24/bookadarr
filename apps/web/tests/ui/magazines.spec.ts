@@ -264,7 +264,8 @@ for (const role of ["admin", "viewer"]) {
       // Opening a title loads its back issues; only typed searches are counted.
       if (
         path.includes("/magazines/search/") &&
-        !path.includes("/search/issues/")
+        !path.includes("/search/issues/") &&
+        !path.endsWith("/search/cover")
       )
         searches.push(path);
       const data: Record<string, unknown> = {
@@ -593,4 +594,93 @@ test("a newsstand cover downloads its issue and then opens it", async ({
     page.getByRole("link", { name: "Open Airgun World JAN 27" }),
   ).toHaveAttribute("href", "/read/magazine/jan");
   expect(asked.map((body) => body.title)).toEqual(["2027-01"]);
+});
+test("a queued issue shows the ebook animation and is listed in Downloads", async ({
+  page,
+}, info) => {
+  let queued = false;
+  let searched = false;
+  await page.route("**/api/**", (route) => {
+    const path = decodeURIComponent(new URL(route.request().url()).pathname);
+    if (path === "/api/magazines/search/download") {
+      queued = true;
+      return route.fulfill({ json: { state: "queued" } });
+    }
+    const data: Record<string, unknown> = {
+      "/api/auth/me": {
+        user: {
+          id: "reader",
+          role: "admin",
+          display_name: "Reader",
+          onboarding_status: "complete",
+          permissions: [],
+        },
+        csrf_token: "test",
+      },
+      "/api/setup/onboarding": { status: "completed" },
+      "/api/requests": { items: [], total: 0 },
+      "/api/magazines": [],
+      "/api/magazines/categories": {},
+      "/api/magazines/classification": {},
+      "/api/magazines/discovery": ["Sport"],
+      "/api/magazines/discovery/Sport": [
+        { id: "1", name: "Airgun World", rank: 1, label: "JAN 27", cover: "" },
+      ],
+      "/api/magazines/subscriptions": queued
+        ? [
+            {
+              publication: "Airgun World",
+              wanted: ["2027-01"],
+              status: searched ? "2027-01 · Downloading · 40%" : null,
+            },
+          ]
+        : [],
+      "/api/magazines/downloads": [
+        {
+          publication: "Airgun World",
+          title: "2027-01",
+          state: "downloading",
+          progress: 0.4,
+          message: null,
+          id: null,
+          date: null,
+        },
+        {
+          publication: "Stuff",
+          title: "2026-11",
+          state: "saved",
+          progress: 1,
+          message: null,
+          id: "s",
+          date: "2026-12-29T10:00:00Z",
+        },
+      ],
+    };
+    return route.fulfill({ json: data[path] ?? [] });
+  });
+  await page.goto("/magazines");
+  await page
+    .getByRole("button", { name: "View issues of Airgun World" })
+    .click();
+  await page
+    .getByRole("button", { name: "Get Airgun World JAN 27" })
+    .click({ position: { x: 20, y: 20 } });
+  await expect(page.locator(".cover-download-waiting").first()).toBeVisible();
+  await page.screenshot({ path: info.outputPath("waiting.png") });
+  searched = true;
+  await expect(page.locator(".cover-water-pct").first()).toHaveText("40%", {
+    timeout: 10000,
+  });
+  await page.screenshot({ path: info.outputPath("filling.png") });
+  await page.goto("/requests");
+  const list = page.getByRole("region", { name: "Magazine downloads" });
+  await expect(list).toContainText("Downloading · 40%");
+  await expect(list).toContainText("Magazine");
+  await expect(list.getByRole("link", { name: "Stuff" })).toHaveAttribute(
+    "href",
+    "/read/magazine/s",
+  );
+  await page.screenshot({ path: info.outputPath("downloads.png") });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.screenshot({ path: info.outputPath("downloads-phone.png") });
 });

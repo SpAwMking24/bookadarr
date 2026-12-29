@@ -11,6 +11,7 @@ from urllib.parse import quote
 import httpx
 from bs4 import BeautifulSoup
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
@@ -26,6 +27,7 @@ from app.domain.catalog_network import CatalogGateway
 from app.domain.magazine_cache import snapshot
 from app.domain.operations import transaction_lock
 from app.domain.prowlarr_network import prowlarr_call
+from app.importing.magazine_pdf import preference, readable
 from app.jobs.queue import enqueue
 
 router = APIRouter(prefix="/magazines/search", include_in_schema=False)
@@ -222,7 +224,7 @@ def pdf_rows(releases, query):
         for file in release.files:
             name = leaf_name(file.filename)
             identifier = (name.casefold(), file.size)
-            if not name.lower().endswith(".pdf") or not file.size or identifier in seen:
+            if not readable(name) or not file.size or identifier in seen:
                 continue
             if not all(term in file.filename.casefold() for term in terms):
                 continue
@@ -449,15 +451,15 @@ def pdf_file(item, limit):
     files = [
         f
         for f in item.get("files", [])
-        if str(f.get("name", "")).lower().endswith(".pdf") and str(f.get("private")) != "true"
+        if readable(str(f.get("name", ""))) and str(f.get("private")) != "true"
     ]
     if not files:
-        raise HTTPException(404, "The Internet Archive has no PDF of this issue.")
+        raise HTTPException(404, "The Internet Archive has no readable copy of this issue.")
     fits = [f for f in files if 0 < int(f.get("size") or 0) <= limit]
     if not fits:
         raise HTTPException(409, "This scan is larger than 250 MB.")
-    # An uploaded PDF keeps the page quality; derived copies are re-compressed.
-    return min(fits, key=lambda f: f.get("source") != "original")["name"]
+    # A PDF first; an uploaded file keeps the page quality over a derived copy.
+    return min(fits, key=lambda f: (preference(f["name"]), f.get("source") != "original"))["name"]
 
 
 async def direct_issue(name, title, identifier):
@@ -488,6 +490,7 @@ async def direct_issue(name, title, identifier):
 async def queue_issue(db, actor, name, title, genre):
     """Ask the download sources for one issue, using the follow worker."""
     from app.api.magazines import COMICS, COUNTRIES
+    from app.domain.magazine_soulseek import settings as soulseek
     from app.domain.magazine_torrents import defaults
 
     if get_settings().recovery_mode or not get_settings().download_dispatch_enabled:
@@ -515,7 +518,7 @@ async def queue_issue(db, actor, name, title, genre):
             row.next_check = datetime.now(UTC)
     else:
         clients = await defaults(db, actor)
-        if not clients:
+        if not clients and not await soulseek(db):
             raise HTTPException(
                 409, "Enable a download source and test the default client and folder in Settings."
             )
@@ -536,6 +539,71 @@ async def queue_issue(db, actor, name, title, genre):
         )
     await enqueue(db, "magazines.refresh", timestamp=int(time.time()), job_lock="magazines.refresh")
     await db.commit()
+
+
+_scans: dict[str, tuple[float, list]] = {}
+_scan_slots = asyncio.Semaphore(2)
+
+
+async def scans(name):
+    """The Internet Archive's scans of one publication, remembered for six hours."""
+    expiry, docs = _scans.get(name, (0, []))
+    if expiry > time.monotonic():
+        return docs
+    words = re.findall(r"[^\W_]+", name)
+    async with _scan_slots, httpx.AsyncClient(timeout=12) as client:
+        result = await client.get(
+            "https://archive.org/advancedsearch.php",
+            params={
+                "q": "mediatype:texts AND title:(" + " AND ".join(f'"{w}"' for w in words) + ")",
+                "fl[]": ["identifier", "title", "date"],
+                "rows": 500,
+                "output": "json",
+            },
+        )
+        result.raise_for_status()
+        docs = result.json()["response"]["docs"]
+    if len(_scans) > 200:
+        _scans.clear()
+    _scans[name] = (time.monotonic() + 21600, docs)
+    return docs
+
+
+def scan_of(name, issue, docs):
+    """The scan of exactly this issue, never a neighbour's cover."""
+    from app.domain.magazine_torrents import issue_key, words
+
+    wanted = set(words(name).split())
+    for doc in docs:
+        uid, title = doc.get("identifier"), plain(doc.get("title"))
+        if not isinstance(uid, str) or not re.fullmatch(r"[\w.-]{1,155}", uid):
+            continue
+        key = issue_key(name, title)
+        dated = re.fullmatch(r"\d{4}-\d\d(-\d\d)?", issue)
+        if (key and key[1] == issue) or (
+            dated
+            and wanted <= set(words(title).split())
+            and plain(doc.get("date")).startswith(issue)
+        ):
+            return uid
+    return None
+
+
+@router.get("/cover")
+async def scanned_cover(publication: str, issue: str, user: CurrentUser, db: Database):
+    """Page one of a matching scan, for an issue with no publisher cover."""
+    name = " ".join(publication.split())[:100]
+    await db.rollback()
+    try:
+        uid = scan_of(name, issue.strip()[:100], await scans(name)) if name else None
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(502, "Cover unavailable.") from exc
+    if not uid:
+        raise HTTPException(404, "Cover unavailable.")
+    return RedirectResponse(
+        f"https://archive.org/services/img/{uid}",
+        headers={"Cache-Control": "private, max-age=86400"},
+    )
 
 
 @router.post("/download")

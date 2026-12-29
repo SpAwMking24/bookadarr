@@ -370,3 +370,59 @@ async def test_download_queues_issues_without_a_free_copy(client, admin, databas
     assert (await client.get(subscription)).json() == []
     bad = {"publication": "../etc", "title": "x"}
     assert (await client.post(path, json=bad)).status_code == 422
+
+
+async def test_failed_searches_back_off_and_show_in_downloads(
+    client, admin, database, monkeypatch, tmp_path
+):
+    from datetime import timedelta
+    from unittest.mock import AsyncMock
+
+    from sqlalchemy import select
+
+    from app.domain import magazine_torrents as mt
+
+    monkeypatch.setattr(magazines, "ROOT", tmp_path / "shelf")
+    (tmp_path / "shelf" / "Stuff").mkdir(parents=True)
+    (tmp_path / "shelf" / "Stuff" / "2026-11.pdf").write_bytes(b"%PDF-1.7\n%%EOF")
+    async with database() as db, db.begin():
+        db.add(
+            MagazineSubscription(
+                publication="Airgun World",
+                torrent={"mode": "once", "wanted": "2026-12"},
+                last_issue=0,
+                next_check=datetime.now(UTC),
+            )
+        )
+
+    async def run():
+        async with database() as db, db.begin():
+            await db.execute(update(MagazineSubscription).values(next_check=datetime.now(UTC)))
+        await mt.refresh_torrents()
+        async with database() as db:
+            row = await db.scalar(select(MagazineSubscription))
+            return row, (row.next_check - datetime.now(UTC)).total_seconds() / 60
+
+    async def states():
+        items = (await client.get("/api/magazines/downloads")).json()
+        return [(i["publication"], i["title"], i["state"]) for i in items]
+
+    monkeypatch.setattr(mt, "advance", AsyncMock(side_effect=HTTPException(404, "No match")))
+    monkeypatch.setattr(mt, "background_pause", AsyncMock(return_value=None))
+    for minutes in (30, 120, 360, 1440, 1440):
+        _, wait = await run()
+        assert minutes - 1 < wait <= minutes
+    assert await states() == [
+        ("Airgun World", "2026-12", "failed"),
+        ("Stuff", "2026-11", "saved"),
+    ]
+
+    # While searching is paused nothing was tried, so it is not a miss.
+    resume = datetime.now(UTC) + timedelta(minutes=47)
+    monkeypatch.setattr(mt, "background_pause", AsyncMock(return_value=resume))
+    monkeypatch.setattr(
+        mt, "advance", AsyncMock(side_effect=HTTPException(429, "Search paused temporarily."))
+    )
+    row, wait = await run()
+    assert 46 < wait <= 47 and row.torrent["misses"] == 5
+    assert (await states())[0] == ("Airgun World", "2026-12", "queued")

@@ -45,6 +45,27 @@ test("main builds: manual check and confirmed admin update", async ({
       release.latest_version = "Build 118";
       release.update_available = true;
     }
+    if (path === "/api/application/update-log") {
+      return route.fulfill({
+        json: !installs
+          ? []
+          : release.install_status === "pending"
+            ? [
+                {
+                  at: 1798642800,
+                  stage: "pulling",
+                  message: "Downloading the Docker image.",
+                },
+              ]
+            : [
+                {
+                  at: 1798642900,
+                  stage: "healthy",
+                  message: "Docker reports the new container is healthy.",
+                },
+              ],
+      });
+    }
     if (path === "/api/application/update") {
       expect(route.request().postDataJSON()).toEqual({ target: "Build 118" });
       installs++;
@@ -118,6 +139,9 @@ test("main builds: manual check and confirmed admin update", async ({
   await page.getByRole("button", { name: "Install Build 118" }).click();
   await page.getByRole("button", { name: "Install and restart" }).click();
   await expect(page.getByText(/Update requested/)).toBeVisible();
+  await expect(page.getByRole("log")).toContainText(
+    "Downloading the Docker image.",
+  );
   expect(installs).toBe(1);
   release.installed_version = "1.1.4-dev.118+123456789abc";
   release.install_status = "idle";
@@ -125,6 +149,7 @@ test("main builds: manual check and confirmed admin update", async ({
   await expect(page.getByText(/Update complete/)).toBeVisible({
     timeout: 20000,
   });
+  await expect(page.getByRole("log")).toContainText("new container is healthy");
   await expect(
     page.getByRole("heading", { name: "v1.1.4 · Build 118" }),
   ).toBeVisible();

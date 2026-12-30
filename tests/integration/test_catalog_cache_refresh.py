@@ -173,6 +173,7 @@ async def test_discover_serves_saved_data_and_queues_one_refresh(
     for _ in range(3):
         pending = (await client.get(path)).json()
         assert pending["items"] == first["items"] and pending["stale"]
+        assert not pending.get("warning") and not pending.get("warnings")
     assert len(catalog_provider["calls"]) == count
     async with database() as db:
         jobs = list(await db.scalars(select(Operation).where(Operation.kind == "catalog.refresh")))

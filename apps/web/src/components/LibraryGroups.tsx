@@ -91,7 +91,12 @@ export default function LibraryGroups({
     },
   });
   const active = group ? books : query;
-  const total = active.data?.total || 0;
+  const loaded = books.data?.items ?? [];
+  const shelf = distinctShelf(loaded);
+  const total = Math.max(
+    0,
+    (active.data?.total || 0) - (group ? loaded.length - shelf.length : 0),
+  );
   const change = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -166,14 +171,10 @@ export default function LibraryGroups({
         <>
           {group ? (
             kind === "authors" ? (
-              <AuthorSections
-                name={group}
-                works={books.data?.items || []}
-                medium={medium}
-              />
+              <AuthorSections name={group} works={shelf} medium={medium} />
             ) : (
               <div className="book-grid library-grid">
-                {books.data?.items.map((work) => (
+                {shelf.map((work) => (
                   <BookCard key={work.id} work={work} medium={medium} />
                 ))}
               </div>
@@ -405,6 +406,61 @@ function credits(authors: string[]) {
 const sameName = (a: string, b: string) =>
   a.toLowerCase().replace(/\s+/g, " ") === b.toLowerCase().replace(/\s+/g, " ");
 
+type ShelfWork = components["schemas"]["WorkView"];
+const normalize = (value: string) =>
+  value
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[’‘]/g, "'")
+    .trim()
+    .replace(/\s+/g, " ");
+
+// Keep a real work link that serves every displayed format. Never fabricate
+// availability across two records or change the server's pagination offsets.
+function distinctShelf(works: ShelfWork[]) {
+  const buckets = new Map<string, ShelfWork[]>();
+  const seen = new Set<string>();
+  for (const work of works) {
+    if (seen.has(work.id)) continue;
+    seen.add(work.id);
+    const names = [
+      ...new Set(credits(work.authors || []).map(normalize)),
+    ].sort();
+    const key = names.length
+      ? JSON.stringify([normalize(work.title), names])
+      : work.id;
+    const bucket = buckets.get(key) ?? [];
+    bucket.push(work);
+    buckets.set(key, bucket);
+  }
+  const covers = (a: ShelfWork, b: ShelfWork) =>
+    (["ebook", "audio"] as const).every(
+      (format) =>
+        !b.availability[format] ||
+        (a.availability[format] &&
+          (!a.availability[`${format}_stale`] ||
+            b.availability[`${format}_stale`])),
+    );
+  return [...buckets.values()].flatMap((bucket) => {
+    const languages = new Set(
+      bucket.map((w) => w.language?.toLowerCase()).filter(Boolean),
+    );
+    const kept: ShelfWork[] = [];
+    for (const work of bucket) {
+      const compatible = (other: ShelfWork) =>
+        languages.size <= 1 ||
+        other.language?.toLowerCase() === work.language?.toLowerCase();
+      if (kept.some((other) => compatible(other) && covers(other, work)))
+        continue;
+      for (let i = kept.length - 1; i >= 0; i--) {
+        if (compatible(kept[i]) && covers(work, kept[i])) kept.splice(i, 1);
+      }
+      kept.push(work);
+    }
+    return kept;
+  });
+}
+
 /** The author's own books first, then one section per co-author. */
 function AuthorSections({
   name,
@@ -419,7 +475,9 @@ function AuthorSections({
   const others = new Map<string, typeof works>();
   for (const work of works) {
     const partners = credits(work.authors || []).filter(
-      (credit) => !sameName(credit, name),
+      (credit, index, all) =>
+        !sameName(credit, name) &&
+        all.findIndex((value) => sameName(value, credit)) === index,
     );
     if (!partners.length) own.push(work);
     else

@@ -9,6 +9,7 @@ import {
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, result } from "../api/client";
+import { plainRequest } from "../api/readingApps";
 import type { components } from "../api/schema";
 import BookDialog from "./BookDialog";
 import {
@@ -257,6 +258,57 @@ function ConnectUpdater({ verify }: { verify: () => Promise<boolean> }) {
   );
 }
 
+type UpdateEvent = { at: number; message: string; stage?: string };
+
+function UpdateLog({
+  pending,
+  offline,
+  version,
+}: {
+  pending: boolean;
+  offline: boolean;
+  version: string;
+}) {
+  const log = useQuery({
+    queryKey: ["docker-update-log", version, pending],
+    queryFn: async () => {
+      const events = await plainRequest<UpdateEvent[]>(
+        "/application/update-log",
+      );
+      return Array.isArray(events) ? events : [];
+    },
+    retry: false,
+    refetchInterval: (query) => {
+      const last = query.state.data?.at(-1)?.stage;
+      return pending || last === "checking" || last === "restarting"
+        ? 2500
+        : false;
+    },
+  });
+  const events = log.data ?? [];
+  if (!pending && !events.length) return null;
+  return (
+    <section className="docker-update-log" aria-label="Docker update log">
+      <strong>Docker update log</strong>
+      <div role="log" aria-live="polite">
+        {events.map(({ at, message, stage }, index) => (
+          <div key={index} data-stage={stage}>
+            <time dateTime={new Date(at * 1000).toISOString()}>
+              {new Date(at * 1000).toLocaleTimeString()}
+            </time>
+            <span>{message}</span>
+          </div>
+        ))}
+        {offline || log.isError ? (
+          <p>Waiting to reconnect to Bookadarr…</p>
+        ) : (
+          !events.length && <p>Waiting for the host updater…</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function Updates({ admin }: { admin: boolean }) {
   const client = useQueryClient();
   const { data, isError, isFetching, refetch } = useRelease();
@@ -394,6 +446,13 @@ export function Updates({ admin }: { admin: boolean }) {
             )}
           </div>
         </div>
+        {admin && numbered && (
+          <UpdateLog
+            pending={pending}
+            offline={isError}
+            version={data.installed_version}
+          />
+        )}
         {!!data.checked_at && !busy && (
           <p className="muted">
             Last check: {new Date(data.checked_at * 1000).toLocaleString()}

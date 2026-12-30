@@ -45,12 +45,30 @@ def test_update_requires_helper_matching_target_and_single_request(monkeypatch, 
         release.install_update(body, None)
 
 
+def test_update_log_filters_host_output_and_resets_on_new_request(monkeypatch, tmp_path):
+    import os
+
+    monkeypatch.setattr(release, "_REQUEST", tmp_path / "request")
+    monkeypatch.setattr(release, "_EVENTS", tmp_path / "events")
+    release._EVENTS.write_text(
+        "1798642800 pulling\n1798642801 unknown\nraw output\n1798642802 healthy\n"
+    )
+    assert [item["stage"] for item in release.update_log(None)] == ["pulling", "healthy"]
+    old = release.time() - 10
+    os.utime(release._EVENTS, (old, old))
+    release._REQUEST.touch()
+    assert [item["message"] for item in release.update_log(None)] == [
+        "Waiting for the host updater."
+    ]
+
+
 def test_unsigned_update_request_is_denied():
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
     app = FastAPI()
     app.include_router(release.router)
+    assert TestClient(app).get("/application/update-log").status_code in (401, 403)
     response = TestClient(app).post("/application/update", json={"target": "Build 123"})
     assert response.status_code in (401, 403)
 

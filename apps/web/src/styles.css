@@ -3480,6 +3480,28 @@ summary:focus-visible {
 .connect-updater code {
   white-space: normal;
 }
+.docker-update-log {
+  margin-block: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 0.875rem;
+}
+.docker-update-log [role="log"] > div {
+  display: flex;
+  gap: 12px;
+  margin-top: 6px;
+  line-height: 1.5;
+}
+.docker-update-log time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+.docker-update-log :is([data-stage="failed"], [data-stage="timeout"]) {
+  color: var(--warning, #e9b65c);
+}
 .software-updates {
   display: grid;
   justify-items: start;

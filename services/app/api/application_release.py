@@ -21,6 +21,17 @@ _BUILD = re.compile(r"\d+\.\d+\.\d+-dev\.(\d{1,10})\+[a-f0-9]{12}")
 _HEARTBEAT = Path("/run/bookadarr-updater")
 _REQUEST = Path("/tmp/bookadarr-update-request")
 _FAILED = Path("/run/bookadarr-update-failed")
+_EVENTS = Path("/run/bookadarr-update-events")
+_STAGES = {
+    "pulling": "Downloading the Docker image.",
+    "verifying": "Image downloaded. Checking build number and revision.",
+    "rollback_ready": "Image verified. Previous image saved for rollback.",
+    "restarting": "Restarting the Bookadarr container.",
+    "checking": "New container started. Checking its health.",
+    "healthy": "Docker reports the new container is healthy.",
+    "timeout": "Health check timed out. Check the server logs.",
+    "failed": "Docker update failed. Check the server logs.",
+}
 
 
 def fresh(path: Path, seconds: int) -> bool:
@@ -28,6 +39,31 @@ def fresh(path: Path, seconds: int) -> bool:
         return 0 <= time() - path.lstat().st_mtime < seconds
     except OSError:
         return False
+
+
+@router.get("/application/update-log", include_in_schema=False)
+def update_log(admin: Admin):
+    """Only report known milestones, never host log text or command output."""
+    events = []
+    try:
+        if fresh(_REQUEST, 900):
+            events.append(
+                {"at": int(_REQUEST.lstat().st_mtime), "message": "Waiting for the host updater."}
+            )
+        if fresh(_EVENTS, 3600) and not _EVENTS.is_symlink() and _EVENTS.is_file():
+            stat = _EVENTS.stat()
+            if stat.st_size <= 1024 and (
+                not events or stat.st_mtime_ns >= _REQUEST.lstat().st_mtime_ns
+            ):
+                for line in _EVENTS.read_bytes().splitlines():
+                    match = re.fullmatch(rb"([0-9]{10}) ([a-z_]+)", line)
+                    if match and (stage := match[2].decode()) in _STAGES:
+                        events.append(
+                            {"at": int(match[1]), "message": _STAGES[stage], "stage": stage}
+                        )
+    except OSError:
+        pass
+    return events
 
 
 def latest_build(repository: str) -> tuple[str | None, str]:

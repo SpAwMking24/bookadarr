@@ -1,5 +1,68 @@
 import { expect, test } from "../fixtures";
 
+test("co-author shelves keep the complete card and preserve independent formats", async ({
+  page,
+}) => {
+  const work = {
+    title: "Devil's Gate",
+    authors: ["Clive Cussler", "Graham Brown"],
+    language: "en",
+  };
+  const audio = { owned: true, audio: true, ebook: false };
+  const items = [
+    { ...work, id: "audio", availability: audio },
+    {
+      ...work,
+      id: "both",
+      authors: ["Clive Cussler, Graham Brown"],
+      availability: { ...audio, ebook: true },
+    },
+    { ...work, id: "translation", language: "fr", availability: audio },
+    { ...work, id: "separate-a", title: "Sample", availability: audio },
+    {
+      ...work,
+      id: "separate-b",
+      title: "Sample",
+      availability: { owned: true, audio: false, ebook: true },
+    },
+  ];
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    let json: unknown = [];
+    if (path === "/api/auth/me")
+      json = {
+        user: {
+          id: "reader",
+          role: "viewer",
+          display_name: "Reader",
+          onboarding_status: "complete",
+        },
+        csrf_token: "test",
+      };
+    if (path === "/api/setup/onboarding") json = { status: "completed" };
+    if (path === "/api/library/groups/authors/books")
+      json = { items, total: items.length, offset: 0, limit: 40 };
+    if (path.endsWith("/cover")) return route.fulfill({ status: 404 });
+    return route.fulfill({ json });
+  });
+  await page.goto("/library?view=authors&group=Clive+Cussler");
+  const shelf = page
+    .locator(".author-coauthor")
+    .filter({ hasText: "Also written with Graham Brown" });
+  await expect(shelf.locator(".book-card")).toHaveCount(4);
+  await expect(shelf.locator('[href="/books/audio"]')).toHaveCount(0);
+  const complete = shelf.locator('.book-card:has([href="/books/both"])');
+  await expect(complete).toBeVisible();
+  await expect(
+    complete.getByRole("img", { name: "Ebook: in library" }),
+  ).toBeVisible();
+  await expect(
+    complete.getByRole("img", { name: "Audiobook: in library" }),
+  ).toBeVisible();
+  await expect(shelf.locator('[href="/books/translation"]')).toBeVisible();
+  await expect(page.getByText("4 books", { exact: true })).toBeVisible();
+});
+
 test("one library card shows both formats and uses the mixed-view cover preference", async ({
   page,
 }, testInfo) => {

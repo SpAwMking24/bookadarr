@@ -29,7 +29,21 @@ os.utime(fd, None)
 }
 mark /run/bookadarr-updater
 docker exec "$app" test -f "$request" || exit 0
+# Carry the same small event history across container replacement. Logging
+# is best effort and must never interrupt the update or expose Docker output.
+events=()
+progress() {
+  events+=("$(date +%s) $1")
+  docker exec -u 0 "$app" python -I -c '
+import os, sys, tempfile
+with tempfile.NamedTemporaryFile(dir="/run", delete=False) as f:
+    f.write(("\n".join(sys.argv[1:])+"\n").encode("ascii"))
+    os.fchmod(f.fileno(), 0o644)
+os.replace(f.name, "/run/bookadarr-update-events")
+' "${events[@]}" || true
+}
 finish() {
+  progress failed
   if [[ $(docker inspect -f '{{.Image}}' "$app") == "$current" ]]; then
     docker exec -u 0 "$app" rm -f -- "$request"
     mark "$failed"
@@ -46,7 +60,9 @@ if not stat.S_ISREG(s.st_mode) or not 0 < s.st_size <= 11 or not 0 <= time.time(
 print(os.read(fd, 11).decode("ascii").strip())
 ')
 [[ $target =~ ^[1-9][0-9]{0,9}$ ]] && (( target > installed )) || exit 1
+progress pulling
 docker pull "$repo:build-$target"
+progress verifying
 candidate=$(docker image inspect -f '{{.Id}}' "$repo:build-$target")
 [[ $(version "$candidate") =~ ^[0-9]+\.[0-9]+\.[0-9]+-dev\.([0-9]+)\+([a-f0-9]{12})$ ]] || exit 1
 number=${BASH_REMATCH[1]}
@@ -56,16 +72,21 @@ sha=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.
 [[ $sha =~ ^[a-f0-9]{40}$ && "$revision" == "${sha:0:12}" ]] || exit 1
 [[ $(docker inspect -f '{{.Image}}' "$app") == "$current" ]] || exit 1
 docker tag "$current" "$repo:rollback-$installed"
+progress rollback_ready
 docker tag "$candidate" "$repo:main"
+progress restarting
 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$watchtower" --run-once --no-pull "$app"
 [[ $(docker inspect -f '{{.Image}}' "$app") == "$candidate" ]] || exit 1
 trap - EXIT
+progress checking
 for i in {1..60}; do
   if [[ $(docker inspect -f '{{.State.Health.Status}}' "$app") == healthy ]]; then
+    progress healthy
     echo "Bookadarr build $target healthy"
     exit 0
   fi
   sleep 5
 done
+progress timeout
 echo "Bookadarr did not become healthy; check the server log." >&2
 exit 1

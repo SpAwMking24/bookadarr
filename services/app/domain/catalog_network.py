@@ -237,11 +237,8 @@ class CatalogGateway:
         self.observed_values[key] = deepcopy(value)
         if stale:
             self.stale = True
-            self.warning = (
-                "Showing cached catalog data while a background refresh is pending."
-                if self.on_stale
-                else "Provider unavailable; showing previously cached catalog data."
-            )
+            if not self.on_stale:
+                self.warning = "Provider unavailable; showing previously cached catalog data."
         return value
 
     async def invalidate(self):

@@ -21,6 +21,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/application/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Check Now */
+    post: operations["check_now_api_application_check_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/application/update": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Install Update */
+    post: operations["install_update_api_application_update_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/application/releases": {
     parameters: {
       query?: never;
@@ -6211,6 +6245,18 @@ export interface components {
       update_available: boolean;
       /** Status */
       status: string;
+      /** Checked At */
+      checked_at?: number | null;
+      /**
+       * Updater Ready
+       * @default false
+       */
+      updater_ready: boolean;
+      /**
+       * Install Status
+       * @default idle
+       */
+      install_status: string;
     };
     /** ApplicationReleaseHistory */
     ApplicationReleaseHistory: {
@@ -9577,6 +9623,11 @@ export interface components {
       /** Plan Id */
       plan_id?: string | null;
       download?: components["schemas"]["DownloadContext"] | null;
+    };
+    /** InstallRequest */
+    InstallRequest: {
+      /** Target */
+      target: string;
     };
     /** InventoryReconciliationItemView */
     InventoryReconciliationItemView: {
@@ -15470,6 +15521,59 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ApplicationRelease"];
+        };
+      };
+    };
+  };
+  check_now_api_application_check_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApplicationRelease"];
+        };
+      };
+    };
+  };
+  install_update_api_application_update_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["InstallRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApplicationRelease"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

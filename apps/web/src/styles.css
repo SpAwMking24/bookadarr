@@ -3459,6 +3459,28 @@ summary:focus-visible {
   }
 }
 
+.software-updates {
+  display: grid;
+  justify-items: start;
+  gap: 20px;
+  max-width: 42rem;
+  padding: 16px 0;
+  line-height: 1.5;
+}
+.software-updates h3,
+.software-updates p {
+  margin: 4px 0;
+}
+.software-updates .update-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.software-updates a {
+  color: var(--accent);
+  text-decoration: underline;
+}
 .application-release {
   border-top: 1px solid var(--line);
   margin: 12px -18px -20px;

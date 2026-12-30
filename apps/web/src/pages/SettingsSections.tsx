@@ -8,12 +8,14 @@ import {
   Library,
   ListChecks,
   PenLine,
+  RefreshCw,
   Search,
   SlidersHorizontal,
   Smartphone,
   Users,
 } from "lucide-react";
 import SettingsGroup from "../components/SettingsGroup";
+import { Updates } from "../components/ApplicationRelease";
 
 const Notifications = lazy(() => import("./Notifications"));
 const Logs = lazy(() => import("./Activity"));
@@ -62,6 +64,7 @@ export const settingsMenu = [
     items: [
       { id: "accounts", icon: Users },
       { id: "logs", icon: FileText },
+      { id: "updates", icon: RefreshCw },
     ],
   },
 ];
@@ -157,5 +160,6 @@ export function settingsSections(role: string, permissions: string[] = []) {
       content: <Notifications admin={admin} />,
     },
     { id: "logs", title: "Logs", content: <Logs admin={admin} /> },
+    { id: "updates", title: "Updates", content: <Updates admin={admin} /> },
   ];
 }

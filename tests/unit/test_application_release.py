@@ -6,6 +6,55 @@ import pytest
 from app.api import application_release as release
 
 
+@pytest.mark.parametrize("number,available", [(99, False), (112, False), (113, True)])
+def test_main_build_update(monkeypatch, settings, number, available):
+    settings.build_version = "1.1.4-dev.112+c57cf1622614"
+    calls = []
+
+    def get(url, **kwargs):
+        assert url.endswith("/actions/workflows/publish-container.yml/runs")
+        calls.append(url)
+        run = dict(head_branch="main", event="push", conclusion="success", run_number=number)
+        return httpx.Response(200, json={"workflow_runs": [run]}, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(release.httpx, "get", get)
+    assert release.application_release().update_available is available
+    assert release.check_release(True).latest_version == f"Build {number}"
+    assert len(calls) == 1
+    now = release.monotonic()
+    monkeypatch.setattr(release, "monotonic", lambda: now + 31)
+    release.check_release(True)
+    assert len(calls) == 2
+
+
+def test_update_requires_helper_matching_target_and_single_request(monkeypatch, settings, tmp_path):
+    settings.build_version = "1.1.4-dev.112+c57cf1622614"
+    settings.release_repository = "SpAwMking24/bookadarr"
+    monkeypatch.setattr(release, "latest_build", lambda repo: ("Build 113", "checked"))
+    monkeypatch.setattr(release, "_HEARTBEAT", tmp_path / "ready")
+    monkeypatch.setattr(release, "_REQUEST", tmp_path / "request")
+    body = release.InstallRequest(target="Build 113")
+    with pytest.raises(release.HTTPException):
+        release.install_update(body, None)
+    release._HEARTBEAT.touch()
+    with pytest.raises(release.HTTPException):
+        release.install_update(release.InstallRequest(target="Build 999"), None)
+    assert release.install_update(body, None).install_status == "pending"
+    assert release._REQUEST.read_text() == "113\n"
+    with pytest.raises(release.HTTPException):
+        release.install_update(body, None)
+
+
+def test_unsigned_update_request_is_denied():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    app = FastAPI()
+    app.include_router(release.router)
+    response = TestClient(app).post("/application/update", json={"target": "Build 123"})
+    assert response.status_code in (401, 403)
+
+
 @pytest.fixture(autouse=True)
 def settings(monkeypatch):
     release._cache.clear()

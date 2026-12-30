@@ -3,18 +3,57 @@
 import re
 import threading
 from importlib.metadata import version
-from time import monotonic
+from pathlib import Path
+from time import monotonic, time
 from urllib.parse import quote
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from app.api.dependencies import Admin, CurrentUser
 from app.config import get_settings
 
 router = APIRouter()
 _lock = threading.Lock()
 _cache: dict[str, tuple[float, str | None, str]] = {}
+_BUILD = re.compile(r"\d+\.\d+\.\d+-dev\.(\d{1,10})\+[a-f0-9]{12}")
+_HEARTBEAT = Path("/run/bookadarr-updater")
+_REQUEST = Path("/tmp/bookadarr-update-request")
+_FAILED = Path("/run/bookadarr-update-failed")
+
+
+def fresh(path: Path, seconds: int) -> bool:
+    try:
+        return 0 <= time() - path.lstat().st_mtime < seconds
+    except OSError:
+        return False
+
+
+def latest_build(repository: str) -> tuple[str | None, str]:
+    response = httpx.get(
+        f"https://api.github.com/repos/{repository}/actions/workflows/publish-container.yml/runs",
+        params={"branch": "main", "event": "push", "status": "success", "per_page": 1},
+        headers={"Accept": "application/vnd.github+json"},
+        timeout=5,
+    )
+    response.raise_for_status()
+    runs = response.json().get("workflow_runs")
+    if not isinstance(runs, list) or not runs:
+        return None, "unavailable"
+    run = runs[0]
+    number = run.get("run_number")
+    if (
+        run.get("head_branch") != "main"
+        or run.get("event") != "push"
+        or run.get("conclusion") != "success"
+        or type(number) is not int
+        or not 0 < number < 10**10
+    ):
+        return None, "unavailable"
+    return f"Build {number}", "checked"
+
+
 _history: dict[str, tuple[float, str, list["ApplicationReleaseNote"]]] = {}
 _NOTES_LIMIT = 16_000
 _HISTORY_LIMIT = 20
@@ -34,56 +73,115 @@ class ApplicationRelease(BaseModel):
     release_url: str | None
     update_available: bool
     status: str
+    checked_at: int | None = None
+    updater_ready: bool = False
+    install_status: str = "idle"
 
 
 @router.get("/application/release", response_model=ApplicationRelease)
 def application_release() -> ApplicationRelease:
+    return check_release(False)
+
+
+@router.post("/application/check", response_model=ApplicationRelease)
+def check_now(user: CurrentUser) -> ApplicationRelease:
+    return check_release(True)
+
+
+def check_release(refresh: bool) -> ApplicationRelease:
     settings = get_settings()
     installed = settings.build_version or f"{version('dewarr')}-dev"
     repository = settings.release_repository
     base = f"https://github.com/{repository}/releases" if repository else None
     latest = None
     status = "unconfigured"
+    build = _BUILD.fullmatch(installed)
+    key = repository + (":main" if build else ":stable")
+    checked_at = None
     if repository:
         with _lock:
-            cached = _cache.get(repository)
-            if cached is None or cached[0] <= monotonic():
+            cached = _cache.get(key)
+            if (
+                cached is None
+                or cached[0] <= monotonic()
+                or (refresh and cached[0] - monotonic() <= 3570)
+            ):
                 status = "unavailable"
                 try:
-                    response = httpx.get(
-                        f"https://api.github.com/repos/{repository}/releases/latest",
-                        headers={"Accept": "application/vnd.github+json"},
-                        timeout=5,
-                    )
-                    if response.status_code == 404:
-                        status = "no-release"
+                    if build:
+                        latest, status = latest_build(repository)
                     else:
-                        response.raise_for_status()
-                        data = response.json()
-                        tag = data.get("tag_name")
-                        if (
-                            isinstance(tag, str)
-                            and stable_version(tag)
-                            and not data.get("draft")
-                            and not data.get("prerelease")
-                        ):
-                            latest = tag
-                            status = "checked"
+                        response = httpx.get(
+                            f"https://api.github.com/repos/{repository}/releases/latest",
+                            headers={"Accept": "application/vnd.github+json"},
+                            timeout=5,
+                        )
+                        if response.status_code == 404:
+                            status = "no-release"
+                        else:
+                            response.raise_for_status()
+                            data = response.json()
+                            tag = data.get("tag_name")
+                            if (
+                                isinstance(tag, str)
+                                and stable_version(tag)
+                                and not data.get("draft")
+                                and not data.get("prerelease")
+                            ):
+                                latest = tag
+                                status = "checked"
                 except (httpx.HTTPError, ValueError, AttributeError):
                     pass
-                _cache[repository] = (monotonic() + 3600, latest, status)
+                _cache[key] = (monotonic() + 3600, latest, status)
             else:
                 _, latest, status = cached
+            checked_at = int(time() - (monotonic() + 3600 - _cache[key][0]))
     current = stable_version(installed)
     newer = stable_version(latest) if latest else None
+    available = bool(current and newer and newer > current)
+    url = f"{base}/tag/{quote(latest, safe='')}" if base and latest else base
+    ready = False
+    state = "idle"
+    if build and repository:
+        url = f"https://github.com/{repository}/actions/workflows/publish-container.yml"
+        available = bool(latest and int(latest.split()[1]) > int(build[1]))
+        ready = repository.lower() == "spawmking24/bookadarr" and fresh(_HEARTBEAT, 150)
+        if fresh(_REQUEST, 900):
+            state = "pending"
+        elif fresh(_FAILED, 3600):
+            state = "failed"
     return ApplicationRelease(
         installed_version=installed,
         installed_url=f"{base}/tag/{quote(installed, safe='')}" if base and current else base,
         latest_version=latest,
-        release_url=f"{base}/tag/{quote(latest, safe='')}" if base and latest else base,
-        update_available=bool(current and newer and newer > current),
+        release_url=url,
+        update_available=available,
+        checked_at=checked_at,
+        updater_ready=ready,
+        install_status=state,
         status=status,
     )
+
+
+class InstallRequest(BaseModel):
+    target: str
+
+
+@router.post("/application/update", response_model=ApplicationRelease, status_code=202)
+def install_update(body: InstallRequest, admin: Admin) -> ApplicationRelease:
+    release = check_release(True)
+    if (
+        not release.updater_ready
+        or not release.update_available
+        or (body.target != release.latest_version or release.install_status == "pending")
+    ):
+        raise HTTPException(409, "Update unavailable or already requested. Check again.")
+    try:
+        with _REQUEST.open("x") as request:
+            request.write(body.target.split()[1] + "\n")
+    except OSError:
+        raise HTTPException(409, "Update request unavailable. Check the host updater.") from None
+    return release.model_copy(update={"install_status": "pending"})
 
 
 class ApplicationReleaseNote(BaseModel):

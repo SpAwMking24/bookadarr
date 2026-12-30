@@ -780,8 +780,28 @@ a {
     padding: 0;
   }
   .sidebar .brand span,
-  .sidebar .application-release {
+  .sidebar .application-release .short-build {
     display: none;
+  }
+  .app-shell .sidebar .application-release {
+    display: flex;
+    align-items: center;
+    text-align: center;
+    margin: 6px 0 0;
+    padding: 8px 0 0;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .app-shell[data-expanded-sidebar="false"] .application-release .full-build,
+  .app-shell[data-expanded-sidebar="false"] .application-release small {
+    display: none;
+  }
+  .app-shell[data-expanded-sidebar="false"] .application-release .short-build {
+    display: inline;
+    font-size: 10px;
+  }
+  .sidebar .application-release a.installed-version {
+    color: var(--muted);
   }
   .sidebar-toggle {
     display: flex;

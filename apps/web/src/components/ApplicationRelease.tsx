@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { api, result } from "../api/client";
 import type { components } from "../api/schema";
 import BookDialog from "./BookDialog";
@@ -106,7 +107,7 @@ function historyMessage(
     return "No GitHub releases have been published yet.";
   if (status === "unavailable")
     return "Release notes could not be loaded from GitHub.";
-  if (updateAvailable && latest) return `${versionLabel(latest)} is available.`;
+  if (updateAvailable && latest) return `${releaseLabel(latest)} is available.`;
   if (!/^v?\d+\.\d+\.\d+(?:\+[\w.-]+)?$/.test(installed))
     return "This build is not a published version. The notes below are from GitHub.";
   return "This installation is up to date.";
@@ -179,22 +180,205 @@ function ReleaseHistory({
   );
 }
 
-export function ApplicationRelease() {
-  const [open, setOpen] = useState(false);
-  const { data, isError } = useQuery({
+function releaseLabel(value: string) {
+  if (value.startsWith("Build ")) return value;
+  const build = /^(\d+\.\d+\.\d+)-dev\.(\d+)\+/.exec(value);
+  return build ? `v${build[1]} · Build ${build[2]}` : versionLabel(value);
+}
+
+function useRelease() {
+  return useQuery({
     queryKey: ["application-release"],
     queryFn: async () => result(await api.GET("/api/application/release")),
     staleTime: 60 * 60 * 1000,
-    refetchInterval: 60 * 60 * 1000,
+    refetchInterval: (q) =>
+      q.state.data?.install_status === "pending" ? 8000 : 60 * 60 * 1000,
     retry: false,
   });
+}
+
+export function Updates({ admin }: { admin: boolean }) {
+  const client = useQueryClient();
+  const { data, isError, isFetching, refetch } = useRelease();
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const [notes, setNotes] = useState(false);
+  const save = (next: Release) =>
+    client.setQueryData(["application-release"], next);
+  const check = useMutation({
+    mutationFn: async () => result(await api.POST("/api/application/check")),
+    onSuccess: save,
+  });
+  const install = useMutation({
+    mutationFn: async (target: string) =>
+      result(await api.POST("/api/application/update", { body: { target } })),
+    onSuccess: save,
+  });
+  if (!data)
+    return isError ? (
+      <button onClick={() => void refetch()}>Retry version check</button>
+    ) : (
+      <p>Checking version…</p>
+    );
+  const pending = data.install_status === "pending";
+  const target = data.update_available && data.latest_version;
+  const numbered = data.installed_version.includes("-dev.");
+  return (
+    <div className="software-updates">
+      <div>
+        <small className="muted">Installed</small>
+        <h3>{releaseLabel(data.installed_version)}</h3>
+        <small className="muted">{numbered ? "Main builds" : "Releases"}</small>
+      </div>
+      <div role="status" aria-live="polite">
+        <strong>
+          {pending
+            ? "Update requested. Waiting for Bookadarr to restart…"
+            : isError || check.isError
+              ? "Update check unavailable"
+              : target
+                ? releaseLabel(target) + " is available"
+                : footerStatus(data)}
+        </strong>
+        {data.checked_at && (
+          <p className="muted">
+            Last check: {new Date(data.checked_at * 1000).toLocaleString()}
+          </p>
+        )}
+        <p className="muted">
+          Checks automatically every hour while Bookadarr is open. Updates are
+          never installed automatically.
+        </p>
+        {data.install_status === "failed" && (
+          <p role="alert">
+            The host could not complete the update. Check the server log before
+            trying again.
+          </p>
+        )}
+        {install.isError && <p role="alert">{install.error.message}</p>}
+      </div>
+      <div className="update-actions">
+        <button
+          disabled={
+            pending || isFetching || check.isPending || install.isPending
+          }
+          onClick={() => {
+            setConfirm(null);
+            check.mutate();
+          }}
+        >
+          {check.isPending ? "Checking…" : "Check now"}
+        </button>
+        <button className="secondary" onClick={() => setNotes(true)}>
+          Release notes
+        </button>
+        {target && data.release_url && (
+          <a href={data.release_url} target="_blank" rel="noreferrer">
+            View {releaseLabel(target)}
+          </a>
+        )}
+      </div>
+      {admin && !pending && !data.updater_ready && numbered && (
+        <p className="muted">
+          In-app installation requires the{" "}
+          <a
+            href="https://github.com/SpAwMking24/bookadarr/blob/main/docs/updates.md"
+            target="_blank"
+            rel="noreferrer"
+          >
+            host updater
+          </a>
+          . You can still check for updates here.
+        </p>
+      )}
+      {target && !pending && !admin && (
+        <p>Ask a server administrator to install this update.</p>
+      )}
+      {target && admin && !numbered && (
+        <p>Install this release using your server’s container manager.</p>
+      )}
+      {target &&
+        admin &&
+        data.updater_ready &&
+        !pending &&
+        !check.isError &&
+        !isError &&
+        (confirm === target ? (
+          <div>
+            <p>
+              Install {target}? Bookadarr will restart and interrupt active
+              sessions.
+            </p>
+            <div className="update-actions">
+              <button
+                disabled={install.isPending}
+                onClick={() => {
+                  setConfirm(null);
+                  install.mutate(target);
+                }}
+              >
+                Install and restart
+              </button>
+              <button className="secondary" onClick={() => setConfirm(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            disabled={install.isPending || check.isPending}
+            onClick={() => setConfirm(target)}
+          >
+            Install {target}
+          </button>
+        ))}
+      {notes && (
+        <ReleaseHistory
+          installed={data.installed_version}
+          latest={data.latest_version}
+          status={data.status}
+          updateAvailable={data.update_available}
+          close={() => setNotes(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+export function ApplicationRelease() {
+  const [open, setOpen] = useState(false);
+  const { data, isError } = useRelease();
   if (!data?.installed_version)
     return (
       <footer className="application-release">
         <small>{isError ? "Version unavailable" : "Checking version…"}</small>
       </footer>
     );
-  const label = versionLabel(data.installed_version);
+  const label = releaseLabel(data.installed_version);
+  if (data.installed_version.includes("-dev."))
+    return (
+      <footer
+        className="application-release"
+        role="group"
+        aria-label="Application version"
+      >
+        <Link
+          to="/settings#updates"
+          className="installed-version"
+          title={label + " · Check for updates"}
+        >
+          <span className="full-build">{label}</span>
+          <span className="short-build">{label.split(" · ").pop()}</span>
+        </Link>
+        {data.update_available ? (
+          <Link className="release-update" to="/settings#updates">
+            <span className="full-build">{data.latest_version} available</span>
+            <span className="short-build">Update</span>
+          </Link>
+        ) : (
+          <small>{footerStatus(data)}</small>
+        )}
+      </footer>
+    );
   return (
     <footer
       className="application-release"
@@ -238,7 +422,9 @@ export function ApplicationRelease() {
 
 function footerStatus(data: Release) {
   if (data.status === "checked")
-    return /^v?\d+\.\d+\.\d+(?:\+[\w.-]+)?$/.test(data.installed_version)
+    return /^v?\d+\.\d+\.\d+(?:-dev\.\d+)?(?:\+[\w.-]+)?$/.test(
+      data.installed_version,
+    )
       ? "Up to date"
       : "Unreleased build";
   if (data.status === "unconfigured") return "Release tracking not configured";

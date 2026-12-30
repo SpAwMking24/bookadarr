@@ -18063,6 +18063,62 @@
           }
         }
       }
+    },
+    "/api/application/check": {
+      "post": {
+        "summary": "Check Now",
+        "operationId": "check_now_api_application_check_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationRelease"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/application/update": {
+      "post": {
+        "summary": "Install Update",
+        "operationId": "install_update_api_application_update_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationRelease"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -19535,6 +19591,27 @@
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "updater_ready": {
+            "type": "boolean",
+            "title": "Updater Ready",
+            "default": false
+          },
+          "install_status": {
+            "type": "string",
+            "title": "Install Status",
+            "default": "idle"
           }
         },
         "type": "object",
@@ -44145,6 +44222,19 @@
         },
         "type": "object",
         "title": "ProwlarrArtifactInput"
+      },
+      "InstallRequest": {
+        "properties": {
+          "target": {
+            "type": "string",
+            "title": "Target"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target"
+        ],
+        "title": "InstallRequest"
       }
     }
   }

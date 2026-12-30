@@ -26,6 +26,7 @@ const keywords: Record<string, string> = {
   accounts:
     "users roles permissions access onboarding plex identity provider sign-in",
   logs: "activity errors history worker",
+  updates: "version build software installation check now",
 };
 
 export default function Settings({

@@ -301,7 +301,7 @@ async def test_recheck_resumes_a_held_import_and_request_counts_follow_review(
     response = await client.post(f"/api/acquisition/downloads/{attempt_id}/recheck")
     assert response.status_code == 202, response.text
     counts = (await client.get("/api/requests/counts")).json()
-    assert counts["review"] == 0 and counts["downloading"] == 1
+    assert counts["review"] == 0 and counts["downloading"] == 0 and counts["importing"] == 1
     await automatic.run(automatic_job)
     async with database() as db:
         assert (await db.get(AutomaticImport, automatic_job)).state == "inspecting"

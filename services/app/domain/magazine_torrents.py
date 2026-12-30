@@ -129,6 +129,7 @@ async def search(
     comics=False,
     wanted=None,
     verify_issue=None,
+    misses=0,
 ):
     categories = {7000, 7010, 7030} if comics else {7000, 7010}
     if await background_pause():
@@ -155,6 +156,10 @@ async def search(
         if any(s.protocol == p for s in eligible)
     ]
     ordered = preferred + [s for s in eligible if s not in preferred]
+    if wanted and misses:
+        # Rotate the bounded source window instead of exhausting the same six.
+        offset = (misses * 5) % len(ordered)
+        ordered = ordered[offset:] + ordered[:offset]
     inspected = 0
     for position, source in enumerate(ordered[:6]):
         if position >= 2 and choices:
@@ -170,7 +175,7 @@ async def search(
                 actor,
                 "search",
                 MagazineSearch(
-                    q=name + (" " + wanted if wanted else ""),
+                    q=name + (" " + wanted if wanted and misses % 2 == 0 else ""),
                     indexer_id=source.id,
                     limit=50,
                     comics=comics,
@@ -366,6 +371,60 @@ async def archive_first(uid, lease, actor, name, cursor, route):
     )
 
 
+async def alternative_issue(uid, lease, actor, name, wanted):
+    """Try exact publisher and freely readable archive copies, never a nearby date."""
+    from app.api import magazine_search as catalog
+
+    async with session_factory()() as db:
+        await active(db, uid, lease)
+        await check_actor(db, actor, admin=True)
+    if name in magazines.ARCHIVES or name in magazines.COMICS:
+        try:
+            listing = await asyncio.to_thread(magazines.archive, name, fresh_only=True)
+            issue = next((i for i in listing if i["title"] == wanted), None)
+            if issue:
+                await asyncio.to_thread(magazines.save_issue, name, issue)
+                return True
+        except HTTPException as exc:
+            if exc.status_code not in {404, 502}:
+                raise
+    phrase = " ".join(re.findall(r"[^\W_]+", re.sub(r"^the\s+", "", name, flags=re.I)))
+    if not phrase:
+        return False
+    rows = await catalog.snapshot(
+        "back:archive:" + phrase.casefold(), lambda: catalog.archive_issues(phrase)
+    )
+    seen = set()
+    for row in rows:
+        match = catalog.back_issue(name, row)
+        if not match:
+            continue
+        entry = match[1]
+        if entry["title"].casefold() != wanted.casefold() and not (
+            entry["date"] == wanted
+            and "Issue " not in entry["title"]
+            and re.fullmatch(r"\d{4}-\d{2}(?:-\d{2})?", wanted)
+        ):
+            continue
+        link = re.fullmatch(r"https://archive\.org/details/(\w[\w.-]{0,155})", entry["url"], re.A)
+        if not link or link[1] in seen:
+            continue
+        seen.add(link[1])
+        try:
+            issue = await catalog.direct_issue(name, wanted, link[1])
+            async with session_factory()() as db:
+                await active(db, uid, lease)
+                await check_actor(db, actor, admin=True)
+            await asyncio.to_thread(magazines.save_issue, name, issue)
+            return True
+        except HTTPException as exc:
+            if exc.status_code not in {404, 409, 502} or "already downloading" in str(exc.detail):
+                raise
+        if len(seen) >= 3:
+            break
+    return False
+
+
 async def advance(uid, lease, name, cursor, route):
     from app.domain import magazine_soulseek
 
@@ -400,6 +459,11 @@ async def advance(uid, lease, name, cursor, route):
             if not row or (row.torrent or {}).get("pending"):
                 raise
         missing, result = exc, None
+    if wanted and (
+        not missing or isinstance(missing, HTTPException) and missing.status_code in {404, 409}
+    ):
+        if await alternative_issue(uid, lease, actor, name, wanted):
+            return "Saved · " + wanted, cursor, 0
     fallback = await magazine_soulseek.start(uid, lease, name, cursor, route, actor)
     if fallback:
         return fallback
@@ -452,6 +516,7 @@ async def from_indexers(uid, lease, name, cursor, route):
             comics=route.get("genre") == "Comics",
             wanted=wanted,
             verify_issue=verify_issue if wanted else None,
+            misses=int(route.get("misses", 0)),
         )
         history = {i["title"]: i for i in route.get("issues", [])}
         for (_, title), _hit in choices:

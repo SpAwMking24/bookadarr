@@ -12,7 +12,7 @@ import os
 import time
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from uuid import UUID, uuid4
 
 from cryptography.fernet import InvalidToken
@@ -1177,7 +1177,7 @@ async def _optimize_confirmed_item(spec, asset_id) -> None:
     if not optimization_enabled() or not spec.destination_root or not spec.folder:
         return
     target_dir = Path(spec.destination_root) / spec.folder
-    if not target_dir.is_dir():
+    if not target_dir.is_dir() or target_dir.is_symlink() or target_dir.resolve() != target_dir:
         return
     try:
         results = await asyncio.to_thread(optimize_directory, target_dir)

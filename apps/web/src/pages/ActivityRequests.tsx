@@ -129,6 +129,8 @@ function localDay(value?: string | null) {
 
 function rowState(request: Request, target: Target) {
   if (request.can_decide) return "Pending";
+  if (target.attempt_state === "held" && target.client_state === "stalledDL")
+    return "Stalled";
   if (target.needs_review) return "Needs review";
   const stage = processingLabel(target);
   if (stage) return stage;
@@ -180,6 +182,12 @@ export default function ActivityRequests({
   q?: string;
 }) {
   const cache = useQueryClient();
+  const { data: counts } = useQuery({
+    queryKey: ["requests", "counts"],
+    queryFn: async () => result(await api.GET("/api/requests/counts")),
+    refetchInterval: 15000,
+    retry: false,
+  });
   const {
     requests,
     visible: books,
@@ -304,6 +312,26 @@ export default function ActivityRequests({
   });
   return (
     <section className="requests-board" aria-label="Requests">
+      {counts && counts.active > 0 && (
+        <div
+          aria-label="All active book requests"
+          className="book-queue-summary"
+        >
+          {Object.entries({
+            Downloading: counts.downloading,
+            Searching: counts.searching,
+            Importing: counts.importing,
+            Waiting: counts.waiting,
+            Stalled: counts.stalled,
+            Review: counts.review,
+            Pending: counts.pending,
+          }).map(([label, value]) => (
+            <span key={label}>
+              <strong>{value ?? 0}</strong> {label}
+            </span>
+          ))}
+        </div>
+      )}
       <Notice
         error={
           requests.error || withdraw.error || decide.error || transfer.error
@@ -557,6 +585,7 @@ function targetPlan(
     };
   else if (
     request.can_open_book &&
+    !(target.attempt_state === "held" && target.client_state === "stalledDL") &&
     !automaticStatus(request, target) &&
     (target.next_action === "search" ||
       (requester(request) === "You" &&

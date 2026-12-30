@@ -1,3 +1,16 @@
+.book-queue-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  font-size: 14px;
+  padding: 8px 0 12px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.book-queue-summary span {
+  white-space: nowrap;
+}
 .ledger-count-line {
   display: flex;
   gap: 14px;

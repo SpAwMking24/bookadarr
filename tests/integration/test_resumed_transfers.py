@@ -25,6 +25,19 @@ from tests.integration.test_download_attempts import downloader, selected, start
 pytestmark = pytest.mark.integration
 
 
+async def test_committed_hold_is_observed_only(client, database, selected, downloader):
+    identifier = UUID((await start(client, selected)).json()["id"])
+    await download_attempts.run(identifier)
+    async with database() as db, db.begin():
+        attempt = await db.get(DownloadAttempt, identifier)
+        assert attempt.external_may_exist
+        await download_attempts.record(db, attempt, "held", "Temporary interruption")
+    await resumed_transfers.scan()
+    async with database() as db:
+        assert (await db.get(DownloadAttempt, identifier)).state == "downloading"
+    assert downloader.calls.count("submit") == 1
+
+
 @pytest.fixture
 async def interrupted(client, database, selected, selection_route, downloader):
     assert (await policy(client, selection_route)).status_code == 200

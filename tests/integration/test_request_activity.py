@@ -298,7 +298,16 @@ async def test_approver_status_follows_the_requesters_library(client, admin, cat
 async def test_request_counts_are_scoped_and_include_pending_work(client, admin, catalog):
     saved = (await request(client, body(catalog, "audio")))["request"]
     counts = (await client.get("/api/requests/counts")).json()
-    assert counts == {"pending": 0, "downloading": 0, "review": 0, "active": 1}
+    assert counts == {
+        "pending": 0,
+        "downloading": 0,
+        "review": 0,
+        "active": 1,
+        "stalled": 0,
+        "importing": 0,
+        "searching": 0,
+        "waiting": 1,
+    }
     await client.delete(f"/api/requests/{saved['id']}/reasons/{saved['reasons'][0]['id']}")
     assert (await client.get("/api/requests/counts")).json()["active"] == 0
     await login_member(client)

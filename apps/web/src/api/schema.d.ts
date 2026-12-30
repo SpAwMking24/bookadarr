@@ -13100,6 +13100,26 @@ export interface components {
        */
       downloading: number;
       /**
+       * Stalled
+       * @default 0
+       */
+      stalled: number;
+      /**
+       * Importing
+       * @default 0
+       */
+      importing: number;
+      /**
+       * Searching
+       * @default 0
+       */
+      searching: number;
+      /**
+       * Waiting
+       * @default 0
+       */
+      waiting: number;
+      /**
        * Review
        * @default 0
        */

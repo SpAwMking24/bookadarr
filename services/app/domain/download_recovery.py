@@ -117,6 +117,8 @@ def observe(health, state, policy, now):
         health.pop("error_since", None)
     if current is None or current != health.get("progress"):
         health["progress_since"] = now.isoformat()
+        # A peer can supply pieces even when no complete copy is connected.
+        health.pop("zero_seeders_since", None)
     health["progress"] = current
     health.setdefault("progress_since", now.isoformat())
     if getattr(state, "seeders", None) == 0:
@@ -442,7 +444,12 @@ async def run(identifier):
                         book_sources.SearchInput(
                             request_id=intent.id, medium=root.frozen["requirements"]["medium"]
                         ),
-                        f"recovery-search:{row.id}",
+                        f"recovery-search:{row.id}"
+                        + (
+                            f":{row.evidence['stall_round']}"
+                            if row.evidence.get("stall_round")
+                            else ""
+                        ),
                     )
                     row.search_id, row.state = search.id, "searching"
                     row.evidence = {**row.evidence, "fresh_search": True}

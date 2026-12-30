@@ -37777,6 +37777,26 @@
             "title": "Downloading",
             "default": 0
           },
+          "stalled": {
+            "type": "integer",
+            "title": "Stalled",
+            "default": 0
+          },
+          "importing": {
+            "type": "integer",
+            "title": "Importing",
+            "default": 0
+          },
+          "searching": {
+            "type": "integer",
+            "title": "Searching",
+            "default": 0
+          },
+          "waiting": {
+            "type": "integer",
+            "title": "Waiting",
+            "default": 0
+          },
           "review": {
             "type": "integer",
             "title": "Review",

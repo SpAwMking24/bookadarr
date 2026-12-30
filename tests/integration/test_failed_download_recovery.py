@@ -72,6 +72,76 @@ async def failed_source(client, database, source, monkeypatch):
         }
 
 
+async def test_held_stall_observed_then_recovered_without_resubmission(
+    client, database, failed_source
+):
+    from app.domain import resumed_transfers
+
+    data = failed_source
+    state = data["client"].states[0]
+    state.state = "stalledDL"
+    async with database() as db, db.begin():
+        row = await db.get(DownloadRecovery, data["recovery_id"])
+        await download_recovery.hold(db, row, "No alternative")
+    await resumed_transfers.scan()
+    counts = (await client.get("/api/requests/counts")).json()
+    assert counts["stalled"] == 1 and not counts["downloading"]
+    async with database() as db, db.begin():
+        row = await db.get(DownloadRecovery, data["recovery_id"])
+        assert row.state == "held" and row.evidence.get("observed_stall")
+        row.evidence = {**row.evidence, "resume_after": None}
+    state.state, state.progress = "downloading", 0.9992
+    await resumed_transfers.scan()
+    async with database() as db:
+        attempt = await db.get(DownloadAttempt, data["attempt_id"])
+        assert attempt.state == "downloading"
+        assert attempt.observation["progress"] == 0.9992
+    assert data["client"].calls.count("submit") == 1
+    counts = (await client.get("/api/requests/counts")).json()
+    assert counts["downloading"] == 1 and not counts["stalled"]
+
+
+@pytest.mark.parametrize("rounds,age,retry", [(0, 2, True), (1, 1, False), (3, 48, False)])
+async def test_exhausted_stall_refresh_is_bounded(database, failed_source, rounds, age, retry):
+    from app.domain import resumed_transfers
+
+    data = failed_source
+    async with database() as db, db.begin():
+        row = await db.get(DownloadRecovery, data["recovery_id"])
+        selection = await db.get(AcquisitionSelection, row.selection_id)
+        selection.frozen = {
+            **selection.frozen,
+            "automatic_selection": {
+                **selection.frozen.get("automatic_selection", {}),
+                "dispatch_approval": {"approved_by": str(selection.owner_id)},
+            },
+        }
+        exhausted = Operation(
+            owner_id=selection.owner_id,
+            kind="acquisition.auto-select",
+            status="held",
+            idempotency_key="exhausted",
+            payload={},
+        )
+        db.add(exhausted)
+        await db.flush()
+        row.replacement_id = exhausted.id
+        row.evidence = {
+            **row.evidence,
+            "stall_round": rounds,
+            "stall_retry": (datetime.now(UTC) - timedelta(hours=age)).isoformat(),
+        }
+        await download_recovery.hold(db, row, "No alternative")
+    await resumed_transfers.scan()
+    await resumed_transfers.scan()
+    async with database() as db:
+        row = await db.get(DownloadRecovery, data["recovery_id"])
+        assert row.state == ("queued" if retry else "held")
+        assert row.evidence["stall_round"] == rounds + int(retry)
+        assert bool(row.replacement_id) is not retry
+    assert data["client"].calls.count("submit") == 1
+
+
 async def test_stall_blocklists_and_redelivery_dispatches_exactly_one_replacement(
     client, database, failed_source, monkeypatch
 ):

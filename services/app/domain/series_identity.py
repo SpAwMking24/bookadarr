@@ -86,19 +86,21 @@ def title_outside_series_note(value, work):
     if not title:
         return None
     series = [entry for entry in work.get("series", []) if isinstance(entry, dict)]
-    for boundary in re.finditer(r"\(|:", value):
+    for boundary in re.finditer(r"\(|\[|:|\s+[-–—•|]\s+", value):
         # Compare the complete title before interpreting its annotation. Keep
         # connector/punctuation equivalence without omitting actual subtitles.
         if exact_title_key(value[: boundary.start()]) != exact_title_key(title):
             continue
         suffix = value[boundary.start() :]
-        if suffix.startswith("(") and suffix.endswith(")"):
+        if (suffix[0], suffix[-1]) in {("(", ")"), ("[", "]")}:
             note = suffix[1:-1]
-        elif suffix.startswith(":"):
-            note = suffix[1:]
-        else:
+        elif suffix.startswith(("(", "[")):
             continue
-        if series_note_agrees(note, series):
+        else:
+            note = value[boundary.end() :].strip()
+        if series_note_agrees(
+            note, series, require_position=not suffix.startswith(("(", "[", ":"))
+        ):
             return title
     return None
 
@@ -109,12 +111,15 @@ def title_outside_series_prefix(value, work):
     if not title:
         return None
     series = [entry for entry in work.get("series", []) if isinstance(entry, dict)]
-    for boundary in re.finditer(r"\s*[:•–—-]\s*|\s+", value):
+    for boundary in re.finditer(r"\s*[:•·|–—-]\s*|\s+", value):
         if exact_title_key(value[boundary.end() :]) != exact_title_key(title):
             continue
         note = value[: boundary.start()].strip()
-        if note.startswith("[") and note.endswith("]"):
+        if note and (note[0], note[-1]) in {("[", "]"), ("(", ")")}:
             note = note[1:-1].strip()
+        # Permit "Series - Book #14" but never turn a range into a single number.
+        note = re.sub(r"(?<=[^\W\d_])\s*[-–—|·]\s*(?=(?:book|bk|vol|#|\d))", " ", note)
+        note = re.sub(r"\b(book|bk|vol)\.?(?=\d)", r"\1 ", note)
         if series_note_agrees(note, series, require_position=True):
             return title
         # Some file tags shorten "The NUMA Files" to "NUMA". Require

@@ -713,6 +713,19 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
     target.download_speed = optional_metric(observation.get("download_speed"))
     target.eta_seconds = optional_metric(observation.get("eta_seconds"), maximum=8640000)
     target.client_state = observation.get("state")
+    if (
+        attempt.state == "held"
+        and target.state != "satisfied"
+        and await db.scalar(
+            select(DownloadRecovery.id).where(
+                DownloadRecovery.selection_id == selection_id,
+                DownloadRecovery.state == "held",
+                DownloadRecovery.evidence["observed_stall"].astext.is_not(None),
+            )
+        )
+    ):
+        target.client_state = "stalledDL"
+        target.message = "Stalled. Watching the original download for progress."
     automatic = await db.scalar(
         select(AutomaticImport).where(AutomaticImport.attempt_id == attempt.id)
     )
@@ -1348,6 +1361,10 @@ async def create(
 class RequestCounts(BaseModel):
     pending: int = 0
     downloading: int = 0
+    stalled: int = 0
+    importing: int = 0
+    searching: int = 0
+    waiting: int = 0
     review: int = 0
     active: int = 0
 
@@ -1357,17 +1374,34 @@ async def request_counts(user: CurrentUser, db: Database):
     # Count requests once, independently of pagination, without projecting every card.
     pending = exists(_active_reasons(AcquisitionReason.approval_status == "pending"))
     partial = _partial_collection_review()
-    review = or_(_attempt_exists(_review_clause()), _selection_review(), partial)
-    downloading = and_(
-        ~pending,
-        ~partial,
-        or_(
-            _attempt_exists(DownloadAttempt.state.in_(_LIVE_DOWNLOADS)),
-            _attempt_exists(
-                DownloadAttempt.state == "complete", ~_review_clause(), wanted_target=True
-            ),
-        ),
+    review = or_(
+        _attempt_exists(_review_clause(), wanted_target=True), _selection_review(), partial
     )
+    stopped = ("stalledDL", "pausedDL", "stoppedDL", "error", "missingFiles", "Paused")
+    client_state = func.coalesce(DownloadAttempt.observation["state"].astext, "")
+
+    def current(*filters):
+        return _attempt_exists(
+            AcquisitionSelection.state == "committed", *filters, wanted_target=True
+        )
+
+    downloading = current(DownloadAttempt.state == "downloading", client_state.not_in(stopped))
+    monitored_stall = exists(
+        select(DownloadRecovery.id)
+        .join(AcquisitionSelection, AcquisitionSelection.id == DownloadRecovery.selection_id)
+        .join(AcquisitionTarget, AcquisitionTarget.id == AcquisitionSelection.target_id)
+        .where(
+            AcquisitionSelection.intent_id == AcquisitionIntent.id,
+            AcquisitionTarget.state.in_(["wanted", "paused"]),
+            DownloadRecovery.state == "held",
+            DownloadRecovery.evidence["observed_stall"].astext.is_not(None),
+        )
+    )
+    stalled = or_(
+        current(DownloadAttempt.state == "downloading", client_state.in_(stopped)), monitored_stall
+    )
+    importing = current(DownloadAttempt.state == "complete", ~_review_clause())
+    held = current(DownloadAttempt.state == "held")
     unfinished = exists(
         select(AcquisitionTarget.id).where(
             AcquisitionTarget.intent_id == AcquisitionIntent.id,
@@ -1376,20 +1410,62 @@ async def request_counts(user: CurrentUser, db: Database):
     )
     statement = (
         select(
-            func.count().filter(pending),
-            func.count().filter(downloading),
-            func.count().filter(review),
-            func.count().filter(or_(pending, downloading, review, unfinished)),
+            AcquisitionIntent.id,
+            pending,
+            downloading,
+            stalled,
+            importing,
+            review,
+            held,
+            unfinished,
         )
         .select_from(AcquisitionIntent)
         .where(exists(_active_reasons(AcquisitionReason.approval_status != "declined")))
     )
     if not has(user, MANAGE_REQUESTS):
         statement = statement.where(AcquisitionIntent.owner_id == user.id)
-    counts = (await db.execute(statement)).one()
-    return RequestCounts(
-        **dict(zip(("pending", "downloading", "review", "active"), counts, strict=True))
-    )
+    statement = statement.where(or_(unfinished, pending, partial))
+    # Fetch only active search markers, not result lists, file manifests or cards.
+    searches = select(
+        Operation.payload["command"]["request_id"].astext,
+        Operation.payload["workers"],
+    ).where(Operation.kind == "sources.search", Operation.status == "running")
+    if not has(user, MANAGE_REQUESTS):
+        searches = searches.where(Operation.owner_id == user.id)
+    searching = set()
+    for request_id, workers in await db.execute(searches):
+        sources = list((workers or {}).values())
+        if any(s.get("token") for s in sources) or not any(s.get("retry_at") for s in sources):
+            searching.add(request_id)
+    counts = RequestCounts()
+    for (
+        uid,
+        approval,
+        moving,
+        stuck,
+        publishing,
+        check,
+        blocked,
+        unfinished_slot,
+    ) in await db.execute(statement):
+        if approval:
+            counts.pending += 1
+        elif moving:
+            counts.downloading += 1
+        elif publishing and not check:
+            counts.importing += 1
+        elif stuck:
+            counts.stalled += 1
+        elif str(uid) in searching:
+            counts.searching += 1
+        elif check or blocked:
+            counts.review += 1
+        elif unfinished_slot:
+            counts.waiting += 1
+        else:
+            continue
+        counts.active += 1
+    return counts
 
 
 @router.get("", response_model=RequestPage)

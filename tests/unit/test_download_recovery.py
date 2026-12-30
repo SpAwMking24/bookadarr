@@ -55,6 +55,17 @@ def test_user_paused_or_queued_transfer_is_not_stalled(status):
     assert observe(health, item, RecoveryPolicy(), now + timedelta(days=2)) == ({}, None)
 
 
+def test_progress_without_complete_peers_does_not_trigger_replacement():
+    now = datetime.now(UTC)
+    item = state()
+    policy = RecoveryPolicy(stall_hours=0.25)
+    health, _ = observe(None, item, policy, now)
+    item.progress = 0.99
+    health, reason = observe(health, item, policy, now + timedelta(minutes=16))
+    assert reason is None
+    assert observe(health, item, policy, now + timedelta(minutes=32))[1]
+
+
 def test_progress_and_seed_recovery_reset_independent_clocks():
     now = datetime.now(UTC)
     item = state()

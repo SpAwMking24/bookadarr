@@ -13,6 +13,12 @@ from app.importing.match_evidence import MatchEvidence
     [
         ("[numa files 16] • sea of greed", True),
         ("numa 16 - sea of greed", True),
+        ("(The NUMA Files - Book #016) | Sea of Greed", True),
+        ("The NUMA Files Bk16 · Sea of Greed", True),
+        ("Sea of Greed [The NUMA Files #16]", True),
+        ("Sea of Greed - The NUMA Files Book 16", True),
+        ("The NUMA Files 16.5 - Sea of Greed", False),
+        ("Sea of Greed [The NUMA Files #15]", False),
         ("numa 15 - sea of greed", False),
         ("[numa files 16] • sea of greed: study guide", False),
         ("[numa files 15-16] • sea of greed", False),

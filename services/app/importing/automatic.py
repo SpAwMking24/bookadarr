@@ -508,9 +508,7 @@ def content_reason(group, files, release, *, omitted_audio_paths=None):
     # accepted; conflicting tags and multi-disc folders still require review.
     from app.importing.audio_order import numbered_sequence, sectioned_sequence
 
-    if sectioned_sequence(
-        [file["path"] for file in selected], title=getattr(group, "title", None)
-    ):
+    if sectioned_sequence([file["path"] for file in selected], title=getattr(group, "title", None)):
         return None
 
     numbered = numbered_sequence(
@@ -601,7 +599,14 @@ async def plan_ready(db, row, selection, inspection, approver, destination, curr
     requested_works = [await canonical_work(db, work_id) for work_id in works]
     requested_titles = [work.title for work in requested_works]
     requested_authors = [name for work in requested_works for name in (work.authors or [])]
-    groups, ignored = relevant_groups(grouping.groups, files, requested_titles, requested_authors)
+    # A shared transfer needs a decision per group. Single-title pruning can
+    # conceal an ambiguous sibling or merge distinct books with similar names.
+    if len(members) > 1:
+        groups, ignored = list(grouping.groups), []
+    else:
+        groups, ignored = relevant_groups(
+            grouping.groups, files, requested_titles, requested_authors
+        )
     skipped.extend(ignored)
     ignored_paths = sorted({path for item in ignored for path in item.get("paths", [])})
     for group in groups:

@@ -144,7 +144,7 @@ async def schedule(db, row, matches):
         return False
     facts = match.evidence
     from app.domain.book_sources import identity as catalog_identity
-    from app.domain.series_identity import title_outside_series_note
+    from app.domain.series_identity import title_outside_series_note, title_outside_series_prefix
     from app.domain.title_matching import parenthetical_alias_title
 
     catalog = await catalog_identity(db, work, requester.id)
@@ -159,6 +159,7 @@ async def schedule(db, row, matches):
         or not all(
             compatible_title(title, work.title)
             or title_outside_series_note(title, catalog) is not None
+            or title_outside_series_prefix(title, catalog) is not None
             or parenthetical_alias_title(title, work.title)
             for title in facts.titles
         )

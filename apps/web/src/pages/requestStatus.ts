@@ -17,6 +17,7 @@ type StatusTarget = {
   message?: string | null;
   attempt_message?: string | null;
   attempt_state?: string | null;
+  client_state?: string | null;
   selection_status?: string | null;
   next_action?: string | null;
   needs_review?: boolean;
@@ -48,6 +49,7 @@ export function processingLabel(target: StatusTarget) {
 /** A release is with the download client, or its files are being added to the library. */
 export function downloading(target: StatusTarget) {
   return (
+    (target.attempt_state === "held" && target.client_state === "stalledDL") ||
     ["queued", "preflight", "submitting", "downloading", "complete"].includes(
       target.attempt_state || "",
     ) ||

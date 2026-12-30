@@ -793,7 +793,19 @@ async def observe_soulseek(
         )
 
 
-async def run(identifier):
+def transfer_client(kind, endpoint, credentials):
+    if kind == "sabnzbd":
+        return SabClient(endpoint, credentials.get("api_key", ""))
+    client = {
+        "nzbget": NzbClient,
+        "transmission": TransmissionClient,
+        "deluge": DelugeClient,
+        "qbittorrent": QbitClient,
+    }[kind]
+    return client(endpoint, credentials.get("username", ""), credentials.get("password", ""))
+
+
+async def run(identifier, *, held_only=False):
     """Persist the irreversible boundary before add; all subsequent runs only find."""
     token = uuid4()
     from app.domain.download_repairs import finish as finish_repair
@@ -813,6 +825,15 @@ async def run(identifier):
         if attempt.lease_until and attempt.lease_until > now:
             return
         repair = await latest(db, attempt.id, "pending")
+        if held_only and (
+            attempt.state != "held"
+            or not attempt.external_may_exist
+            or attempt.inspection_id
+            or repair
+            or selection.state != "committed"
+            or selection.frozen.get("selected_paths")
+        ):
+            return
         repair_id = repair.id if repair else None
         try:
             if repair:
@@ -875,24 +896,7 @@ async def run(identifier):
                 repair_id=repair_id,
             )
             return
-        if kind == "sabnzbd":
-            client = SabClient(endpoint, credentials.get("api_key", ""))
-        elif kind == "nzbget":
-            client = NzbClient(
-                endpoint,
-                credentials.get("username", ""),
-                credentials.get("password", ""),
-            )
-        elif kind == "transmission":
-            client = TransmissionClient(
-                endpoint, credentials.get("username", ""), credentials.get("password", "")
-            )
-        elif kind == "deluge":
-            client = DelugeClient(
-                endpoint, credentials.get("username", ""), credentials.get("password", "")
-            )
-        else:
-            client = QbitClient(endpoint, credentials["username"], credentials["password"])
+        client = transfer_client(kind, endpoint, credentials)
         async with asyncio.timeout(NETWORK_SECONDS), client:
             await client.capabilities()
             states = await find(client, selection, tag)

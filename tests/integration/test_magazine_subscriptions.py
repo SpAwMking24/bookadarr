@@ -358,6 +358,40 @@ async def test_prowlarr_to_qbit_then_shared_shelf(
     assert (await client.delete(path)).status_code == 204
 
 
+async def test_missing_issue_recovers_exact_alternative(client, admin, database, monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    from app.api import magazine_search
+    from app.domain import magazine_soulseek
+    from app.domain import magazine_torrents as mt
+
+    monkeypatch.setattr(mt, "defaults", AsyncMock(return_value={"torrent": "1"}))
+    response = await client.post(
+        "/api/magazines/search/download", json={"publication": "Kitchen", "title": "2019-03"}
+    )
+    assert response.json() == {"state": "queued"}
+    monkeypatch.setattr(mt, "from_indexers", AsyncMock(side_effect=HTTPException(404, "Gone")))
+    listing = [
+        {"title": "Kitchen " + date, "date": "", "url": "https://archive.org/details/" + key}
+        for date, key in [
+            ("April 2019", "wrong"),
+            ("March 2019", "restricted"),
+            ("March 2019", "good"),
+        ]
+    ]
+    monkeypatch.setattr(magazine_search, "snapshot", AsyncMock(return_value=listing))
+    direct = AsyncMock(side_effect=[HTTPException(409, "Restricted"), {"title": "2019-03"}])
+    monkeypatch.setattr(magazine_search, "direct_issue", direct)
+    save = Mock()
+    monkeypatch.setattr(magazines, "save_issue", save)
+    fallback = AsyncMock()
+    monkeypatch.setattr(magazine_soulseek, "start", fallback)
+    await mt.refresh_torrents()
+    assert [call.args[2] for call in direct.await_args_list] == ["restricted", "good"]
+    save.assert_called_once_with("Kitchen", {"title": "2019-03"})
+    fallback.assert_not_awaited()
+
+
 async def test_download_queues_issues_without_a_free_copy(client, admin, database, monkeypatch):
     from unittest.mock import AsyncMock
 

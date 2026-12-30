@@ -1,11 +1,11 @@
-"""Reconnect a positively identified transfer after a downloader storage error."""
+"""Observe existing transfers after automatic holds without submitting a second copy."""
 
 import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.adapters.contracts import AdapterError
 from app.adapters.qbittorrent import verify_association
@@ -43,7 +43,18 @@ from app.importing.storage import import_sources
 from app.security import decrypt_secrets
 
 logger = logging.getLogger(__name__)
-ERRORS = ("Downloader reported error", "Downloader reported missingFiles")
+ERRORS = (
+    "Downloader reported error",
+    "Downloader reported missingFiles",
+    "Downloader reported failed",
+    "Downloader reported Failed",
+    "Downloader reported Aborted",
+)
+STALLS = ("No seeders for ", "No progress for ")
+
+
+def eligible(reason):
+    return reason in ERRORS or reason.startswith(STALLS)
 
 
 class Ineligible(Exception):
@@ -53,12 +64,45 @@ class Ineligible(Exception):
 def route(client, attempt):
     return (
         client
-        and client.kind == "qbittorrent"
+        and client.kind in {"qbittorrent", "transmission", "deluge", "sabnzbd", "nzbget", "slskd"}
         and client.enabled
         and not client.deleted_at
         and client.status == "connected"
         and fingerprint({"url": client.base_url.rstrip("/")}) == attempt.endpoint_key
     )
+
+
+async def probe(client, credentials, selection, attempt):
+    """Use the same identity checks as ordinary monitoring. No add/start/cancel."""
+    kind, endpoint = client.kind, client.base_url
+    tag = downloads.attempt_tag(attempt)
+    path = client.config["save_path"]
+    category = selection.frozen["downloader"]["category"]
+    if kind == "slskd":
+        from app.adapters.slskd import SlskdClient, SlskdRelease
+
+        release = SlskdRelease.model_validate(selection.frozen["release"])
+        async with SlskdClient(endpoint, credentials["api_key"]) as remote:
+            state = await remote.batch(str(attempt.id), release)
+            state.save_path = path
+            return state
+    async with downloads.transfer_client(kind, endpoint, credentials) as remote:
+        await remote.capabilities()
+        states = await downloads.find(remote, selection, tag)
+        if len(states) != 1:
+            return None
+        if kind == "sabnzbd":
+            return await downloads.verify_sab(
+                remote, states, tag=tag, save_path=path, category=category
+            )
+        if kind == "nzbget":
+            return downloads.verify_nzb(states, tag=tag, save_path=path, category=category)
+        from app.adapters.torrent_rpc import verify_untagged
+
+        verify = verify_untagged if kind == "deluge" else verify_association
+        return verify(
+            states, tag=tag, hashes=downloads.hashes(selection), save_path=path, category=category
+        )
 
 
 async def check(identifier):
@@ -69,7 +113,7 @@ async def check(identifier):
         if (
             not row
             or row.state != "held"
-            or row.reason not in ERRORS
+            or not eligible(row.reason)
             or row.evidence.get("reported")
         ):
             return
@@ -79,17 +123,19 @@ async def check(identifier):
         if not route(client, attempt) or not attempt.external_may_exist:
             return
         generation = client.credential_generation
-        endpoint = client.base_url
+        kind, original_path = client.kind, client.config["save_path"]
         credentials = decrypt_secrets(client.encrypted_secrets)
-        tag = downloads.attempt_tag(attempt)
         attempt_id = attempt.id
-    async with (
-        asyncio.timeout(25),
-        downloads.QbitClient(endpoint, credentials["username"], credentials["password"]) as remote,
+    async with asyncio.timeout(25):
+        observed = await probe(client, credentials, selection, attempt)
+    if (
+        not observed
+        or not observed.association_verified
+        or getattr(observed, "failed", False)
+        or (
+            not observed.completed and not getattr(observed, "progress", 0) and row.reason in ERRORS
+        )
     ):
-        await remote.capabilities()
-        states = await downloads.find(remote, selection, tag)
-    if len(states) != 1 or not states[0].progress:
         return
     async with factory() as db, db.begin():
         attempt, selection = await downloads.locked(db, attempt_id)
@@ -97,7 +143,7 @@ async def check(identifier):
         if (
             not row
             or row.state != "held"
-            or row.reason not in ERRORS
+            or not eligible(row.reason)
             or row.evidence.get("reported")
             or row.evidence.get("replacement_attempt_id")
             or row.selection_id != selection.id
@@ -107,7 +153,10 @@ async def check(identifier):
             or not attempt.external_may_exist
             or attempt.inspection_id
             or attempt.run_token
-            or selection.frozen.get("selected_paths")
+            or (
+                selection.frozen.get("selected_paths")
+                and not (attempt.receipt or {}).get("file_selection_start_attempted")
+            )
             or len(await download_memberships.for_attempt(db, attempt.id)) != 1
             or not download_recovery.policy_for(
                 await download_recovery.configuration(db), selection
@@ -168,11 +217,13 @@ async def check(identifier):
         # A client-side alias may have changed, never the worker folder, source,
         # relative path, endpoint, category, or approved library.
         if (
-            mapping != {**frozen["mapping"], "download_path": path}
-            or client.config["category"] != frozen["downloader"]["category"]
+            client.kind != kind
+            or original_path != path
+            or mapping != {**frozen["mapping"], "download_path": path}
+            or client.config.get("category", "") != frozen["downloader"]["category"]
         ):
             return
-        hashes = downloads.hashes(selection)
+        hashes = downloads.identities(selection)
         claims = set(
             await db.scalars(
                 select(DownloadIdentityClaim.torrent_hash).where(
@@ -182,31 +233,32 @@ async def check(identifier):
                 )
             )
         )
-        if not hashes.issubset(claims):
+        if not hashes or not hashes.issubset(claims):
             return
-        observed = verify_association(
-            states,
-            tag=tag,
-            hashes=hashes,
-            save_path=path,
-            category=frozen["downloader"]["category"],
-        )
         if (
-            not observed
-            or observed.external_id != (attempt.observation or {}).get("external_id")
-            or not observed.all_files_selected
-            or observed.state
-            not in {
-                "downloading",
-                "forcedDL",
-                "stalledDL",
-                "uploading",
-                "forcedUP",
-                "stalledUP",
-                "queuedUP",
-                "stoppedUP",
-                "pausedUP",
-            }
+            observed.external_id != (attempt.observation or {}).get("external_id")
+            or (
+                not frozen.get("selected_paths")
+                and not getattr(observed, "all_files_selected", True)
+            )
+            or (
+                not observed.completed
+                and observed.state
+                not in {
+                    "4",
+                    "Downloading",
+                    "DOWNLOADING",
+                    "downloading",
+                    "forcedDL",
+                    "stalledDL",
+                    "uploading",
+                    "forcedUP",
+                    "stalledUP",
+                    "queuedUP",
+                    "stoppedUP",
+                    "pausedUP",
+                }
+            )
             or downloads.transfer_stage(selection, observed)[0] == "held"
         ):
             return
@@ -228,6 +280,56 @@ async def check(identifier):
             or block.reason != row.reason
             or "release:" + block.release_key not in keys
         ):
+            return
+        if (
+            row.reason.startswith(STALLS)
+            and not observed.completed
+            and (
+                getattr(observed, "progress", 0)
+                <= ((attempt.observation or {}).get("progress") or 0)
+                and downloads.transfer_stage(selection, observed)[0] != "complete"
+            )
+        ):
+            # Never cycle an unchanged stall through cancellation and resubmission.
+            # Refresh exhausted results at most three times, leaving the original
+            # monitored between searches. Preserve the replacement cap and consent.
+            now = datetime.now(UTC)
+            rounds = int(row.evidence.get("stall_round", 0))
+            policy = download_recovery.policy_for(
+                await download_recovery.configuration(db), selection
+            )
+            row.evidence = {**row.evidence, "observed_stall": now.isoformat()}
+            attempt.observation = observed.model_dump(mode="json")
+            if (
+                rounds >= 3
+                or not policy.stall_hours
+                or not row.replacement_id
+                or row.message.startswith("Tried ")
+                or row.root_selection_id != selection.id
+                or not (frozen.get("automatic_selection") or {}).get("dispatch_approval")
+                or (frozen.get("automatic_selection") or {}).get("chosen_by_user")
+                or not get_settings().download_dispatch_enabled
+                or now
+                < datetime.fromisoformat(
+                    row.evidence.get("stall_retry", row.created_at.isoformat())
+                )
+                + timedelta(hours=max(1, policy.stall_hours) * 2**rounds)
+            ):
+                return
+            row.evidence = {
+                **row.evidence,
+                "stall_round": rounds + 1,
+                "stall_retry": now.isoformat(),
+                "saved_exhausted": True,
+            }
+            row.search_id = row.replacement_id = None
+            row.state, row.message = (
+                "queued",
+                "Checking alternative releases for a stalled download",
+            )
+            row.job_id = await download_recovery.enqueue(
+                db, download_recovery.KIND, recovery_id=str(row.id)
+            )
             return
         block.active = False
         # Archive the finished recovery in the attempt receipt and audit log.
@@ -287,13 +389,44 @@ async def scan():
         return
     now = datetime.now(UTC)
     async with session_factory()() as db, db.begin():
+        # Some transports hold an already submitted attempt without creating
+        # a replacement. Reuse the normal observer only for committed requests.
+        due = DownloadAttempt.receipt["held_check_after"].astext
+        ordinary = list(
+            await db.scalars(
+                select(DownloadAttempt)
+                .join(AcquisitionSelection, AcquisitionSelection.id == DownloadAttempt.selection_id)
+                .where(
+                    DownloadAttempt.state == "held",
+                    DownloadAttempt.external_may_exist.is_(True),
+                    DownloadAttempt.inspection_id.is_(None),
+                    AcquisitionSelection.state == "committed",
+                    ~select(DownloadRecovery.id)
+                    .where(DownloadRecovery.attempt_id == DownloadAttempt.id)
+                    .exists(),
+                    or_(due.is_(None), due <= now.isoformat()),
+                )
+                .order_by(due.asc().nulls_first(), DownloadAttempt.id)
+                .limit(3)
+                .with_for_update(skip_locked=True, of=DownloadAttempt)
+            )
+        )
+        ordinary_ids = [attempt.id for attempt in ordinary]
+        for attempt in ordinary:
+            attempt.receipt = {
+                **(attempt.receipt or {}),
+                "held_check_after": (now + timedelta(minutes=10)).isoformat(),
+            }
         rows = list(
             await db.scalars(
                 select(DownloadRecovery)
                 .join(DownloadAttempt, DownloadAttempt.id == DownloadRecovery.attempt_id)
                 .where(
                     DownloadRecovery.state == "held",
-                    DownloadRecovery.reason.in_(ERRORS),
+                    or_(
+                        DownloadRecovery.reason.in_(ERRORS),
+                        *(DownloadRecovery.reason.startswith(reason) for reason in STALLS),
+                    ),
                     DownloadAttempt.state == "held",
                     DownloadAttempt.external_may_exist.is_(True),
                     DownloadRecovery.evidence["reported"].as_boolean().is_not(True),
@@ -323,3 +456,8 @@ async def scan():
             logger.info("Retained transfer hold %s (%s)", identifier, type(exc).__name__)
         except Exception:
             logger.exception("Could not check transfer recovery %s", identifier)
+    for identifier in ordinary_ids:
+        try:
+            await downloads.run(identifier, held_only=True)
+        except Exception:
+            logger.exception("Could not observe held transfer %s", identifier)

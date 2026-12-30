@@ -442,7 +442,7 @@ def _selection_review(*, queue=False, automatic=(), exhausted=()):
     )
 
 
-def _partial_collection_review():
+def _partial_collection_member():
     """A requested book omitted from a partial import still needs file review."""
     roots, imported = canonical_map(), canonical_map()
     root = (
@@ -477,7 +477,13 @@ def _partial_collection_review():
         .correlate(DownloadAttempt, AcquisitionIntent, AcquisitionSelection)
         .exists()
     )
-    return _attempt_exists(DownloadAttempt.state == "complete", partial, wanted_target=True)
+    return partial
+
+
+def _partial_collection_review():
+    return _attempt_exists(
+        DownloadAttempt.state == "complete", _partial_collection_member(), wanted_target=True
+    )
 
 
 def _status_filters(status: RequestStatus):
@@ -1466,11 +1472,14 @@ async def request_counts(user: CurrentUser, db: Database, preview: bool = False)
     preview = preview and user.role != "viewer"
     groups = await _queue_members(user, db, newest=preview)
     snapshot = QueueSnapshot(
-        active=sum(map(len, groups.values())), **{key: len(ids) for key, ids in groups.items()}
+        active=len(set().union(*groups.values())), **{key: len(ids) for key, ids in groups.items()}
     )
     if preview:
         # One bounded query for all tabs. Never attach action permissions or private details.
-        selected = {uid: key for key, ids in groups.items() for uid in ids[:10]}
+        selected: dict[UUID, list[str]] = {}
+        for key, ids in groups.items():
+            for uid in ids[:10]:
+                selected.setdefault(uid, []).append(key)
         snapshot.preview = []
         if selected:
             rows = await db.execute(
@@ -1489,9 +1498,10 @@ async def request_counts(user: CurrentUser, db: Database, preview: bool = False)
                 .order_by(AcquisitionIntent.created_at.desc(), AcquisitionIntent.id)
             )
             snapshot.preview = [
-                QueuePreview(id=uid, title=title, created_at=added, mode=mode, group=selected[uid])
+                QueuePreview(id=uid, title=title, created_at=added, mode=mode, group=key)
                 for uid, title, added, mode in rows
                 if mode
+                for key in selected[uid]
             ]
     return snapshot
 
@@ -1657,7 +1667,9 @@ async def _queue_members(user, db, *, newest=False):
     stalled = or_(
         current(DownloadAttempt.state == "downloading", client_state.in_(stopped)), monitored_stall
     )
-    importing = current(DownloadAttempt.state == "complete", ~_review_clause())
+    importing = current(
+        DownloadAttempt.state == "complete", ~_review_clause(), ~_partial_collection_member()
+    )
     held = current(
         DownloadAttempt.state == "held",
         DownloadAttempt.next_check_at.is_(None),
@@ -1718,22 +1730,21 @@ async def _queue_members(user, db, *, newest=False):
         unfinished_slot,
     ) in await db.execute(statement):
         if approval:
-            group = "pending"
-        elif moving:
-            group = "downloading"
-        elif publishing and not check:
-            group = "importing"
-        elif stuck:
-            group = "stalled"
-        elif str(uid) in searching:
-            group = "searching"
-        elif check or blocked:
-            group = "review"
-        elif unfinished_slot:
-            group = "waiting"
-        else:
+            groups["pending"].append(uid)
             continue
-        groups[group].append(uid)
+        # A second format can transfer or need a decision during import.
+        if publishing:
+            groups["importing"].append(uid)
+        if moving:
+            groups["downloading"].append(uid)
+        elif stuck:
+            groups["stalled"].append(uid)
+        elif not publishing and str(uid) in searching:
+            groups["searching"].append(uid)
+        elif check or blocked:
+            groups["review"].append(uid)
+        elif unfinished_slot and not publishing:
+            groups["waiting"].append(uid)
     return groups
 
 

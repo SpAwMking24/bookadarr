@@ -285,6 +285,33 @@ async def test_recovery_holds_exhausted_jobs_without_restarting_retry_budget(
             assert (await db.get(DownloadInspection, row.inspection_id)).state == "failed"
 
 
+async def test_import_visible_with_another_format_blocked(client, database, automatic_job):
+    from app.db.models import AcquisitionSelection, AcquisitionTarget
+
+    async with database() as db, db.begin():
+        job = await db.get(AutomaticImport, automatic_job)
+        attempt = await db.get(DownloadAttempt, job.attempt_id)
+        selection = await db.get(AcquisitionSelection, attempt.selection_id)
+        target = await db.get(AcquisitionTarget, selection.target_id)
+        uid = target.intent_id
+        db.add(
+            AcquisitionTarget(
+                intent_id=uid,
+                slot="audio" if target.slot == "ebook" else "ebook",
+                state="paused",
+                message="Request access needs attention",
+            )
+        )
+    counts = (await client.get("/api/requests/counts?preview=true")).json()
+    assert counts["importing"] == counts["review"] == counts["active"] == 1
+    assert {row["group"] for row in counts["preview"] if row["id"] == str(uid)} == {
+        "importing",
+        "review",
+    }
+    page = (await client.get("/api/requests?status=open&queue=importing")).json()
+    assert [item["id"] for item in page["items"]] == [str(uid)]
+
+
 async def test_recheck_resumes_a_held_import_and_request_counts_follow_review(
     client, database, automatic_job, downloader
 ):

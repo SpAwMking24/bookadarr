@@ -46,6 +46,7 @@ export function useRequestBoard(
         }),
       ),
     refetchInterval: (query) =>
+      group === "importing" ||
       query.state.data?.pages.some((page) => page.items.some(inProgress))
         ? 3000
         : 15000,

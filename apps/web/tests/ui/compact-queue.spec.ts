@@ -2,82 +2,108 @@ import { expect, test } from "../fixtures";
 
 test.use({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } });
 
-test("Downloading keeps both active formats of one request", async ({
-  page,
-}, testInfo) => {
-  const request = {
-    id: "dual",
-    work_id: "dual",
-    work_title: "The War of the Worlds",
-    authors: ["H. G. Wells"],
-    created_at: "2026-12-28T12:00:00Z",
-    can_open_book: true,
-    can_withdraw: true,
-    approval_status: "approved",
-    specification: { mode: "both" },
-    reasons: [
-      {
-        id: "manual",
-        kind: "manual",
-        label: "Your request",
-        active: true,
+for (const importing of [false, true]) {
+  test(
+    importing
+      ? "Importing and Downloading show their own format of one request"
+      : "Downloading keeps both active formats of one request",
+    async ({ page }, testInfo) => {
+      const request = {
+        id: "dual",
+        work_id: "dual",
+        work_title: "The War of the Worlds",
+        authors: ["H. G. Wells"],
+        created_at: "2026-12-28T12:00:00Z",
+        can_open_book: true,
+        can_withdraw: true,
         approval_status: "approved",
-      },
-    ],
-    targets: ["ebook", "audio"].map((slot, i) => ({
-      slot,
-      state: "wanted",
-      next_action: "downloads",
-      attempt_state: "downloading",
-      attempt_id: slot,
-      progress: i ? 0.42 : 0.76,
-      eta_seconds: i ? 220 : 45,
-    })),
-  };
-  await page.route("**/api/**", (route) => {
-    const path = new URL(route.request().url()).pathname;
-    let json: unknown = [];
-    if (path === "/api/auth/me")
-      json = {
-        user: {
-          id: "reader",
-          role: "admin",
-          display_name: "Reader",
-          onboarding_status: "complete",
-          permissions: [],
-        },
-        csrf_token: "test",
+        specification: { mode: "both" },
+        reasons: [
+          {
+            id: "manual",
+            kind: "manual",
+            label: "Your request",
+            active: true,
+            approval_status: "approved",
+          },
+        ],
+        targets: ["ebook", "audio"].map((slot, i) => ({
+          slot,
+          state: "wanted",
+          next_action: "downloads",
+          attempt_state: importing && !i ? "complete" : "downloading",
+          import_state: importing && !i ? "importing" : null,
+          processing_stage: importing && !i ? "Converting" : null,
+          processing_percent: importing && !i ? 35 : null,
+          attempt_id: slot,
+          progress: i ? 0.42 : 0.76,
+          eta_seconds: i ? 220 : 45,
+        })),
       };
-    if (path === "/api/setup/onboarding") json = { status: "completed" };
-    if (path === "/api/requests/counts") json = { active: 1, downloading: 1 };
-    if (path === "/api/requests")
-      json = { items: [request], total: 1, offset: 0 };
-    if (path.includes("/cover")) return route.fulfill({ status: 404 });
-    return route.fulfill({ json });
-  });
-  await page.goto("/requests");
-  const filter = page.getByRole("button", {
-    name: "Downloading 1",
-    exact: true,
-  });
-  await filter.click();
-  await expect(filter).toHaveAttribute("aria-pressed", "true");
-  const rows = page.locator(".request-ledger-row");
-  await expect(rows).toHaveCount(2);
-  for (const [format, value] of [
-    ["Ebook", "0.76"],
-    ["Audiobook", "0.42"],
-  ]) {
-    await expect(
-      rows.filter({ hasText: format }).getByRole("progressbar"),
-    ).toHaveAttribute("value", value);
-  }
-  await page.mouse.move(0, 0);
-  await page.locator(".requests-board").screenshot({
-    path: testInfo.outputPath("Downloading-both-formats.png"),
-    animations: "disabled",
-  });
-});
+      await page.route("**/api/**", (route) => {
+        const path = new URL(route.request().url()).pathname;
+        let json: unknown = [];
+        if (path === "/api/auth/me")
+          json = {
+            user: {
+              id: "reader",
+              role: "admin",
+              display_name: "Reader",
+              onboarding_status: "complete",
+              permissions: [],
+            },
+            csrf_token: "test",
+          };
+        if (path === "/api/setup/onboarding") json = { status: "completed" };
+        if (path === "/api/requests/counts")
+          json = { active: 1, downloading: 1, importing: importing ? 1 : 0 };
+        if (path === "/api/requests")
+          json = { items: [request], total: 1, offset: 0 };
+        if (path.includes("/cover")) return route.fulfill({ status: 404 });
+        return route.fulfill({ json });
+      });
+      await page.goto("/requests");
+      const filter = page.getByRole("button", {
+        name: "Downloading 1",
+        exact: true,
+      });
+      await filter.click();
+      await expect(filter).toHaveAttribute("aria-pressed", "true");
+      const rows = page.locator(".request-ledger-row");
+      if (importing) {
+        await expect(rows).toHaveCount(1);
+        await expect(rows).toContainText("Audiobook");
+        await page
+          .getByRole("button", { name: "Importing 1", exact: true })
+          .click();
+        await expect(rows).toHaveCount(1);
+        await expect(rows).toContainText("Ebook");
+        await expect(rows).toContainText("Converting 35%");
+        await expect(rows.getByRole("progressbar")).toHaveAttribute(
+          "value",
+          "0.35",
+        );
+        await page.getByRole("button", { name: "All 1", exact: true }).click();
+        await expect(rows).toHaveCount(2);
+        return;
+      }
+      await expect(rows).toHaveCount(2);
+      for (const [format, value] of [
+        ["Ebook", "0.76"],
+        ["Audiobook", "0.42"],
+      ]) {
+        await expect(
+          rows.filter({ hasText: format }).getByRole("progressbar"),
+        ).toHaveAttribute("value", value);
+      }
+      await page.mouse.move(0, 0);
+      await page.locator(".requests-board").screenshot({
+        path: testInfo.outputPath("Downloading-both-formats.png"),
+        animations: "disabled",
+      });
+    },
+  );
+}
 
 test("filters show matching previews before slow detail responses", async ({
   page,
@@ -95,7 +121,7 @@ test("filters show matching previews before slow detail responses", async ({
     group,
     title: group === "waiting" ? "First sample" : "Second sample",
     created_at: "2026-12-28T12:00:00Z",
-    mode: "audio",
+    mode: group === "review" ? "both" : "audio",
   }));
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
@@ -133,7 +159,7 @@ test("filters show matching previews before slow detail responses", async ({
           created_at: p.created_at,
           can_open_book: true,
           approval_status: "approved",
-          specification: { mode: "audio" },
+          specification: { mode: p.mode },
           reasons: [
             {
               active: true,
@@ -143,6 +169,16 @@ test("filters show matching previews before slow detail responses", async ({
             },
           ],
           targets: [
+            ...(p.group === "review"
+              ? [
+                  {
+                    slot: "ebook",
+                    state: "wanted",
+                    selection_status: "waiting",
+                    next_action: "none",
+                  },
+                ]
+              : []),
             {
               slot: "audio",
               state: "wanted",
@@ -180,12 +216,19 @@ test("filters show matching previews before slow detail responses", async ({
     await tabs.getByRole("button", { name: "Needs attention 1" }).click();
     await expect(matches).toContainText("Needs attention");
     await expect(matches).toContainText("Second sample", { timeout: 1000 });
+    await expect(matches).not.toContainText("Ebook & Audiobook");
     await expect(matches).not.toContainText("First sample");
   } finally {
     release();
   }
   await expect(matches).toHaveCount(0);
   const row = page.locator(".request-ledger-row");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Audiobook");
+  await expect(row.locator(".request-book-cell")).not.toHaveAttribute(
+    "data-continuation",
+    "true",
+  );
   await expect(row).toContainText("Needs attention");
   await expect(row).toContainText("Manual selection");
   const trigger = row.getByRole("button", { name: /Needs attention/ });
@@ -228,18 +271,32 @@ test("opening blocked imports and magazines is read-only on mobile", async ({
         csrf_token: "test",
       };
     if (path === "/api/setup/onboarding") json = { status: "completed" };
-    if (path === "/api/requests/counts") json = { active: 1, review: 1 };
+    if (path === "/api/requests/counts") json = { active: 2, review: 2 };
     if (path === "/api/requests")
       json = {
-        total: 1,
+        total: 2,
         offset: 0,
         items: [
+          {
+            id: "dual",
+            work_id: "dual",
+            work_title: "Both blocked",
+            approval_status: "approved",
+            specification: { mode: "both" },
+            reasons: [{ active: true, label: "Your request", kind: "manual" }],
+            targets: ["ebook", "audio"].map((slot) => ({
+              slot,
+              state: "wanted",
+              selection_status: "held",
+              next_action: "search",
+            })),
+          },
           {
             id: "held",
             work_id: "book",
             work_title: "Sample book",
             approval_status: "approved",
-            specification: { mode: "ebook" },
+            specification: { mode: "both" },
             reasons: [{ active: true, label: "Your request", kind: "manual" }],
             targets: [
               {
@@ -251,6 +308,13 @@ test("opening blocked imports and magazines is read-only on mobile", async ({
                 can_claim: true,
                 review_revision: "r",
                 review_message: "Edition could not be verified.",
+              },
+              {
+                slot: "audio",
+                state: "wanted",
+                selection_status: "waiting",
+                retry_at: "2030-01-01T00:00:00Z",
+                next_action: "none",
               },
             ],
           },
@@ -269,6 +333,15 @@ test("opening blocked imports and magazines is read-only on mobile", async ({
     await route.fulfill({ json });
   });
   await page.goto("/requests");
+  const rows = page.locator(".request-ledger-row");
+  await expect(rows).toHaveCount(5);
+  await page
+    .getByRole("button", { name: "Needs attention 3", exact: true })
+    .click();
+  await expect(rows).toHaveCount(4);
+  await expect(rows.filter({ hasText: "Queued" })).toHaveCount(0);
+  await expect(rows.filter({ hasText: "Both blocked" })).toHaveCount(2);
+  await expect(rows.filter({ hasText: "Sample book" })).toContainText("Ebook");
   const dialog = page.getByRole("dialog", { name: "Needs attention" });
   await page
     .getByRole("button", { name: /Needs attention: Sample book/ })

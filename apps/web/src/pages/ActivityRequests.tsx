@@ -160,6 +160,8 @@ function rowState(request: Request, target: Target) {
     return "Stalled";
   if (target.needs_review || target.import_state === "held")
     return "Needs attention";
+  const stage = processingLabel(target);
+  if (target.attempt_state === "complete" && stage) return stage;
   if (target.selection_status === "waiting" || target.retry_at) return "Queued";
   if (
     target.state === "paused" ||
@@ -169,7 +171,6 @@ function rowState(request: Request, target: Target) {
     return "Needs attention";
   if (["queued", "preflight"].includes(target.attempt_state ?? ""))
     return "Queued";
-  const stage = processingLabel(target);
   if (stage) return stage;
   if (downloading(target))
     return target.client_state === "stalledDL" ? "Stalled" : "Downloading";
@@ -267,11 +268,19 @@ export default function ActivityRequests({
       matches(item.publication + " " + item.title, item.date),
   );
   const transfersOnly = group === "downloading" || status === "downloading";
+  const attentionOnly = group === "review";
+  const importsOnly = group === "importing";
   const visible = books.flatMap((request) => {
     const active = request.targets.filter((t) => t.state !== "satisfied");
-    // The queue groups whole requests, but only one format may be transferring.
+    // The queue groups whole requests; filter individual formats before rendering.
     const targets = (active.length ? active : request.targets).filter((t) => {
       const state = rowState(request, t);
+      if (attentionOnly && state !== "Needs attention") return false;
+      if (
+        importsOnly &&
+        (t.attempt_state !== "complete" || !processingLabel(t))
+      )
+        return false;
       if (
         transfersOnly &&
         (t.attempt_state !== "downloading" || state === "Stalled")
@@ -291,8 +300,10 @@ export default function ActivityRequests({
     !columns.state
       ? (preview ?? [])
           .filter(
-            (item) =>
-              (!group || item.group === group) &&
+            (item, index, items) =>
+              (group
+                ? item.group === group
+                : items.findIndex((other) => other.id === item.id) === index) &&
               matches(item.title, item.created_at) &&
               (!columns.format ||
                 mediumLabel(item.mode) === columns.format ||
@@ -525,7 +536,8 @@ export default function ActivityRequests({
                         </div>
                       </td>
                       <td>
-                        {transfersOnly && item.mode === "both"
+                        {(transfersOnly || attentionOnly || importsOnly) &&
+                        item.mode === "both"
                           ? "…"
                           : item.mode === "both"
                             ? "Ebook & Audiobook"

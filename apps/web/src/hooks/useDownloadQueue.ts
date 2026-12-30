@@ -46,7 +46,12 @@ export function useDownloadQueue(
           params: { query: { preview } },
         }),
       ),
-    refetchInterval: poll ? (poll === "fast" ? 15000 : 60000) : false,
+    refetchInterval: (query) => {
+      if (!poll) return false;
+      if (poll === "slow") return 60000;
+      const snapshot = query.state.data;
+      return snapshot?.downloading || snapshot?.importing ? 3000 : 10000;
+    },
     retry: false,
   });
   const { data } = useQuery({

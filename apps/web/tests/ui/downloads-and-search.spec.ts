@@ -645,6 +645,7 @@ test("release search shows it is working and renews results after 25 minutes", a
 test("downloads show one status column and a bar only while transferring", async ({
   page,
 }, testInfo) => {
+  const deadline = new Date(Date.now() + 180000).toISOString();
   const request = (id: string, title: string, targets: object[]) => ({
     id,
     work_id: id,
@@ -682,6 +683,8 @@ test("downloads show one status column and a bar only while transferring", async
                     state: "wanted",
                     next_action: "none",
                     selection_status: "queued",
+                    retry_at: deadline,
+                    retry_reason: "timeout",
                   },
                   {
                     slot: "audio",
@@ -737,6 +740,11 @@ test("downloads show one status column and a bar only while transferring", async
   await expect(page.locator(".opening-logo")).toHaveCount(0, { timeout: 9000 });
   await expect(page.locator(".requests-page h1")).toHaveText("Downloads");
   await expect(page.locator(".requests-count")).toHaveText("4 requests");
+  const retry = page.locator(".request-state-line time");
+  await expect(retry).toBeVisible();
+  await expect(retry.locator("..")).toContainText("Timed out");
+  const before = await retry.innerText();
+  await expect(retry).not.toHaveText(before);
   await expect(page.locator(".sidebar .nav-count")).toHaveText(
     "4 active requests",
   );

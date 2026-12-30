@@ -138,14 +138,20 @@ async def search(
         raise HTTPException(409, "No enabled indexer supports magazine searches.")
     choices = []
     failures = 0
+    deferred = []
     eligible.sort(key=lambda s: (7030 if comics else 7010) not in s.categories)
     preferred = [
         next(s for s in eligible if s.protocol == p)
         for p in protocols
         if any(s.protocol == p for s in eligible)
     ]
-    for source in (preferred + [s for s in eligible if s not in preferred])[:2]:
+    ordered = preferred + [s for s in eligible if s not in preferred]
+    for position, source in enumerate(ordered[:6]):
+        if position >= 2 and choices:
+            break
         if await background_pause():
+            if choices:
+                break
             raise HTTPException(
                 429, "Search paused temporarily. Bookadarr will retry automatically."
             )
@@ -160,9 +166,15 @@ async def search(
                     comics=comics,
                 ),
                 expected_generation=generation,
+                background=True,
             )
         except AdapterError as exc:
+            if exc.indexer_id is not None:
+                deferred.append(exc)
+                continue
             if exc.retry_after:
+                if choices:
+                    break
                 raise
             failures += 1
             continue
@@ -180,10 +192,13 @@ async def search(
             key = issue_key(name, item.title)
             if (
                 key
+                and (not wanted or key[1] == wanted)
                 and key[0] > cursor
                 and (not cursor or (key[0] >= 1000000) == (cursor >= 1000000))
             ):
                 choices.append((key, hit))
+    if not choices and deferred:
+        raise min(deferred, key=lambda e: e.resume_at)
     if not choices and failures:
         raise HTTPException(502, "Some download sources did not respond.")
     choices.sort(key=lambda c: (c[1].release.protocol != "nzb", -(c[1].release.seeders or 0)))
@@ -428,6 +443,7 @@ async def from_indexers(uid, lease, name, cursor, route):
             return "Watching for new issues", key[0], 30
         if magazines.key(Path(name, key[1] + ".pdf")) in await asyncio.to_thread(magazines.shelf):
             return "Already saved · " + key[1], key[0], 30
+        deferred = []
         for candidate, hit in choices[:5]:
             if candidate != key:
                 break
@@ -435,6 +451,9 @@ async def from_indexers(uid, lease, name, cursor, route):
             try:
                 result = await inspect_hit(actor, client, generation, name, key, hit)
             except AdapterError as exc:
+                if exc.indexer_id is not None:
+                    deferred.append(exc)
+                    continue
                 if exc.retry_after:
                     raise
                 continue
@@ -443,6 +462,8 @@ async def from_indexers(uid, lease, name, cursor, route):
                 pending["client"] = str(client.id)
                 break
         if not pending:
+            if deferred:
+                raise min(deferred, key=lambda e: e.resume_at)
             raise HTTPException(409, "No verified single file matched the issue.")
     client_id = client.id
     location = dict(
@@ -550,6 +571,7 @@ async def refresh_torrents():
         error = None
         paused = False
         retry_seconds = 0
+        retry_reason = None
         delay = 15
         try:
             async with asyncio.timeout(240):
@@ -557,11 +579,23 @@ async def refresh_torrents():
         except HTTPException as exc:
             error = str(exc.detail)
             paused = exc.status_code == 429
+            retry_reason = "rate_limit" if paused else None
         except AdapterError as exc:
             error = str(exc)
-            paused = exc.kind == FailureKind.RATE_LIMIT
+            paused = exc.kind in {
+                FailureKind.RATE_LIMIT,
+                FailureKind.TIMEOUT,
+                FailureKind.UNAVAILABLE,
+            }
+            retry_reason = exc.kind.value if paused else None
             retry_seconds = exc.retry_after or 0
-        except (TimeoutError, OSError, ValueError):
+            if exc.resume_at:
+                retry_seconds = max(
+                    retry_seconds, (exc.resume_at - datetime.now(UTC)).total_seconds()
+                )
+        except TimeoutError:
+            error, paused, retry_reason, retry_seconds = "Search timed out.", True, "timeout", 60
+        except (OSError, ValueError):
             error = "Check your download sources and mapped PDF folder."
         async with session_factory()() as db, db.begin():
             row = await db.get(MagazineSubscription, uid, with_for_update=True)
@@ -591,6 +625,7 @@ async def refresh_torrents():
                     queued.append(row.torrent["wanted"])
                 row.torrent = {**row.torrent, "wanted": queued.pop(0), "queue": queued}
             row.last_error = error
+            row.torrent = {**row.torrent, "retry_reason": retry_reason}
             row.checked_at = datetime.now(UTC)
             row.next_check = row.checked_at + timedelta(minutes=delay)
             if not error:

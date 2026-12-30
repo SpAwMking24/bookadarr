@@ -301,6 +301,8 @@ async def releases(source: Literal["prowlarr", "slskd"], body: Search, user: Adm
             except AdapterError as error:
                 if not warnings:
                     warnings.append("Some sources could not be searched.")
+                if error.indexer_id is not None:
+                    continue
                 if error.kind == FailureKind.RATE_LIMIT or error.retry_after:
                     break
                 continue

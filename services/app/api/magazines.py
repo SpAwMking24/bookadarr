@@ -358,7 +358,7 @@ async def downloads(user: Admin, db: Database):
         titles = list(dict.fromkeys([t for t in [current, *wanted] if t is not None]))
         status = str(route.get("status") or "")
         # A paused search is only waiting its turn, not a failure.
-        paused = "paused" in (row.last_error or "").lower()
+        paused = bool(route.get("retry_reason")) or "paused" in (row.last_error or "").lower()
         for index, title in enumerate(titles):
             if (row.publication.lower(), title) in held:
                 continue
@@ -375,6 +375,10 @@ async def downloads(user: Admin, db: Database):
                     else "queued",
                     "progress": int(percent[1]) / 100 if percent and pending else None,
                     "message": row.last_error if active else None,
+                    "retry_at": row.next_check
+                    if active and row.last_error and not pending
+                    else None,
+                    "retry_reason": route.get("retry_reason") if active else None,
                     "date": row.created_at,
                 }
             )

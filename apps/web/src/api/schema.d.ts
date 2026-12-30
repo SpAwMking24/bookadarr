@@ -14757,6 +14757,10 @@ export interface components {
       processing_percent?: number | null;
       /** Selection Status */
       selection_status?: string | null;
+      /** Retry At */
+      retry_at?: string | null;
+      /** Retry Reason */
+      retry_reason?: string | null;
       /** Attempt State */
       attempt_state?: string | null;
       /** Attempt Id */

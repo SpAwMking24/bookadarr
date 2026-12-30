@@ -3,6 +3,32 @@ from datetime import UTC, datetime
 from app.domain.prowlarr_network import COOLDOWN_MAX, cooldown_seconds, recent_searches
 
 
+def test_budget_and_independent_release_waits(monkeypatch):
+    from datetime import timedelta
+    from types import SimpleNamespace
+
+    import pytest
+
+    from app.adapters.contracts import AdapterError
+    from app.domain import prowlarr_network as network
+    from app.domain.automatic_selection import paused_last
+
+    now = datetime.now(UTC)
+    monkeypatch.setattr(network, "HOURLY_SEARCHES", 25)
+    row = SimpleNamespace(automation_state={"searches": [now.timestamp()] * 25})
+    network.check_window(row, 8, now, False)
+    with pytest.raises(AdapterError) as exc:
+        network.check_window(row, 8, now, True)
+    assert exc.value.retry_after == 3600
+    network.check_window(row, 8, now + timedelta(hours=1), True)
+    items = [
+        (0, SimpleNamespace(source_key="prowlarr", release_snapshot={"indexer_id": i}))
+        for i in ("7", "8")
+    ]
+    payload = {"paused_sources": {"prowlarr:7": (now + timedelta(minutes=1)).isoformat()}}
+    assert paused_last(items, payload, now) == items[::-1]
+
+
 def test_recovery_paces_workers_and_then_restores_normal_interval(monkeypatch):
     from datetime import timedelta
     from types import SimpleNamespace

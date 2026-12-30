@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Newspaper, X } from "lucide-react";
 import { plainRequest } from "../api/readingApps";
 import BookDialog from "../components/BookDialog";
+import RetryCountdown from "../components/RetryCountdown";
 import { magazineText } from "../magazineText";
 import type { RequestFilter } from "./requestFilters";
 
@@ -12,6 +13,8 @@ export type MagazineDownload = {
   state: "queued" | "downloading" | "failed";
   progress: number | null;
   message: string | null;
+  retry_at?: string | null;
+  retry_reason?: string | null;
   date: string;
 };
 
@@ -129,7 +132,13 @@ export default function MagazineRows({
                 className="muted"
                 title={magazineText(item.message ?? "") || undefined}
               >
-                {magazineStatus(item)}
+                <span>{magazineStatus(item)}</span>
+                {item.state !== "downloading" && item.retry_at && (
+                  <RetryCountdown
+                    at={item.retry_at}
+                    reason={item.retry_reason}
+                  />
+                )}
               </span>
               <button
                 type="button"

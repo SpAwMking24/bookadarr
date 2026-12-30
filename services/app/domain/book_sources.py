@@ -1,6 +1,7 @@
 """Durable, owner-scoped source searches with independently persisted source outcomes."""
 
 import asyncio
+import math
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -593,6 +594,8 @@ async def run(identifier, source):
                     + 1,
                 )
             )
+        worker.pop("retry_at", None)
+        worker.pop("retry_reason", None)
         worker.update(
             token=str(token),
             until=(datetime.now(UTC) + timedelta(minutes=3)).isoformat(),
@@ -806,6 +809,8 @@ async def run(identifier, source):
                     )
                     refresh_status(operation, current)
                     payload = current
+            deferred = {}
+            found = any(s.get("count") for s in payload["sources"].values())
             for unit, state in payload["sources"].items():
                 if not unit.startswith("prowlarr:") or state["state"] in {"completed", "failed"}:
                     continue
@@ -837,6 +842,7 @@ async def run(identifier, source):
                                 limit=50,
                             ),
                             expected_generation=generation,
+                            background=not payload.get("viewed"),
                         )
 
                     batch, generation = await search_with_fallback(
@@ -849,6 +855,7 @@ async def run(identifier, source):
                         fetch_indexer,
                         lambda batch: not batch.hits and not batch.returned_count,
                     )
+                    found = found or bool(batch.hits)
                     await update_unit(
                         identifier,
                         source,
@@ -868,16 +875,34 @@ async def run(identifier, source):
                         generation,
                     )
                 except AdapterError as error:
+                    if error.indexer_id is not None and error.resume_at:
+                        deferred[unit] = error
+                        continue
                     if error.kind == FailureKind.RATE_LIMIT:
+                        if found:
+                            deferred[unit] = error
+                            continue
                         raise
                     await update_unit(
                         identifier, source, token, unit, {"state": "failed", "message": str(error)}
                     )
+            if deferred and not found:
+                raise min(deferred.values(), key=lambda e: e.resume_at)
+            for unit in deferred:
+                await update_unit(
+                    identifier,
+                    source,
+                    token,
+                    unit,
+                    {"state": "failed", "message": "Source resting; using other results"},
+                )
     except AdapterError as error:
-        if error.kind == FailureKind.RATE_LIMIT:
+        if error.kind == FailureKind.RATE_LIMIT or error.resume_at:
             # A shared pause is not a failed search. Keep the same job and completed
             # units, but never extend the search's original expiry.
             wait = max(15, error.retry_after or 0)
+            if error.resume_at:
+                wait = max(wait, math.ceil((error.resume_at - datetime.now(UTC)).total_seconds()))
             if source == "prowlarr":
                 from app.domain.prowlarr_network import cooling_until
 
@@ -891,12 +916,16 @@ async def run(identifier, source):
                 if current["workers"][source].get("token") != str(token):
                     return
                 current["workers"][source].pop("token", None)
+                current["workers"][source].update(
+                    retry_at=(datetime.now(UTC) + timedelta(seconds=wait)).isoformat(),
+                    retry_reason=error.kind.value,
+                )
                 for key, state in current["sources"].items():
                     if (key == source or key.startswith(source + ":")) and state["state"] in {
                         "queued",
                         "running",
                     }:
-                        state.update(state="queued", message="Waiting for source rate limit")
+                        state.update(state="queued", message="Waiting to retry this source")
                 refresh_status(operation, current)
             raise SourceSearchRetry(wait) from error
         await fail_worker(identifier, source, token, str(error))

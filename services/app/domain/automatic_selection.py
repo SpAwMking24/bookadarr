@@ -497,6 +497,45 @@ async def repair(db, operation):
             {"id": operation.job_id},
         )
         if status not in {"todo", "doing"}:
+            # Recover only abandoned read-only waits, never an uncertain submission.
+            if (
+                operation.status == "queued"
+                and operation.payload.get("paused_sources")
+                and not operation.payload.get("token")
+                and not operation.payload.get("download_id")
+                and not operation.payload.get("pack_dispatch")
+                and not operation.payload.get("recovery_retirement")
+                and datetime.now(UTC) - operation.created_at < WAITING_LIMIT
+                and not get_settings().recovery_mode
+            ):
+                old = operation.job_id
+                await transaction_lock(db, f"auto-select:{operation.id}")
+                await db.refresh(operation)
+                if operation.job_id != old or operation.status != "queued":
+                    return
+                if operation.payload.get("repair_count", 0) < 3:
+                    operation.payload = {
+                        **operation.payload,
+                        "repair_count": operation.payload.get("repair_count", 0) + 1,
+                    }
+                    due = operation.payload.get("retry_at")
+                    delay = (
+                        max(
+                            0,
+                            math.ceil(
+                                (datetime.fromisoformat(due) - datetime.now(UTC)).total_seconds()
+                            ),
+                        )
+                        if due
+                        else 0
+                    )
+                    operation.job_id = await enqueue(
+                        db,
+                        KIND,
+                        operation_id=str(operation.id),
+                        schedule_in={"seconds": delay} if delay else None,
+                    )
+                    return
             operation.status, operation.message = (
                 "failed",
                 "Pack coordination stopped; cancel this preparation before retrying"
@@ -699,14 +738,20 @@ def eligible_candidates(ranked, payload):
     ]
 
 
+def pause_key(row):
+    if row.source_key == "prowlarr" and row.release_snapshot.get("indexer_id"):
+        return f"prowlarr:{row.release_snapshot['indexer_id']}"
+    return row.source_key
+
+
 def paused_last(possible, payload, now):
     """Try results from responsive sources before one that asked us to wait."""
     paused = payload.get("paused_sources", {})
     return sorted(
         possible,
         key=lambda item: (
-            item[1].source_key in paused
-            and datetime.fromisoformat(paused[item[1].source_key]) > now
+            pause_key(item[1]) in paused
+            and datetime.fromisoformat(paused[pause_key(item[1])]) > now
         ),
     )
 
@@ -857,6 +902,8 @@ async def run(identifier):
             operation.message = selection_feedback(operation)[0]
             return
         row, preview = possible[0][1], possible[0][2]
+        payload.pop("retry_at", None)
+        payload.pop("retry_reason", None)
         route = await matching_route(db, body, preview.protocol)
         if not await accept_route(db, operation, row.id, route, preview.protocol):
             return
@@ -952,28 +999,51 @@ async def run(identifier):
                     if connection and connection.blocked_until:
                         remaining = (connection.blocked_until - now).total_seconds()
                         retry_after = max(retry_after, int(remaining) + 1)
+                if getattr(error, "resume_at", None):
+                    retry_after = max(
+                        retry_after, math.ceil((error.resume_at - now).total_seconds())
+                    )
+                kind = error.kind.value if isinstance(error, AdapterError) else "timeout"
                 paused = {
                     **operation.payload.get("paused_sources", {}),
-                    row.source_key: (now + timedelta(seconds=retry_after)).isoformat(),
+                    pause_key(row): (now + timedelta(seconds=retry_after)).isoformat(),
                 }
-                operation.payload = {**operation.payload, "paused_sources": paused}
+                reasons = {**operation.payload.get("pause_reasons", {}), pause_key(row): kind}
+                operation.payload = {
+                    **operation.payload,
+                    "paused_sources": paused,
+                    "pause_reasons": reasons,
+                }
                 # One busy source must not hold back a usable result from another.
-                following = paused_last(possible, operation.payload, now)[0][1].source_key
+                following = pause_key(paused_last(possible, operation.payload, now)[0][1])
                 if datetime.fromisoformat(paused.get(following, now.isoformat())) <= now:
                     finish(operation, "queued", "A source is busy; checking the next result")
                     operation.job_id = await enqueue(db, KIND, operation_id=str(identifier))
                     return
+                earliest, next_key = min(
+                    (datetime.fromisoformat(paused[pause_key(item[1])]), pause_key(item[1]))
+                    for item in possible
+                )
+                kind = reasons.get(next_key, kind)
+                operation.payload = {
+                    **operation.payload,
+                    "retry_at": earliest.isoformat(),
+                    "retry_reason": kind,
+                }
             finish(
                 operation,
                 "queued" if retry else "held",
-                "Source access is temporarily unavailable"
+                {
+                    "rate_limit": "Search rate limit reached",
+                    "timeout": "Search timed out",
+                    "unavailable": "Source temporarily unavailable",
+                }[kind]
                 if retry
                 else str(error)
                 if isinstance(error, AdapterError)
                 else "Release inspection needs review; inspect the source result manually",
             )
         if retry:
-            earliest = min(datetime.fromisoformat(paused[item[1].source_key]) for item in possible)
             raise SourceSearchRetry(math.ceil((earliest - now).total_seconds())) from None
         return
     soulseek_batch = None

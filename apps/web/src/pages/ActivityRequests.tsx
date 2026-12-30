@@ -1,5 +1,6 @@
 import { ContextLink } from "../components/NavigationContinuity";
 import ContentSkeleton from "../components/ContentSkeleton";
+import RetryCountdown from "../components/RetryCountdown";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -896,7 +897,13 @@ function RequestCard({
                         className="muted"
                         title={plainSource(target.message || "") || undefined}
                       >
-                        {automatic || label}
+                        <span>{automatic || label}</span>
+                        {automatic && target.retry_at && (
+                          <RetryCountdown
+                            at={target.retry_at}
+                            reason={target.retry_reason}
+                          />
+                        )}
                       </span>
                     )
                   )}

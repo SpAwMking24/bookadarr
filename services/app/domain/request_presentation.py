@@ -1,5 +1,6 @@
 """Read-only catalog artwork and current automatic acquisition progress for requests."""
 
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -40,6 +41,21 @@ async def series_cover(db, owner_id, work):
     return work.cover_url
 
 
+async def search_retry(db, target, search_id):
+    if not search_id:
+        return
+    search = await db.get(Operation, UUID(str(search_id)))
+    if not search or search.status not in {"queued", "running"}:
+        return
+    workers = search.payload.get("workers", {}).values()
+    waiting = [worker for worker in workers if worker.get("retry_at")]
+    if waiting and not any(worker.get("token") for worker in workers):
+        first = min(waiting, key=lambda worker: worker["retry_at"])
+        target.retry_at = datetime.fromisoformat(first["retry_at"])
+        target.retry_reason = first.get("retry_reason")
+        target.selection_status = "waiting"
+
+
 async def list_progress(db, intent, reasons, targets):
     """A list can be waiting for its search budget before a selection exists."""
     from app.domain.list_policies import reason_reference
@@ -75,9 +91,15 @@ async def list_progress(db, intent, reasons, targets):
             if progress.get("search_id") and not progress.get("selection_id"):
                 target.selection_status = "searching"
                 target.message = "Searching sources for this format"
+                await search_retry(db, target, progress["search_id"])
             else:
                 target.selection_status = "waiting"
                 target.message = "Automatic list search is queued for this format"
+                if progress.get("next_at"):
+                    target.retry_at = datetime.fromisoformat(progress["next_at"])
+                elif book.message == "Waiting to search":
+                    target.retry_at = book.next_check_at
+                    target.retry_reason = "rate_limit"
             target.next_action = "none"
         return
 
@@ -125,7 +147,9 @@ async def series_progress(db, intent, reasons, target):
         if progress.get("search_id"):
             target.selection_status = "searching"
             target.message = "Searching sources for this format"
+            await search_retry(db, target, progress["search_id"])
         elif progress.get("next_at"):
+            target.retry_at = datetime.fromisoformat(progress["next_at"])
             target.selection_status = "waiting"
             target.message = "No eligible source yet. Automatic search will retry."
         elif controller.status == "queued" or book.get("state") == "wanted":

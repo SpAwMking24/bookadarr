@@ -19,20 +19,48 @@ from app.security import decrypt_secrets
 
 # Minimum gap between any two Prowlarr requests (all workers share it). Override with
 # DEWARR_PROWLARR_INTERVAL if your indexers are stricter or more generous.
-REQUEST_INTERVAL = float(os.environ.get("DEWARR_PROWLARR_INTERVAL", "5"))
-# After a rate-limit response the whole source rests, doubling on each repeat.
+REQUEST_INTERVAL = max(15.0, float(os.environ.get("DEWARR_PROWLARR_INTERVAL", "15")))
+# A discovery failure is shared; targeted requests back off by indexer.
 COOLDOWN_BASE = 300
 COOLDOWN_MAX = 3600
 # Background work stops opening searches once this many indexer queries went out within the
 # hour. Searches a reader opens are never refused.
-HOURLY_SEARCHES = int(os.environ.get("DEWARR_PROWLARR_HOURLY_SEARCHES", "60"))
+HOURLY_SEARCHES = max(1, int(os.environ.get("DEWARR_PROWLARR_HOURLY_SEARCHES", "25")))
 INDEXER_CACHE_SECONDS = 300
-_indexer_cache: dict[int, tuple[float, list]] = {}
+_indexer_cache: dict[tuple[str, int, bool], tuple[float, list]] = {}
 
 
 def cooldown_seconds(strikes):
     """Escalating rest period: 5, 10, 20 ... minutes, capped at one hour."""
-    return min(COOLDOWN_BASE * 2 ** max(strikes - 1, 0), COOLDOWN_MAX)
+    return min(COOLDOWN_BASE * 2 ** min(4, max(strikes - 1, 0)), COOLDOWN_MAX)
+
+
+def budget_until(state, now):
+    sent = recent_searches(state, now)
+    if len(sent) >= HOURLY_SEARCHES:
+        return datetime.fromtimestamp(sent[-HOURLY_SEARCHES] + 3600, UTC)
+    return None
+
+
+def check_window(row, indexer_id, now, background):
+    state = row.automation_state or {}
+    if background and (until := budget_until(state, now)):
+        error = AdapterError(
+            FailureKind.RATE_LIMIT,
+            "Hourly search budget reached.",
+            retry_after=math.ceil((until - now).total_seconds()),
+        )
+        error.resume_at = until
+        raise error
+    entry = state.get("indexer_rests", {}).get(str(indexer_id))
+    if entry and (until := datetime.fromisoformat(entry["until"])) > now:
+        error = AdapterError(
+            FailureKind(entry["kind"]),
+            "Search source resting.",
+            retry_after=math.ceil((until - now).total_seconds()),
+        )
+        error.indexer_id, error.resume_at = indexer_id, until
+        raise error
 
 
 async def cooling_until():
@@ -58,10 +86,7 @@ async def background_pause():
         row = await db.get(SourceConnection, "prowlarr")
     if not row or not row.enabled:
         return None
-    sent = recent_searches(row.automation_state, datetime.now(UTC))
-    if len(sent) < HOURLY_SEARCHES:
-        return None
-    return datetime.fromtimestamp(sent[-HOURLY_SEARCHES] + 3600, UTC)
+    return budget_until(row.automation_state, datetime.now(UTC))
 
 
 # Queue behind earlier requests for up to this long before reporting a cooldown.
@@ -89,9 +114,22 @@ async def prowlarr_call(user_id, operation, argument=None, **kwargs):
 
 
 async def _prowlarr_call_once(
-    user_id, operation, argument=None, *, expected_generation=None, recovery_guard=None
+    user_id,
+    operation,
+    argument=None,
+    *,
+    expected_generation=None,
+    recovery_guard=None,
+    background=False,
 ):
     token = uuid4()
+    target = (
+        argument.indexer_id
+        if operation == "search"
+        else int(argument[0].indexer_id)
+        if operation == "resolve"
+        else None
+    )
     async with session_factory()() as db, db.begin():
         await check_actor(db, user_id, admin=operation == "test")
         await transaction_lock(db, "source:prowlarr")
@@ -103,6 +141,8 @@ async def _prowlarr_call_once(
         if expected_generation is not None and expected_generation != row.generation:
             raise HTTPException(409, "Prowlarr settings changed. Search again.")
         now = datetime.now(UTC)
+        if target is not None:
+            check_window(row, target, now, background and operation == "search")
         if row.lease_token and row.lease_until and row.lease_until > now:
             raise AdapterError(
                 FailureKind.RATE_LIMIT, "Prowlarr is handling another request.", retry_after=2
@@ -121,12 +161,14 @@ async def _prowlarr_call_once(
         mam = await db.get(SourceConnection, "mam")
         native_mam = bool(mam and mam.enabled)
     client, failure, value = None, None, None
+    contacted = None
     try:
         if wait:
             await asyncio.sleep(wait)
         async with ProwlarrClient(endpoint, secrets["api_key"]) as client:
             if operation in {"indexers", "search", "resolve"}:
-                cached = _indexer_cache.get(generation)
+                cache_key = (endpoint, generation, native_mam)
+                cached = _indexer_cache.get(cache_key)
                 if (
                     operation != "indexers"
                     and cached
@@ -135,8 +177,10 @@ async def _prowlarr_call_once(
                     indexers = cached[1]
                 else:
                     indexers = await client.indexers()
+                    if operation != "indexers" and REQUEST_INTERVAL:
+                        await asyncio.sleep(REQUEST_INTERVAL)
                     _indexer_cache.clear()
-                    _indexer_cache[generation] = (time.monotonic(), indexers)
+                    _indexer_cache[cache_key] = (time.monotonic(), indexers)
                 excluded = set(secrets.get("excluded_indexers", []))
                 for indexer in indexers:
                     indexer.excluded = indexer.id in excluded or (native_mam and indexer.native_mam)
@@ -167,6 +211,8 @@ async def _prowlarr_call_once(
                         raise AdapterError(
                             FailureKind.UNSUPPORTED, "This indexer does not support paging."
                         )
+                    if not client.cooldown:
+                        contacted = indexer_id
                     value = await getattr(client, operation)(argument)
             else:
                 value = await client.test()
@@ -182,14 +228,31 @@ async def _prowlarr_call_once(
         now = datetime.now(UTC)
         row.next_request_at = now + timedelta(seconds=recovery_interval(row, now))
         state = dict(row.automation_state or {})
-        if operation == "search":
+        if operation == "search" and contacted is not None:
             now = datetime.now(UTC)
             state["searches"] = [*recent_searches(state, now), now.timestamp()][-500:]
-            row.automation_state = state
         limited = bool(failure and failure.kind == FailureKind.RATE_LIMIT) or bool(
             client and client.cooldown
         )
-        if limited and not (failure and "another request" in str(failure)):
+        scoped = contacted is not None and (
+            limited or (failure and failure.kind in {FailureKind.UNAVAILABLE, FailureKind.TIMEOUT})
+        )
+        rests = dict(state.get("indexer_rests", {}))
+        if scoped:
+            key = str(contacted)
+            strikes = int(rests.get(key, {}).get("strikes", 0)) + 1
+            rest = max(
+                cooldown_seconds(strikes) if limited else 60,
+                client.cooldown or 0,
+                (failure.retry_after or 0) if failure else 0,
+            )
+            until = now + timedelta(seconds=rest)
+            kind = failure.kind if failure else FailureKind.RATE_LIMIT
+            rests[key] = {"strikes": strikes, "until": until.isoformat(), "kind": kind.value}
+            state["indexer_rests"] = rests
+            if failure:
+                failure.indexer_id, failure.resume_at = contacted, until
+        elif limited and not (failure and "another request" in str(failure)):
             strikes = int(state.get("rate_strikes", 0)) + 1
             state["rate_strikes"] = strikes
             rest = max(
@@ -200,15 +263,18 @@ async def _prowlarr_call_once(
             due = datetime.now(UTC) + timedelta(seconds=rest)
             row.blocked_until = max(row.blocked_until or due, due)
             row.automation_state = state
-        elif not failure and operation == "search" and state.get("rate_strikes"):
+        elif not failure and contacted is not None:
+            if rests.pop(str(contacted), None):
+                state["indexer_rests"] = rests
             # A health check never reaches the indexers, so only a clean search clears strikes.
-            state["rate_strikes"] = 0
-            row.automation_state = state
+            if operation == "search":
+                state["rate_strikes"] = 0
+        row.automation_state = dict(state)
         changed = row.generation != generation or not row.enabled
         if not changed:
             row.last_checked_at = datetime.now(UTC)
-            row.status = failure.kind.value if failure else "connected"
-            row.last_error = str(failure) if failure else None
+            row.status = failure.kind.value if failure and not scoped else "connected"
+            row.last_error = str(failure) if failure and not scoped else None
             if not failure:
                 row.last_success_at = datetime.now(UTC)
     if changed:

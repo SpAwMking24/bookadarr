@@ -296,3 +296,22 @@ async def test_background_searching_pauses_at_the_hourly_budget(
     assert await prowlarr_network.background_pause() is not None
     # A reader's own search still goes through.
     assert (await search(client)).status_code == 200
+
+
+async def test_indexer_limit_does_not_block_sibling(client, admin, database, prowlarr_http):
+    await configure(client)
+    prowlarr_http["indexers"] = [indexer(), indexer(id=8)]
+    await client.get("/api/sources/prowlarr/indexers")
+    prowlarr_http.update(status=429, headers={"Retry-After": "900"})
+    assert (await search(client)).status_code == 429
+    async with database() as db:
+        row = await db.get(SourceConnection, "prowlarr")
+        assert not row.blocked_until
+        until = datetime.fromisoformat(row.automation_state["indexer_rests"]["7"]["until"])
+        assert until > datetime.now(UTC) + timedelta(seconds=890)
+    prowlarr_http.update(status=200, headers={}, releases=[])
+    count = len(prowlarr_http["calls"])
+    assert (await search(client)).status_code == 429
+    assert len(prowlarr_http["calls"]) == count
+    assert (await search(client, indexer_id=8)).status_code == 200
+    assert (await search(client)).status_code == 429

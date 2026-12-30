@@ -1,3 +1,4 @@
+from datetime import datetime
 from enum import StrEnum
 from typing import Any, Literal, Protocol
 from uuid import UUID
@@ -26,6 +27,8 @@ class AdapterError(Exception):
         self.kind = kind
         self.retry_after = retry_after
         self.proxy_retryable = False
+        self.indexer_id: int | None = None
+        self.resume_at: datetime | None = None
 
 
 class MutationError(AdapterError):

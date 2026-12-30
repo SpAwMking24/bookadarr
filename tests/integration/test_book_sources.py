@@ -184,6 +184,10 @@ async def test_prowlarr_discovery_explains_missing_torrent_sources(
 async def test_incremental_ranked_private_results_preserve_mam_fields_and_ownership(
     client, admin, database, catalog, source_http, prowlarr_http
 ):
+    from app.domain.user_library import grant_user_library_item
+
+    async with database() as db, db.begin():
+        await grant_user_library_item(db, UUID(admin["id"]), catalog["work"], "ebook")
     await configure_mam(client)
     await configure_prowlarr(client)
     source_http["body"] = search_response(

@@ -460,9 +460,31 @@ async def test_source_cooldown_retains_command_and_can_resume(client, database, 
     with pytest.raises(SourceSearchRetry) as wait:
         await automatic.run(UUID(operation["id"]))
     assert wait.value.retry_after == 123
+    async with database() as db:
+        saved = await db.get(Operation, UUID(operation["id"]))
+        assert saved.payload["retry_reason"] == "rate_limit"
+        assert saved.payload["retry_at"] == saved.payload["paused_sources"]["mam"]
     source["resolver"].failure = None
     await automatic.run(UUID(operation["id"]))
     assert (await detail(client, operation["id"]))["status"] == "completed"
+
+
+@pytest.mark.parametrize("kind", [FailureKind.TIMEOUT, FailureKind.UNAVAILABLE])
+async def test_orphaned_source_wait_requeues_once(client, database, source, kind):
+    identifier = UUID((await start(client, source))["id"])
+    source["resolver"].failure = AdapterError(kind, "Temporary failure")
+    with pytest.raises(SourceSearchRetry):
+        await automatic.run(identifier)
+    async with database() as db, db.begin():
+        op = await db.get(Operation, identifier)
+        assert op.payload["retry_reason"] == kind.value
+        op.job_id = None
+        await db.flush()
+        await automatic.repair(db, op)
+        replacement = op.job_id
+        assert replacement and op.status == "queued"
+        await automatic.repair(db, op)
+        assert op.job_id == replacement and op.payload["repair_count"] == 1
 
 
 async def test_route_failure_rolls_back_selection_mutations(client, database, source):

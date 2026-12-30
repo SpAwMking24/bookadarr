@@ -94,6 +94,8 @@ class TargetView(BaseModel):
     processing_stage: str | None = None
     processing_percent: int | None = None
     selection_status: str | None = None
+    retry_at: datetime | None = None
+    retry_reason: str | None = None
     attempt_state: str | None = None
     attempt_id: UUID | None = None
     can_view_download_history: bool = False
@@ -1074,6 +1076,9 @@ async def view(db, user, intent, *, related=None):
                         if quick.status in {"queued", "running"}:
                             target.selection_status = quick.status
                             target.next_action = "none"
+                            from app.domain.request_presentation import search_retry
+
+                            await search_retry(db, target, quick.payload.get("search_id"))
                     selected = await db.scalar(
                         select(Operation)
                         .where(
@@ -1092,6 +1097,9 @@ async def view(db, user, intent, *, related=None):
                         target.message = selection_feedback(selected)[0]
                         if selected.status in {"queued", "running"}:
                             target.next_action = "none"
+                            retry = selected.payload.get("retry_at")
+                            target.retry_at = datetime.fromisoformat(retry) if retry else None
+                            target.retry_reason = selected.payload.get("retry_reason")
             else:
                 target.next_action = "book"
         if owner and owner.id != user.id:

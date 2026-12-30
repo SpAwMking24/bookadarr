@@ -12,7 +12,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.adapters import nzbget, sabnzbd
-from app.adapters.contracts import AdapterError
+from app.adapters.contracts import AdapterError, FailureKind
 from app.adapters.nzb_descriptor import inspect_nzb
 from app.adapters.prowlarr import MagazineSearch, MagnetRedirect
 from app.adapters.qbittorrent import QbitClient, magnet_hashes, verify_association
@@ -548,14 +548,19 @@ async def refresh_torrents():
             row.next_check = lease
             name, cursor, route = row.publication, row.last_issue, row.torrent
         error = None
+        paused = False
+        retry_seconds = 0
         delay = 15
         try:
             async with asyncio.timeout(240):
                 status, number, delay = await advance(uid, lease, name, cursor, route)
         except HTTPException as exc:
             error = str(exc.detail)
+            paused = exc.status_code == 429
         except AdapterError as exc:
             error = str(exc)
+            paused = exc.kind == FailureKind.RATE_LIMIT
+            retry_seconds = exc.retry_after or 0
         except (TimeoutError, OSError, ValueError):
             error = "Check your download sources and mapped PDF folder."
         async with session_factory()() as db, db.begin():
@@ -579,7 +584,7 @@ async def refresh_torrents():
                         continue
                 row.torrent = updated
                 row.last_issue = number
-            elif row.torrent.get("queue") and not row.torrent.get("pending"):
+            elif not paused and row.torrent.get("queue") and not row.torrent.get("pending"):
                 # An issue nobody has must not hold up the ones queued behind it.
                 queued = [*row.torrent["queue"]]
                 if row.torrent.get("wanted"):
@@ -591,6 +596,14 @@ async def refresh_torrents():
             if not error:
                 if row.torrent.get("misses"):
                     row.torrent = {k: v for k, v in row.torrent.items() if k != "misses"}
+            elif paused:
+                # Keep the same issue and any existing transfer identity. A pause
+                # isn't a miss, and the ordinary error delay shouldn't apply.
+                resume = await background_pause()
+                row.next_check = max(
+                    resume or row.checked_at,
+                    row.checked_at + timedelta(seconds=max(15, retry_seconds)),
+                )
             elif not row.torrent.get("pending"):
                 resume = await background_pause()
                 if resume:

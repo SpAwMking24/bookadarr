@@ -56,7 +56,8 @@ def indexer_discovery_message(eligible):
     elif not torrents:
         message += (
             " No torrent indexers are eligible. Enable a searchable torrent indexer "
-            "with book or audiobook categories in Prowlarr and check Bookadarr's source exclusions. "
+            "with book or audiobook categories in Prowlarr and check "
+            "Bookadarr's source exclusions. "
             "Adding qBittorrent does not add torrent sources."
         )
     if not selected:
@@ -145,6 +146,22 @@ def same_identity(current, stored):
     if not stored.get("series"):
         stored = {**stored, "series": current.get("series") or []}
     return current == stored
+
+
+async def available_alternatives(db, now):
+    """Only narrow a search when the paused connection is actually configured."""
+    primary = await db.get(SourceConnection, "prowlarr")
+    if not primary or not primary.enabled:
+        return []
+    return [
+        row.key
+        for row in await db.scalars(select(SourceConnection).where(SourceConnection.enabled))
+        if row.key in SOURCE_NAMES
+        and row.key != "prowlarr"
+        and not row.deleted_at
+        and row.status == "connected"
+        and (not row.blocked_until or row.blocked_until <= now)
+    ]
 
 
 async def start(db, user, work_id, body, key, *, pack_origin=None, only_sources=None):
@@ -857,7 +874,16 @@ async def run(identifier, source):
                         identifier, source, token, unit, {"state": "failed", "message": str(error)}
                     )
     except AdapterError as error:
-        if error.kind == FailureKind.RATE_LIMIT and worker["attempts"] < 5:
+        if error.kind == FailureKind.RATE_LIMIT:
+            # A shared pause is not a failed search. Keep the same job and completed
+            # units, but never extend the search's original expiry.
+            wait = max(15, error.retry_after or 0)
+            if source == "prowlarr":
+                from app.domain.prowlarr_network import cooling_until
+
+                resume = await cooling_until()
+                if resume:
+                    wait = max(wait, int((resume - datetime.now(UTC)).total_seconds()) + 1)
             async with session_factory()() as db, db.begin():
                 await transaction_lock(db, f"source-search:{identifier}")
                 operation = await db.get(Operation, identifier)
@@ -872,7 +898,7 @@ async def run(identifier, source):
                     }:
                         state.update(state="queued", message="Waiting for source rate limit")
                 refresh_status(operation, current)
-            raise SourceSearchRetry(error.retry_after or 5) from error
+            raise SourceSearchRetry(wait) from error
         await fail_worker(identifier, source, token, str(error))
     except HTTPException as error:
         await fail_worker(identifier, source, token, str(error.detail))

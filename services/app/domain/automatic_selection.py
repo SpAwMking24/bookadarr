@@ -947,6 +947,11 @@ async def run(identifier):
             retry_after = getattr(error, "retry_after", None) or 60
             if retry:
                 now = datetime.now(UTC)
+                if row.source_key == "prowlarr":
+                    connection = await db.get(SourceConnection, "prowlarr")
+                    if connection and connection.blocked_until:
+                        remaining = (connection.blocked_until - now).total_seconds()
+                        retry_after = max(retry_after, int(remaining) + 1)
                 paused = {
                     **operation.payload.get("paused_sources", {}),
                     row.source_key: (now + timedelta(seconds=retry_after)).isoformat(),
@@ -968,7 +973,8 @@ async def run(identifier):
                 else "Release inspection needs review; inspect the source result manually",
             )
         if retry:
-            raise SourceSearchRetry(retry_after) from None
+            earliest = min(datetime.fromisoformat(paused[item[1].source_key]) for item in possible)
+            raise SourceSearchRetry(math.ceil((earliest - now).total_seconds())) from None
         return
     soulseek_batch = None
     soulseek_route = None

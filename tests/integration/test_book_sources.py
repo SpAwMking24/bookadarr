@@ -339,6 +339,11 @@ async def test_rate_limit_retry_preserves_progress_and_is_bounded(
     saved = await begin(client, catalog)
     identifier = UUID(saved["id"])
     source_http.update(status=429, headers={"Retry-After": "30"})
+    async with database() as db, db.begin():
+        op = await db.get(Operation, identifier)
+        payload = deepcopy(op.payload)
+        payload["workers"]["mam"]["attempts"] = 5
+        op.payload = payload
     with pytest.raises(SourceSearchRetry):
         await book_sources.run(identifier, "mam")
     state = (await read(client, identifier)).json()

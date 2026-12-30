@@ -69,6 +69,13 @@ async def background_pause():
 QUEUE_WAIT = 20
 
 
+def recovery_interval(row, now):
+    """The shared lease paces all workers for the first five minutes after a rest."""
+    if row.blocked_until and now < row.blocked_until + timedelta(minutes=5):
+        return max(15, REQUEST_INTERVAL)
+    return REQUEST_INTERVAL
+
+
 async def prowlarr_call(user_id, operation, argument=None, **kwargs):
     """Queue behind another in-flight Prowlarr request instead of failing the search."""
     for attempt in range(10):
@@ -108,7 +115,7 @@ async def _prowlarr_call_once(
             )
         # A dead read-only API-key request can be retried after lease expiry.
         row.lease_token, row.lease_until = token, now + timedelta(seconds=150)
-        row.next_request_at = due + timedelta(seconds=REQUEST_INTERVAL)
+        row.next_request_at = due + timedelta(seconds=recovery_interval(row, due))
         generation, endpoint = row.generation, row.base_url
         secrets = decrypt_secrets(row.encrypted_secrets)
         mam = await db.get(SourceConnection, "mam")
@@ -172,7 +179,8 @@ async def _prowlarr_call_once(
         if not row or row.lease_token != token:
             raise HTTPException(409, "Prowlarr request expired. Retry with current settings.")
         row.lease_token, row.lease_until = None, None
-        row.next_request_at = datetime.now(UTC) + timedelta(seconds=REQUEST_INTERVAL)
+        now = datetime.now(UTC)
+        row.next_request_at = now + timedelta(seconds=recovery_interval(row, now))
         state = dict(row.automation_state or {})
         if operation == "search":
             now = datetime.now(UTC)
@@ -184,7 +192,11 @@ async def _prowlarr_call_once(
         if limited and not (failure and "another request" in str(failure)):
             strikes = int(state.get("rate_strikes", 0)) + 1
             state["rate_strikes"] = strikes
-            rest = max(cooldown_seconds(strikes), client.cooldown if client else 0)
+            rest = max(
+                cooldown_seconds(strikes),
+                (client.cooldown or 0) if client else 0,
+                (failure.retry_after or 0) if failure else 0,
+            )
             due = datetime.now(UTC) + timedelta(seconds=rest)
             row.blocked_until = max(row.blocked_until or due, due)
             row.automation_state = state

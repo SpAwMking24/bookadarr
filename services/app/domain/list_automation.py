@@ -165,6 +165,12 @@ async def backoff_or_alternate(
     db, user, spec, book, target, progress, medium, now, *, capped=False
 ):
     progress.pop("refined", None)
+    resume = progress.pop("partial_until", None)
+    if resume:
+        # A partial search isn't a miss. Give the skipped source its turn.
+        next_at = max(now, datetime.fromisoformat(resume))
+        progress.update(search_id=None, selection_id=None, next_at=next_at.isoformat())
+        return
     tried = set(progress.get("tried", [])) | {medium}
     if target.slot == "either" and len(tried) == 1:
         other = "audio" if medium == "ebook" else "ebook"
@@ -283,6 +289,7 @@ async def advance_target(db, user, policy, book, target, progress, now, *, serie
         if (
             operation.status == "held"
             and not progress.get("refined")
+            and not progress.get("partial_until")
             and not (series_authority or {}).get("pack_origin")
             and operation.payload.get("decisions")
         ):
@@ -379,9 +386,20 @@ async def advance_target(db, user, policy, book, target, progress, now, *, serie
     from app.domain.prowlarr_network import background_pause
 
     resume = await background_pause()
+    only_sources = None
     if resume:
-        # Keep under the indexers' limits: this book waits for the next free slot.
-        return "wanted", "Waiting to search", max(resume, next_tick(now))
+        from app.domain.release_profiles import ProfileSnapshot
+
+        preferences = ProfileSnapshot.model_validate(config["profile"]).preferences
+        if (
+            preferences.source_fallback
+            and not series_authority
+            and not progress.get("partial_until")
+        ):
+            only_sources = await book_sources.available_alternatives(db, now)
+        if not only_sources:
+            return "wanted", "Waiting to search", max(resume, next_tick(now))
+        progress["partial_until"] = resume.isoformat()
     if not progress.get("refined"):
         progress["round"] = progress.get("round", 0) + 1
     work = await canonical_work(db, book.work_id)
@@ -400,6 +418,7 @@ async def advance_target(db, user, policy, book, target, progress, now, *, serie
         ),
         f"list-search:{cycle}:{progress['round']}{':refined' if progress.get('refined') else ''}",
         pack_origin=(series_authority or {}).get("pack_origin"),
+        only_sources=only_sources,
     )
     progress["search_id"] = str(search.id)
     progress.pop("next_at", None)
@@ -621,9 +640,9 @@ async def run(identifier):
                 books.append(min(pending, key=lambda item: item.next_check_at))
         from app.domain.prowlarr_network import cooling_until
 
-        if await cooling_until():
-            # Prowlarr is resting after a rate limit: finish what is running, open nothing new.
-            books = [item for item in books if item.state in {"searching", "selecting"}]
+        if await cooling_until() and not await book_sources.available_alternatives(db, now):
+            # Keep polling active transfers even when every search source is resting.
+            books = [item for item in books if item.state in {"searching", "selecting", "pending"}]
 
         # Prepare plain requests through the same approval, release-date and
         # reservation checks. Series plans still run only in the normal worker.

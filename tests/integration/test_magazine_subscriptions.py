@@ -423,6 +423,10 @@ async def test_failed_searches_back_off_and_show_in_downloads(
     )
     row, wait = await run()
     assert 46 < wait <= 47 and row.torrent["misses"] == 5
+    resume = datetime.now(UTC) + timedelta(minutes=3)
+    monkeypatch.setattr(mt, "background_pause", AsyncMock(return_value=resume))
+    row, wait = await run()
+    assert 2 < wait <= 3 and row.torrent["misses"] == 5
     assert (await states())[0] == ("Airgun World", "2026-12", "queued")
 
     # Cancelling one issue leaves the others queued.

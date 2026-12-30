@@ -13,7 +13,6 @@ from app.jobs.retry import (
     CatalogRetryStrategy,
     DependencyRetryStrategy,
     ShelfRetryStrategy,
-    SourceSearchRetryStrategy,
     WaitingSourceRetryStrategy,
 )
 
@@ -415,7 +414,9 @@ async def schedule_downloads(timestamp: int) -> None:
 
 
 @tasks.task(
-    name="sources.search", queue="sources", retry=SourceSearchRetryStrategy(max_attempts=5, wait=10)
+    name="sources.search",
+    queue="sources",
+    retry=WaitingSourceRetryStrategy(max_attempts=5, wait=10),
 )
 async def search_book_sources(operation_id: str, source: str) -> None:
     from app.domain.book_sources import run
@@ -601,7 +602,7 @@ async def library_scan(user_id: str) -> None:
     await scan_user(UUID(user_id))
 
 
-@tasks.periodic(cron="*/10 * * * *")
+@tasks.periodic(cron="* * * * *")
 @tasks.task(name="acquisition.retry-requests", queue="metadata", retry=3)
 async def retry_requests(timestamp: int) -> None:
     from app.domain.quick_add import schedule_retries

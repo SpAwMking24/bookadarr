@@ -207,6 +207,11 @@ async def start_search(db, user, operation, intent, pending, held, payload, *, s
         if row.key in SOURCE_NAMES
     }
     order = source_strategy.search_order(profile.preferences.source_order, connected)
+    if payload.get("partial_until"):
+        allowed = set(payload["available_sources"])
+        order = [key for key in order if key in allowed]
+        if not order:
+            raise HTTPException(409, "No search source is ready yet")
     plan = {
         "strategy": profile.preferences.source_strategy,
         "fallback": profile.preferences.source_fallback,
@@ -218,6 +223,8 @@ async def start_search(db, user, operation, intent, pending, held, payload, *, s
         # Results the reader is already looking at cover every connected source.
         plan.update(strategy="rank_all", order=[])
     only = [order[0]] if plan["strategy"] == "priority" and order else None
+    if payload.get("partial_until") and only is None:
+        only = order
     payload["routes"] = routes.model_dump(mode="json")
     payload["source_plan"] = plan
     operation.message = "Searching"
@@ -565,13 +572,18 @@ def _latest_unfinished(*conditions):
     )
 
 
-async def _retry(db, previous, key, *, search=None):
+async def _retry(db, previous, key, *, search=None, resume=None, alternatives=None):
     """Try an unfinished request again, optionally with results that are already in."""
     from app.domain.permissions import approval_dispatch, download_authorization
 
     user = await db.get(User, previous.owner_id)
     intent = await db.get(AcquisitionIntent, UUID(previous.payload["intent_id"]))
     if not user or not user.active or user.role == "viewer" or not intent:
+        return None
+    if (
+        resume
+        and not ProfileSnapshot.model_validate(intent.release_policy).preferences.source_fallback
+    ):
         return None
     await transaction_lock(db, f"operation:{user.id}:{key}")
     if await db.scalar(
@@ -616,9 +628,11 @@ async def _retry(db, previous, key, *, search=None):
             "slots": {},
             "expires_at": (datetime.now(UTC) + WINDOW).isoformat(),
             "match_rules": MATCH_RULES,
-            "retries": int(previous.payload.get("retries") or 0) + (0 if search else 1),
+            "retries": int(previous.payload.get("retries") or 0) + (0 if search or resume else 1),
             **({"approval_dispatch": True} if previous.payload.get("approval_dispatch") else {}),
         }
+        if resume:
+            payload.update(partial_until=resume.isoformat(), available_sources=alternatives)
         operation = Operation(
             owner_id=user.id,
             kind=KIND,
@@ -674,36 +688,54 @@ async def schedule_retries():
     """Search again for requests that found nothing, backing off to once a day."""
     from app.domain.prowlarr_network import background_pause
 
-    if get_settings().recovery_mode or await background_pause():
+    if get_settings().recovery_mode:
         return
+    resume = await background_pause()
     async with session_factory()() as db, db.begin():
         now = datetime.now(UTC)
+        alternatives = await book_sources.available_alternatives(db, now) if resume else None
+        if resume and not alternatives:
+            return
         started = 0
         for previous in list(
             await db.scalars(
                 _latest_unfinished(
                     or_(
                         Operation.updated_at <= now - RETRY_DELAYS[0],
+                        Operation.payload.has_key("partial_until"),
                         Operation.payload["match_rules"].astext.is_distinct_from(str(MATCH_RULES)),
                     )
                 ).limit(200)
             )
         ):
             retries = int(previous.payload.get("retries") or 0)
+            partial = previous.payload.get("partial_until")
+            if partial and (resume or datetime.fromisoformat(partial) > now):
+                continue
             improved = previous.payload.get("match_rules") != MATCH_RULES
-            if retries >= RETRY_LIMIT and not improved:
+            if retries >= RETRY_LIMIT and not improved and not partial:
                 continue
             if (
                 not improved
+                and not partial
                 and previous.updated_at > now - RETRY_DELAYS[min(retries, len(RETRY_DELAYS) - 1)]
             ):
                 continue
             try:
                 async with db.begin_nested():
-                    started += bool(await _retry(db, previous, f"quick-retry:{previous.id}"))
+                    started += bool(
+                        await _retry(
+                            db,
+                            previous,
+                            f"quick-retry:{previous.id}",
+                            resume=resume,
+                            alternatives=alternatives,
+                        )
+                    )
             except HTTPException:
                 # Settings need attention first. Look again after the usual delay.
                 previous.payload = {**previous.payload, "match_rules": MATCH_RULES}
+                previous.payload.pop("partial_until", None)
                 previous.updated_at = now
             if started >= RETRIES_PER_RUN:
                 return

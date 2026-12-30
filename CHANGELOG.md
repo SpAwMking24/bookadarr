@@ -2,6 +2,8 @@
 
 ## 1.1.5 · unreleased
 
+- Queued searches recover automatically after a pause. Bookadarr checks eligible book retries every minute, uses available alternatives when allowed and spaces out requests as a source comes back online. Paused magazine searches keep their issue order.
+
 - Switch Discover between Mixed, Books only, Audiobooks only, Magazines only and Podcasts only. Custom restores your account layout.
 
 - Every Discover shelf has its own layout, size, move and hide controls. Manage all sections from the top-right menu.

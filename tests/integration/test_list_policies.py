@@ -108,6 +108,32 @@ async def tick(database, policy, *, worker=True, force_books=False):
         await list_automation.run(row.operation_id)
 
 
+async def test_connected_alternative_serves_list_during_pause(client, database, policy_fixture):
+    from app.db.models import SourceConnection
+
+    f = policy_fixture
+    saved = await activate(client, f, await preview(client, f))
+    await add(client, f)
+    async with database() as db, db.begin():
+        (await db.get(SourceConnection, "mam")).status = "connected"
+        db.add(
+            SourceConnection(
+                key="prowlarr",
+                base_url="https://example.invalid",
+                encrypted_secrets="unused",
+                blocked_until=datetime.now(UTC) + timedelta(minutes=20),
+            )
+        )
+    await tick(database, saved, worker=False)
+    async with database() as db:
+        book = await db.scalar(select(ListAcquisitionBook))
+        assert book.state == "searching"
+        progress = book.progress["audio"]
+        assert progress["partial_until"]
+        search = await db.get(Operation, UUID(progress["search_id"]))
+        assert set(search.payload["workers"]) == {"mam"}
+
+
 async def test_bulk_requests_queue_during_cooldown_and_skip_future_retries(
     client, database, policy_fixture, monkeypatch
 ):

@@ -876,6 +876,44 @@ async def test_retries_wait_while_searching_is_paused(
     assert (await newest(database)).id != identifier
 
 
+async def test_partial_retry_returns_to_full_search_once(client, database, authorized, catalog):
+    from app.db.models import SourceConnection
+
+    await defaults(client, authorized)
+    identifier = UUID((await add(client, catalog["work"])).json()["id"])
+    await fail(database, identifier)
+    async with database() as db, db.begin():
+        (await db.get(SourceConnection, "mam")).status = "connected"
+        db.add(
+            SourceConnection(
+                key="prowlarr",
+                base_url="https://example.invalid",
+                encrypted_secrets="unused",
+                blocked_until=datetime.now(UTC) + timedelta(minutes=4),
+            )
+        )
+    await quick_add.schedule_retries()
+    partial = await newest(database)
+    assert partial.id != identifier
+    assert partial.payload["source_plan"]["order"] == ["mam"]
+    assert partial.payload["retries"] == 0
+    await fail(database, partial.id, age=timedelta(seconds=10))
+    await quick_add.schedule_retries()
+    assert (await newest(database)).id == partial.id
+    async with database() as db, db.begin():
+        past = datetime.now(UTC) - timedelta(seconds=1)
+        (await db.get(SourceConnection, "prowlarr")).blocked_until = past
+        op = await db.get(Operation, partial.id)
+        op.payload = {**op.payload, "partial_until": past.isoformat()}
+    await quick_add.schedule_retries()
+    full = await newest(database)
+    assert full.id != partial.id
+    assert "prowlarr" in full.payload["source_plan"]["order"]
+    assert "partial_until" not in full.payload
+    await quick_add.schedule_retries()
+    assert (await newest(database)).id == full.id
+
+
 async def test_withdrawn_request_is_not_searched_again(client, database, authorized, catalog):
     await defaults(client, authorized)
     identifier = UUID((await add(client, catalog["work"])).json()["id"])

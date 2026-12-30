@@ -112,6 +112,7 @@ async def test_search_to_automatic_download_and_confirmed_member_library(
     list_origin=None,
     mobi_companion=False,
     expect_rejected=False,
+    resume_after_error=False,
 ):
     route = ready_route
     if series_pack:
@@ -319,6 +320,20 @@ async def test_search_to_automatic_download_and_confirmed_member_library(
     monkeypatch.setattr(automatic_selection, "source_call", source_call)
     qbit = Client(database, descriptor.model_dump(mode="json"))
     qbit.complete = True
+    if resume_after_error:
+        from app.domain import download_recovery, resumed_transfers
+
+        original_finish = downloads.finish_observation
+
+        async def interrupt(db, attempt, selection, state):
+            monkeypatch.setattr(downloads, "finish_observation", original_finish)
+            attempt.observation = state.model_copy(
+                update={"progress": 0, "completed": False, "state": "error"}
+            ).model_dump(mode="json")
+            rows = await download_recovery.failed(db, attempt, "Downloader reported error")
+            await download_recovery.hold(db, rows[0], "No replacement")
+
+        monkeypatch.setattr(downloads, "finish_observation", interrupt)
     if recording_catalog_change:
         original_submit = qbit.submit
 
@@ -661,6 +676,22 @@ async def test_search_to_automatic_download_and_confirmed_member_library(
             )
         else:
             await tick(database, policy)
+            if resume_after_error:
+                async with database() as db, db.begin():
+                    interrupted = await db.scalar(select(DownloadAttempt))
+                    assert interrupted.state == "held"
+                    connection = await db.get(Integration, UUID(downloader_id))
+                    connection.credential_generation += 1
+                    connection.config = {
+                        **connection.config,
+                        "save_path": "/data/downloads",
+                        "mappings": [
+                            {**connection.config["mappings"][0], "download_root": "/data/downloads"}
+                        ],
+                    }
+                qbit.states[0].save_path = "/data/downloads"
+                await resumed_transfers.scan()
+                await downloads.run(interrupted.id)
             await tick(database, policy, force_books=True)
         async with database() as db:
             from app.db.models import Operation
@@ -1132,6 +1163,25 @@ async def test_search_to_automatic_download_and_confirmed_member_library(
             "availability"
         ]["owned"]
         assert {p.name: p.read_bytes() for p in source.parent.glob("*.epub")} == contents
+
+
+@pytest.mark.parametrize("medium", ["ebook", "audio"])
+async def test_resumed_list_download_reaches_confirmed_library_once(
+    client, admin, database, ready_route, review_account, monkeypatch, medium
+):
+    await test_search_to_automatic_download_and_confirmed_member_library(
+        client,
+        admin,
+        database,
+        ready_route,
+        review_account,
+        monkeypatch,
+        medium,
+        False,
+        request_limits=True,
+        via_list=True,
+        resume_after_error=True,
+    )
 
 
 @pytest.mark.parametrize("medium", ["ebook", "audio"])

@@ -74,6 +74,7 @@ async def recover_stalled_jobs() -> None:
                 "acquisition.evaluate",
                 "acquisition.download",
                 "acquisition.recover-download",
+                "acquisition.resumed-transfers",
                 "acquisition.reject-download",
                 "acquisition.downloads.schedule",
                 "acquisition.reconcile",

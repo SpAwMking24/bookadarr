@@ -28,6 +28,7 @@ from app.domain.release_profiles import profile_snapshot
 from app.domain.source_network import check_actor
 from app.importing.filesystem import beneath, directory, enumerate_files
 from app.importing.magazine_pdf import preference, readable, write_pdf
+from app.importing.naming import fingerprint
 from app.importing.storage import import_sources
 from app.security import decrypt_secrets
 
@@ -507,8 +508,20 @@ async def from_indexers(uid, lease, name, cursor, route):
         save_path=client.config["save_path"], category=client.config.get("category", "")
     )
     binding = dict(**location, root=root, generation=client.credential_generation)
-    if route.get("pending") and pending["binding"] != binding:
-        raise HTTPException(409, "Download settings changed. Check the pending transfer.")
+    endpoint = fingerprint({"url": client.base_url.rstrip("/"), "kind": client.kind})
+    if route.get("pending"):
+        previous = pending["binding"]
+        # A path alias can change after a storage repair. Only observe the
+        # original tagged issue, never submit it again or move its local root.
+        alias = (
+            client.kind == "qbittorrent"
+            and pending.get("hashes")
+            and previous["save_path"] != binding["save_path"]
+            and previous["root"] == root
+            and previous["category"] == location["category"]
+        )
+        if pending.get("endpoint", endpoint) != endpoint or (previous != binding and not alias):
+            raise HTTPException(409, "Download settings changed. Check the pending transfer.")
     creds = decrypt_secrets(client.encrypted_secrets)
     if client.kind == "sabnzbd":
         transport = sabnzbd.SabClient(client.base_url, creds["api_key"])
@@ -528,6 +541,7 @@ async def from_indexers(uid, lease, name, cursor, route):
             if await transfer.download_location(location["category"]) != location["save_path"]:
                 raise HTTPException(409, "Check the download category and folder mapping.")
             pending["binding"] = binding
+            pending["endpoint"] = endpoint
             async with session_factory()() as db, db.begin():
                 row = await active(db, uid, lease)
                 current, path, source = await configuration(db, actor, client_id)
@@ -578,7 +592,14 @@ async def from_indexers(uid, lease, name, cursor, route):
             raise HTTPException(409, "Completed files differ from the inspected issue.")
     async with session_factory()() as db:
         await active(db, uid, lease)
-        await check_actor(db, actor, admin=True)
+        current, folder, _ = await configuration(db, actor, client_id, pending=True)
+        if (
+            current.credential_generation != binding["generation"]
+            or folder != root
+            or current.config["save_path"] != binding["save_path"]
+            or current.config.get("category", "") != binding["category"]
+        ):
+            raise HTTPException(409, "Download settings changed during verification.")
     await asyncio.to_thread(import_pdf, root, name, pending)
     return "Saved · " + pending["title"], pending["number"], 0 if route.get("mode") == "all" else 30
 

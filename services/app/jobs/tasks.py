@@ -682,6 +682,14 @@ async def recover_failed_download(recovery_id: str) -> None:
     await run(UUID(recovery_id))
 
 
+@tasks.periodic(cron="* * * * *")
+@tasks.task(name="acquisition.resumed-transfers", queue="downloads", retry=1)
+async def resumed_transfers(timestamp: int) -> None:
+    from app.domain.resumed_transfers import scan
+
+    await scan()
+
+
 @tasks.task(name="acquisition.reject-download", queue="downloads", retry=3)
 async def reject_failed_import(attempt_id: str) -> None:
     from app.domain.download_recovery import reject_inspected

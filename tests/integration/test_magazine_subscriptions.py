@@ -192,7 +192,10 @@ async def test_default_usenet_history_and_import(
     assert (await client.post(follow + "/issues/" + other["id"])).status_code == 204
 
 
-async def test_prowlarr_to_qbit_then_shared_shelf(client, admin, database, monkeypatch, tmp_path):
+@pytest.mark.parametrize("genre", [None, "Magazines", "Comics"])
+async def test_prowlarr_to_qbit_then_shared_shelf(
+    client, admin, database, monkeypatch, tmp_path, genre
+):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
     from uuid import uuid4
@@ -324,6 +327,26 @@ async def test_prowlarr_to_qbit_then_shared_shelf(client, admin, database, monke
     )
     find.return_value = [state]
     (source / filename).write_bytes(pdf)
+    if genre:
+        from sqlalchemy import select
+
+        async with database() as db, db.begin():
+            sub = await db.scalar(select(MagazineSubscription))
+            sub.torrent = {**sub.torrent, "genre": genre}
+            route = await db.get(Integration, cid)
+            route.credential_generation += 1
+            route.config = {
+                **route.config,
+                "save_path": "/data/downloads",
+                "mappings": [{**route.config["mappings"][0], "download_root": "/data/downloads"}],
+            }
+        state.save_path = "/data/downloads"
+        state.tags = {tag}
+        state.category = "elsewhere"
+        assert (await tick())["error"]
+        assert not magazines.shelf()
+        state.category = "books"
+        state.tags = {"unrelated"}
     assert (await tick())["error"]
     assert not magazines.shelf()
     state.tags = {tag}

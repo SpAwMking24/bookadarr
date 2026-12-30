@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Newspaper, X } from "lucide-react";
 import { plainRequest } from "../api/readingApps";
 import BookDialog from "../components/BookDialog";
+import DownloadAttention from "./DownloadAttention";
+import { ContextLink } from "../components/NavigationContinuity";
 import RetryCountdown from "../components/RetryCountdown";
 import { magazineText } from "../magazineText";
 import { issueGroup } from "../hooks/useDownloadQueue";
@@ -149,23 +151,42 @@ export default function MagazineRows({
                     aria-label={`${item.publication} download progress`}
                   />
                 )}
-                <span
-                  className="muted"
-                  title={magazineText(item.message ?? "") || undefined}
-                >
-                  <span>
-                    {item.state === "downloading" && item.progress !== null
-                      ? "Downloading · "
-                      : ""}
-                    {magazineStatus(item)}
+                {issueGroup(item) === "review" ? (
+                  <DownloadAttention
+                    title={`${item.publication} · ${item.title || "Latest issue"}`}
+                    reason={magazineText(
+                      item.message || "The issue could not be downloaded.",
+                    )}
+                    next="Check the download sources, then request this issue again from Magazines."
+                  >
+                    {() => (
+                      <ContextLink
+                        className="control-action primary"
+                        to="/settings#sources"
+                      >
+                        Download sources
+                      </ContextLink>
+                    )}
+                  </DownloadAttention>
+                ) : (
+                  <span
+                    className="muted"
+                    title={magazineText(item.message ?? "") || undefined}
+                  >
+                    <span>
+                      {item.state === "downloading" && item.progress !== null
+                        ? "Downloading · "
+                        : ""}
+                      {magazineStatus(item)}
+                    </span>
+                    {item.state !== "downloading" && item.retry_at && (
+                      <RetryCountdown
+                        at={item.retry_at}
+                        reason={item.retry_reason}
+                      />
+                    )}
                   </span>
-                  {item.state !== "downloading" && item.retry_at && (
-                    <RetryCountdown
-                      at={item.retry_at}
-                      reason={item.retry_reason}
-                    />
-                  )}
-                </span>
+                )}
               </span>
               <button
                 type="button"

@@ -24,6 +24,7 @@ import BookDialog from "../components/BookDialog";
 import { useRequestBoard, type QueueGroup } from "../hooks/useRequestBoard";
 import { randomUUID } from "../randomUUID";
 import DownloadRepair from "./DownloadRepair";
+import DownloadAttention from "./DownloadAttention";
 import { requestCountLabel, type RequestFilter } from "./requestFilters";
 import {
   automaticStatus,
@@ -265,11 +266,19 @@ export default function ActivityRequests({
       ) &&
       matches(item.publication + " " + item.title, item.date),
   );
+  const transfersOnly = group === "downloading" || status === "downloading";
   const visible = books.flatMap((request) => {
     const active = request.targets.filter((t) => t.state !== "satisfied");
-    const targets = (active.length ? active : request.targets).filter((t) =>
-      accepts(mediumLabel(t.slot), rowState(request, t)),
-    );
+    // The queue groups whole requests, but only one format may be transferring.
+    const targets = (active.length ? active : request.targets).filter((t) => {
+      const state = rowState(request, t);
+      if (
+        transfersOnly &&
+        (t.attempt_state !== "downloading" || state === "Stalled")
+      )
+        return false;
+      return accepts(mediumLabel(t.slot), state);
+    });
     return targets.length && matches(request.work_title, request.created_at)
       ? [{ request, targets }]
       : [];
@@ -516,9 +525,11 @@ export default function ActivityRequests({
                         </div>
                       </td>
                       <td>
-                        {item.mode === "both"
-                          ? "Ebook & Audiobook"
-                          : mediumLabel(item.mode)}
+                        {transfersOnly && item.mode === "both"
+                          ? "…"
+                          : item.mode === "both"
+                            ? "Ebook & Audiobook"
+                            : mediumLabel(item.mode)}
                       </td>
                       <td className="request-added">
                         {shortDate(item.created_at)}
@@ -672,10 +683,14 @@ function targetPlan(
       onSelect: open,
     };
   else if (
+    !target.needs_review &&
+    target.import_state !== "held" &&
     request.can_open_book &&
     !(target.attempt_state === "held" && target.client_state === "stalledDL") &&
     !automaticStatus(request, target) &&
     (target.next_action === "search" ||
+      (target.state === "paused" &&
+        /choose a release yourself/i.test(target.message)) ||
       (requester(request) === "You" &&
         request.approval_status === "approved" &&
         target.state === "wanted" &&
@@ -706,6 +721,64 @@ function targetPlan(
       onSelect: () => onTransfer(target.attempt_id!, true),
     });
   return { primary, more, reviewable };
+}
+
+function blocker(target: Target, plan: TargetPlan, admin: boolean) {
+  const reason =
+    target.review_message ||
+    (target.state === "paused" ? target.message : target.attempt_message) ||
+    target.message;
+  if (target.needs_review || target.import_state === "held")
+    return {
+      reason:
+        target.review_message ||
+        target.message ||
+        "The downloaded files need checking before import.",
+      next: plan.reviewable
+        ? "Select Review to check the files against this book before importing."
+        : "Ask an administrator to review the downloaded files before import.",
+    };
+  if (target.can_repair && target.attempt_id)
+    return {
+      reason:
+        target.repair_message ||
+        reason ||
+        "The download connection needs checking.",
+      next: "Review the updated connections and confirm they point to the original transfer.",
+    };
+  if (target.state === "paused" && /replacement approval/i.test(target.message))
+    return {
+      reason: target.message,
+      next: admin
+        ? "In Download clients, open Download recovery and check Replacement approvals."
+        : "Ask an administrator to approve the replacement download.",
+      settings: admin ? "/settings#downloaders" : undefined,
+    };
+  if (target.state === "paused" && /source access/i.test(target.message))
+    return {
+      reason: target.message,
+      next: admin
+        ? "Check the connections in Download sources."
+        : "Ask an administrator to check the download sources.",
+      settings: admin ? "/settings#sources" : undefined,
+    };
+  if (target.state === "paused" && /request access/i.test(target.message))
+    return {
+      reason: target.message,
+      next: "Ask an administrator to check your access to the destination library.",
+    };
+  if (plan.primary?.href)
+    return {
+      reason: reason || "Bookadarr could not select a release automatically.",
+      next: "Open Manual selection and choose a matching release for this format.",
+    };
+  return {
+    reason: reason || "Bookadarr could not continue this download.",
+    next: admin
+      ? "Check the download client and the blocked releases under Download recovery."
+      : "Ask an administrator to check this request and its download settings.",
+    settings: admin ? "/settings#downloaders" : undefined,
+  };
 }
 
 function ActionButton({
@@ -901,6 +974,8 @@ function RequestCard({
             : null;
         const label = statusLabel(request, target);
         const state = rowState(request, target);
+        const attention =
+          state === "Needs attention" ? blocker(target, plan, admin) : null;
         const inFlight =
           target.state !== "satisfied" &&
           !plan.primary &&
@@ -1008,6 +1083,45 @@ function RequestCard({
                         {remaining !== "—" && ` · ETA ${remaining}`}
                       </span>
                     </button>
+                  ) : attention ? (
+                    <DownloadAttention
+                      title={`${request.work_title} · ${mediumLabel(target.slot)}`}
+                      reason={attention.reason}
+                      next={attention.next}
+                    >
+                      {(close) =>
+                        plan.reviewable ? (
+                          <button
+                            type="button"
+                            className="primary"
+                            disabled={busy}
+                            onClick={() => {
+                              close();
+                              setExpanded(target.slot);
+                            }}
+                          >
+                            Review
+                          </button>
+                        ) : target.can_repair && target.attempt_id ? (
+                          <DownloadRepair attemptId={target.attempt_id} />
+                        ) : attention.settings ? (
+                          <ContextLink
+                            className="control-action primary"
+                            to={attention.settings}
+                          >
+                            {attention.settings === "/settings#sources"
+                              ? "Download sources"
+                              : "Download clients"}
+                          </ContextLink>
+                        ) : plan.primary?.href ? (
+                          <ActionButton
+                            action={plan.primary}
+                            busy={busy}
+                            primary
+                          />
+                        ) : null
+                      }
+                    </DownloadAttention>
                   ) : (
                     !request.can_decide &&
                     state && (

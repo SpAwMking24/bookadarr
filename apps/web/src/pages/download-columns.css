@@ -362,3 +362,35 @@
     padding-inline: 3px;
   }
 }
+.requests-board .request-ledger button.attention-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 4px 0;
+  min-height: 32px;
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  white-space: normal;
+}
+.attention-trigger svg {
+  flex-shrink: 0;
+  color: #cd8b28;
+}
+.requests-board .request-ledger button.attention-trigger:hover {
+  color: var(--accent);
+}
+.download-attention .book-dialog-content p {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  line-height: 1.5;
+}
+.download-attention strong {
+  display: block;
+}

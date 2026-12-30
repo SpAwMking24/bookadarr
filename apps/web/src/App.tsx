@@ -1,4 +1,5 @@
 import ProfilePicture from "./components/ProfilePicture";
+import { useDownloadQueue } from "./hooks/useDownloadQueue";
 import "./side-menu.css";
 import "./studio.css";
 import { PodcastAccess, usePodcastAccess } from "./podcastAccess";
@@ -399,13 +400,12 @@ function Shell({ auth }: { auth: Auth }) {
     );
   const permissions = auth.user.permissions ?? [];
   // Every unfinished request, not just the cards on the first Downloads page.
-  const counts = useQuery({
-    queryKey: ["requests", "counts"],
-    queryFn: async () => result(await api.GET("/api/requests/counts")),
-    refetchInterval: 60000,
-    retry: false,
-  });
-  const waiting = counts.data?.active ?? 0;
+  const { countFor } = useDownloadQueue(
+    auth.user.role === "admin",
+    "open",
+    location.pathname === "/requests" ? "fast" : "slow",
+  );
+  const waiting = countFor("active");
   const waitingLabel = String(waiting);
   const online = useOnline();
   useEffect(() => {

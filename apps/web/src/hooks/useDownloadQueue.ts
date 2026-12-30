@@ -1,0 +1,49 @@
+import { useQuery } from "@tanstack/react-query";
+import { api, result } from "../api/client";
+import { plainRequest } from "../api/readingApps";
+import type { MagazineDownload } from "../pages/MagazineDownloads";
+import type { RequestFilter } from "../pages/requestFilters";
+import type { QueueGroup } from "./useRequestBoard";
+
+const shown: Partial<Record<RequestFilter, MagazineDownload["state"][]>> = {
+  open: ["downloading", "queued", "failed"],
+  downloading: ["downloading", "queued", "failed"],
+  attention: ["failed"],
+};
+
+export const issueGroup = (state: MagazineDownload["state"]) =>
+  state === "downloading" ? "downloading" : "waiting";
+
+// The sidebar owns polling. Downloads subscribes to the same cached snapshot.
+export function useDownloadQueue(
+  admin: boolean,
+  status: RequestFilter,
+  poll?: "fast" | "slow",
+) {
+  const { data: counts } = useQuery({
+    queryKey: ["requests", "counts"],
+    queryFn: async () => result(await api.GET("/api/requests/counts")),
+    refetchInterval: poll ? (poll === "fast" ? 15000 : 60000) : false,
+    retry: false,
+  });
+  const { data } = useQuery({
+    queryKey: ["magazines", "downloads"],
+    queryFn: () => plainRequest<MagazineDownload[]>("/magazines/downloads"),
+    refetchInterval: poll ? (poll === "fast" ? 10000 : 60000) : false,
+    enabled: admin,
+    retry: false,
+  });
+  const all =
+    admin && Array.isArray(data)
+      ? data.filter((item) => shown.open!.includes(item.state))
+      : [];
+  const issues =
+    status === "open"
+      ? all
+      : all.filter((item) => shown[status]?.includes(item.state));
+  const countFor = (key: QueueGroup | "active") =>
+    (counts?.[key] ?? 0) +
+    all.filter((item) => key === "active" || issueGroup(item.state) === key)
+      .length;
+  return { issues, countFor };
+}

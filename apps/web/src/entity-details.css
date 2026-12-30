@@ -366,7 +366,11 @@
   height: 190px;
   overflow: hidden;
   padding: 18px 16px;
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface-2, var(--surface)));
+  background: color-mix(
+    in srgb,
+    var(--accent) 10%,
+    var(--surface-2, var(--surface))
+  );
 }
 .library-group-portrait {
   display: grid;
@@ -468,8 +472,8 @@
 /* Series selection pairs a compact reading order with one action panel. */
 .series-detail .entity-hero {
   grid-template-columns: 128px minmax(0, 1fr);
-  gap: 28px;
-  padding-bottom: 18px;
+  gap: 18px 28px;
+  padding-bottom: 24px;
 }
 .series-detail .series-cover-stack {
   height: 170px;
@@ -494,8 +498,59 @@
 .series-detail .entity-intro {
   margin: 8px 0;
 }
-.series-detail .reader-outbound {
-  margin-top: 12px;
+.series-detail .series-hero-actions {
+  --control-height: 38px;
+  --control-font-size: 13px;
+  --control-padding: 15px;
+  --control-gap: 7px;
+  --control-radius: 999px;
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.app-shell .series-detail .series-hero-actions .catalog-follow-control > button,
+.app-shell .series-detail .series-hero-actions > button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  margin: 0;
+  padding: 8px 15px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  box-shadow: none;
+}
+.series-hero-actions button > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+@media (max-width: 840px) {
+  .series-detail .series-hero-actions {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 560px) {
+  .series-detail .series-hero-actions {
+    --control-height: 44px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .app-shell
+    .series-detail
+    .series-hero-actions
+    .catalog-follow-control
+    > button,
+  .app-shell .series-detail .series-hero-actions > button {
+    width: 100%;
+    min-height: 44px;
+  }
 }
 .series-selection-toolbar {
   display: flex;

@@ -31,10 +31,8 @@ import {
   processingLabel,
   statusLabel,
 } from "./requestStatus";
-import MagazineRows, {
-  magazineStatus,
-  useMagazineDownloads,
-} from "./MagazineDownloads";
+import MagazineRows, { magazineStatus } from "./MagazineDownloads";
+import { useDownloadQueue, issueGroup } from "../hooks/useDownloadQueue";
 import { plainSource } from "../magazineText";
 import "./download-columns.css";
 
@@ -193,25 +191,13 @@ export default function ActivityRequests({
   const cache = useQueryClient();
   const [selectedGroup, setGroup] = useState<QueueGroup>();
   const group = status === "open" ? selectedGroup : undefined;
-  const { data: counts } = useQuery({
-    queryKey: ["requests", "counts"],
-    queryFn: async () => result(await api.GET("/api/requests/counts")),
-    refetchInterval: 15000,
-    retry: false,
-  });
+  const { issues, countFor } = useDownloadQueue(!!admin, status);
   const {
     requests,
     visible: books,
     total,
     bounded,
   } = useRequestBoard(status, sort, q, group);
-  const issues = useMagazineDownloads(!!admin, status, "");
-  const issueGroup = (state: string) =>
-    state === "downloading" ? "downloading" : "waiting";
-  const countFor = (key: QueueGroup | "active") =>
-    (counts?.[key] ?? 0) +
-    issues.filter((item) => key === "active" || issueGroup(item.state) === key)
-      .length;
   const searchWords = q.toLowerCase().trim().split(/\s+/);
   const [columns, setColumns] = useState(clearColumns);
   const filtered = !!group || Object.values(columns).some(Boolean);
@@ -381,18 +367,16 @@ export default function ActivityRequests({
       )}
       {requests.data && (
         <>
-          <div className="ledger-count-line">
-            <p className="requests-count muted" role="status" hidden={!rows}>
-              {requests.hasNextPage
-                ? `${rows} ${rows === 1 ? "request" : "requests"} shown`
-                : requestCountLabel(
-                    rows,
-                    total + magazines.length,
-                    bounded || filtered,
-                    requests.hasNextPage,
-                  )}
-            </p>
-            {filtered && (
+          <span className="requests-count sr-only" role="status" hidden={!rows}>
+            {requestCountLabel(
+              rows,
+              total + magazines.length,
+              bounded || filtered,
+              requests.hasNextPage,
+            )}
+          </span>
+          {filtered && (
+            <div className="ledger-count-line">
               <button
                 type="button"
                 className="link-button"
@@ -403,8 +387,8 @@ export default function ActivityRequests({
               >
                 Clear filters
               </button>
-            )}
-          </div>
+            </div>
+          )}
           {!rows && !requests.hasNextPage && (
             <p className="requests-empty">
               {filtered

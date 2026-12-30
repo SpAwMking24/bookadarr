@@ -281,7 +281,13 @@ for (const access of [true, false])
                 css.backgroundColor,
               ];
             });
-            expect(metrics).toEqual([3, 44, "Lato", "0px", "rgba(0, 0, 0, 0)"]);
+            expect(metrics).toEqual([
+              3,
+              44,
+              "Inter",
+              "0px",
+              "rgba(0, 0, 0, 0)",
+            ]);
           }
           expect(
             await page.evaluate(() => document.documentElement.scrollWidth),

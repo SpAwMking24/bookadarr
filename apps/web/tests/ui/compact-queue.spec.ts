@@ -104,6 +104,9 @@ test("queue counters filter all pages and restore the right cover for each issue
   const table = page.locator(".request-ledger");
   const rows = table.locator(".request-ledger-row");
   await expect(rows).toHaveCount(7);
+  await expect(page.locator(".ledger-count-line")).toHaveCount(0);
+  await expect(page.locator(".requests-count")).toHaveClass(/sr-only/);
+  await expect(page.getByText(/\d+ requests? shown/)).toHaveCount(0);
   for (const [i, edition] of editions.entries()) {
     const img = rows.nth(i).locator(".issue-art img");
     await expect(img).toHaveAttribute(
@@ -125,6 +128,9 @@ test("queue counters filter all pages and restore the right cover for each issue
       .screenshot({ path: images + "/Downloads-desktop.png" });
   await groups.getByRole("button", { name: "Downloading 2" }).click();
   await expect(rows).toHaveCount(2);
+  await expect(page.locator(".sidebar .nav-count")).toHaveText(
+    "7 active requests",
+  );
   expect(selection).toBe("downloading");
   await groups.getByRole("button", { name: "Waiting 4" }).click();
   await expect(rows).toHaveCount(4);

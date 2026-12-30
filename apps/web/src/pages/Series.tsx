@@ -11,7 +11,8 @@ import { api, result } from "../api/client";
 import { Loading, Notice } from "../components";
 import {
   ArrowLeft,
-  ExternalLink,
+  RefreshCw,
+  BookPlus,
   LibraryBig,
   BookOpen,
   Headphones,
@@ -346,15 +347,8 @@ function SeriesContent({
           )}
         </div>
         <div className="entity-hero-copy">
-          <p className="eyebrow">THE SERIES</p>
+          <p className="eyebrow">Series</p>
           <h1>{data.name}</h1>
-          {canEdit && (
-            <FollowCatalog
-              kind="series"
-              externalId={externalId}
-              name={data.name}
-            />
-          )}
           <p className="entity-intro">
             {data.authors?.join(", ") || "Books in reading order"}
           </p>
@@ -406,16 +400,50 @@ function SeriesContent({
                 )}
               </>
             ))}
-          <div className="reader-outbound">
-            <a
-              href={`https://hardcover.app/series/${encodeURIComponent(externalId)}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              View online <ExternalLink size={13} />
-            </a>
-          </div>
         </div>
+        {canEdit && (
+          <div
+            className="series-hero-actions"
+            role="group"
+            aria-label="Series actions"
+          >
+            <FollowCatalog
+              kind="series"
+              externalId={externalId}
+              name={data.name}
+            />
+            {data.fetched_at && data.books > 0 && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  setParams({ tab: "requests", gaps: "1" });
+                  setSelectMissing(true);
+                }}
+              >
+                <BookPlus size={16} aria-hidden="true" />
+                Request missing books
+              </button>
+            )}
+            <button
+              type="button"
+              className="secondary"
+              disabled={refresh.isPending || loading || add.isPending}
+              onClick={() => refresh.mutate()}
+            >
+              <RefreshCw
+                size={16}
+                aria-hidden="true"
+                className={refresh.isPending || loading ? "spin" : undefined}
+              />
+              {refresh.isPending
+                ? "Refreshing…"
+                : data.fetched_at
+                  ? "Refresh series"
+                  : "Load series details"}
+            </button>
+          </div>
+        )}
       </header>
       {data.message &&
         (loading || !data.fetched_at || data.status === "failed") && (
@@ -432,27 +460,6 @@ function SeriesContent({
           mainBooks.error
         }
       />
-      {canEdit && (
-        <div className="button-row">
-          <button
-            disabled={refresh.isPending || loading || add.isPending}
-            onClick={() => refresh.mutate()}
-          >
-            {data.fetched_at ? "Refresh series" : "Load series details"}
-          </button>
-          {data.fetched_at && data.books > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setParams({ tab: "requests", gaps: "1" });
-                setSelectMissing(true);
-              }}
-            >
-              Request missing books
-            </button>
-          )}
-        </div>
-      )}
       {gapsRequested && (catalog.hasNextPage || catalog.isFetchingNextPage) && (
         <p className="muted" role="status">
           Loading the rest of this series to select missing books.
@@ -542,13 +549,13 @@ function SeriesContent({
                 {data.supplements} supplements
               </span>
             </div>
-            <p className="muted">
-              {tab === "requests"
-                ? "Select books, choose a format, then review your request."
-                : tab === "lists"
-                  ? "Choose books for your reading list."
-                  : "Explore the main books or switch to supplementary reading."}
-            </p>
+            {(tab === "requests" || tab === "lists") && (
+              <p className="muted">
+                {tab === "requests"
+                  ? "Select books, choose a format, then review your request."
+                  : "Choose books for your reading list."}
+              </p>
+            )}
             <div className="series-selection-toolbar">
               <label className="field series-filter">
                 Show

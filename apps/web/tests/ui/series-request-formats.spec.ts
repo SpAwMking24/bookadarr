@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "../fixtures";
 
+test.use({ serviceWorkers: "block" });
+
 async function mockSeries(page: Page, allEbooks = false, paged = false) {
   const previews: Record<string, unknown>[] = [];
   const errors: string[] = [];
@@ -131,6 +133,33 @@ test("request missing uses personal formats, counts each gap, and preserves manu
 }, info) => {
   const { previews, errors } = await mockSeries(page, false, true);
   await page.goto("/series/hardcover/5451");
+  const actions = page.getByRole("group", { name: "Series actions" });
+  await expect(page.locator(".opening-logo")).toHaveCount(0, { timeout: 9000 });
+  await expect(actions.getByRole("button")).toHaveCount(3);
+  expect(
+    await page.evaluate(
+      async () =>
+        (await document.fonts.load("600 14px Inter", "Bookadarr")).length,
+    ),
+  ).toBeGreaterThan(0);
+  await expect(page.getByRole("link", { name: /View online/ })).toHaveCount(0);
+  for (const width of [390, 1360]) {
+    await page.setViewportSize({ width, height: 900 });
+    const buttons = await actions
+      .getByRole("button")
+      .evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().toJSON()),
+      );
+    expect(new Set(buttons.map((b) => b.height)).size).toBe(1);
+    expect(buttons[0].height).toBeGreaterThanOrEqual(width === 390 ? 44 : 38);
+    expect(
+      new Set(buttons.map((b) => (width === 390 ? b.left : b.top))).size,
+    ).toBe(1);
+    expect(buttons.every((b) => b.right <= width)).toBe(true);
+    await page.locator(".series-detail .entity-hero").screenshot({
+      path: info.outputPath("series-actions-" + width + ".png"),
+    });
+  }
   await page
     .getByRole("button", { name: "Request missing books", exact: true })
     .click();
@@ -377,18 +406,18 @@ test("automatic series requests confirm start and lead to clear progress with ca
   await page
     .getByRole("link", { name: "Track downloads →", exact: true })
     .click();
-  await expect(
-    page.getByRole("button", {
-      name: "Searching sources: Midnight Sun audiobook request details",
-    }),
-  ).toBeVisible();
+  const row = page
+    .locator(".request-ledger-row")
+    .filter({ hasText: "Midnight Sun" });
+  await expect(row.getByText("Searching", { exact: true })).toBeVisible();
   await expect(page.locator(".request-cover img")).toHaveAttribute(
     "src",
     "/api/catalog/cover-image?url=https%3A%2F%2Fassets.hardcover.app%2Fmidnight.jpg&cover_retry=1",
   );
-  await expect(
-    page.getByText("Searching sources for this format", { exact: true }),
-  ).toBeVisible();
+  await expect(row.locator(".request-state-line [title]")).toHaveAttribute(
+    "title",
+    "Searching sources for this format",
+  );
   await expect(
     page.getByRole("link", { name: "Choose release", exact: true }),
   ).toHaveCount(0);

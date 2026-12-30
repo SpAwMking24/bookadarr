@@ -57,7 +57,10 @@ test("main builds: manual check and confirmed admin update", async ({
   await page.goto("/settings#display");
   const chip = page.locator(".release-chip");
   await expect(chip).toHaveAttribute("data-available", "false");
+  await expect(chip.locator(".release-number")).toBeHidden();
+  await expect(chip.locator("span").first()).toHaveText("v1.1.4");
   await page.getByRole("button", { name: "Expand sidebar" }).click();
+  await expect(chip.locator(".release-number")).toBeVisible();
   await expect(chip).toHaveText("v1.1.4117");
   if (process.env.STUDIO_DIR)
     await page

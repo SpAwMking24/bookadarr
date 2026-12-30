@@ -75,8 +75,8 @@
   padding: 0;
 }
 .requests-board .request-ledger thead th {
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
   padding: 12px;
   text-transform: none;
   letter-spacing: normal;
@@ -94,9 +94,13 @@
   line-height: 20px;
 }
 .requests-board .request-row-meta {
-  font-size: 12px;
+  font-size: 13px;
   margin: 0;
   line-height: 18px;
+}
+.requests-board
+  :is(.request-added, .request-transfer, .request-state-line time) {
+  font-variant-numeric: tabular-nums;
 }
 .requests-board .request-ledger .request-cover {
   width: 32px;

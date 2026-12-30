@@ -27,6 +27,11 @@
     border-left: 1px solid currentColor;
     padding-left: 6px;
   }
+  .app-shell[data-expanded-sidebar="false"]
+    .release-chip
+    :is(.release-number, .release-arrow) {
+    display: none;
+  }
   .release-chip:hover,
   .release-chip:focus-visible {
     background: var(--surface-2);

@@ -2,6 +2,14 @@
 
 ## 1.1.5 · unreleased
 
+- Build 122: Match the sidebar Downloads badge to the All total, including active magazine issues for administrators. Show only the version in the collapsed sidebar and include the build when expanded.
+
+- Build 122: Use locally hosted Inter Variable for the interface, with clearer Downloads headings, larger author text and aligned numbers. Ebook reading preferences are unchanged.
+
+- Build 122: Group series actions under the reading progress bar with consistent button sizes and remove the external View online link.
+
+- Build 122: Remove the redundant request count above the Downloads table. Keep queue totals, filter controls and screen reader announcements.
+
 - Build 121: Align ebooks, audiobooks, magazines and podcasts in Your mix. List rows use consistent thumbnails and text spacing, and the grid no longer stretches sparse results across wide screens.
 
 - Build 120: Check now becomes Install when a newer build is ready for in-app installation. Confirm the restart separately.

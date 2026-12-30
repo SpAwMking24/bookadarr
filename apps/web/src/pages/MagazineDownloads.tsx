@@ -7,7 +7,6 @@ import { plainRequest } from "../api/readingApps";
 import BookDialog from "../components/BookDialog";
 import RetryCountdown from "../components/RetryCountdown";
 import { magazineText } from "../magazineText";
-import type { RequestFilter } from "./requestFilters";
 
 export type MagazineDownload = {
   cover?: string | null;
@@ -20,12 +19,6 @@ export type MagazineDownload = {
   retry_at?: string | null;
   retry_reason?: string | null;
   date: string;
-};
-
-const shown: Partial<Record<RequestFilter, MagazineDownload["state"][]>> = {
-  open: ["downloading", "queued", "failed"],
-  downloading: ["downloading", "queued", "failed"],
-  attention: ["failed"],
 };
 
 /** The same words ebook rows use. */
@@ -41,28 +34,6 @@ export function magazineStatus(item: MagazineDownload) {
   if (/no longer available|did not respond|match|found/i.test(message))
     return "Waiting for source";
   return "Download not started";
-}
-
-export function useMagazineDownloads(
-  enabled: boolean,
-  filter: RequestFilter,
-  q: string,
-) {
-  const downloads = useQuery({
-    queryKey: ["magazines", "downloads"],
-    queryFn: () => plainRequest<MagazineDownload[]>("/magazines/downloads"),
-    refetchInterval: 10000,
-    enabled,
-  });
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const all = enabled && Array.isArray(downloads.data) ? downloads.data : [];
-  return all.filter((item) => {
-    const text = `${item.publication} ${item.title}`.toLowerCase();
-    return (
-      !!shown[filter]?.includes(item.state) &&
-      words.every((word) => text.includes(word))
-    );
-  });
 }
 
 type Edition = { label: string; cover: string };

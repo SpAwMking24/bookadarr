@@ -793,7 +793,7 @@ test("downloads show one status column and a bar only while transferring", async
   expect(page.viewportSize()!.height - cog.y - cog.height).toBeLessThan(20);
   const table = page.getByRole("table");
   await expect(table.getByRole("columnheader")).toHaveText([
-    "Book",
+    "Title",
     "Format",
     "Date added",
     "Status",
@@ -811,7 +811,7 @@ test("downloads show one status column and a bar only while transferring", async
   await expect(table).toContainText("42% · ETA 4m");
   await expect(table).toContainText("Importing 64%");
   await expect(table).toContainText("Inspecting");
-  await expect(table).not.toContainText("Downloading");
+  await expect(table).toContainText("Downloading · 42% · ETA 4m");
   await expect(table).not.toContainText("Wanted");
   await expect(
     table.getByRole("link", { name: "Manual selection · Audiobook" }),
@@ -839,7 +839,7 @@ test("downloads show one status column and a bar only while transferring", async
   ).toBeLessThanOrEqual(390);
   await page.screenshot({ path: testInfo.outputPath("mobile.png") });
   const nav = page.locator("#main-navigation");
-  expect(await nav.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+  expect(await nav.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(
     true,
   );
   await expect(nav.getByRole("link", { name: "Downloads" })).toBeInViewport({

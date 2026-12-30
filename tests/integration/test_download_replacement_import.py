@@ -38,6 +38,69 @@ from tests.media_fixtures import epub
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.parametrize("case", ["valid", "wrong", "manual", "withdrawn", "changed", "missing"])
+async def test_reconsider_saved_inspection_once_per_revision(
+    client, admin, database, ready_route, review_account, monkeypatch, case
+):
+    from app.db.models import AcquisitionReason, ReleaseBlock
+    from app.domain import quick_add, reconsider_imports
+    from app.importing import automatic
+
+    async def previous_matcher(*args):
+        raise HTTPException(422, "Previous matcher could not identify this release")
+
+    with monkeypatch.context() as old:
+        old.setattr(download_recovery, "AUTOMATIC_REPLACEMENTS", 0)
+        old.setattr(automatic, "plan_ready", previous_matcher)
+        await original_import(
+            client,
+            admin,
+            database,
+            ready_route,
+            review_account,
+            monkeypatch,
+            "ebook",
+            False,
+            request_limits=False,
+            counterfeit=case == "wrong",
+            expect_rejected=True,
+        )
+    await reconsider_imports.reconsider()
+    async with database() as db, db.begin():
+        recovery = await db.scalar(select(DownloadRecovery))
+        assert recovery.state == "held"
+        assert recovery.evidence["match_rules"] == quick_add.MATCH_RULES
+        if case == "manual":
+            (await db.scalar(select(ReleaseBlock))).automatic = False
+        if case == "withdrawn":
+            for reason in await db.scalars(select(AcquisitionReason)):
+                reason.active = False
+        if case == "valid":
+            recovery.evidence = {k: v for k, v in recovery.evidence.items() if k != "match_rules"}
+    source = ready_route["source"] / "selected.epub"
+    if case == "changed":
+        epub(source, title="Another title")
+    if case == "missing":
+        source.unlink()
+    monkeypatch.setattr(quick_add, "MATCH_RULES", quick_add.MATCH_RULES + 1)
+    await reconsider_imports.reconsider()
+    await reconsider_imports.reconsider()
+    async with database() as db:
+        recovery = await db.scalar(select(DownloadRecovery))
+        assert recovery.evidence["match_rules"] == quick_add.MATCH_RULES
+        assert len(list(await db.scalars(select(DownloadAttempt)))) == 1
+        assert recovery.state == ("reconsidered" if case == "valid" else "held")
+        assert (await db.scalar(select(ReleaseBlock))).active == (case != "valid")
+        assert len(list(await db.scalars(select(ImportEntry)))) == int(case == "valid")
+    if case == "valid":
+        await get_queue().run_worker_async(
+            wait=False, concurrency=1, listen_notify=False, install_signal_handlers=False
+        )
+        async with database() as db:
+            entry = await db.scalar(select(ImportEntry))
+            assert entry.state == "confirmed", entry.message
+
+
 async def test_reported_owned_copy_gets_a_new_confirmed_import_without_deleting_library_files(
     client, admin, database, ready_route, review_account, monkeypatch
 ):

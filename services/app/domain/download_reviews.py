@@ -229,7 +229,12 @@ async def validate_inspection(
     )
     if attempt:
         if await db.scalar(
-            select(DownloadRecovery.id).where(DownloadRecovery.attempt_id == attempt.id).limit(1)
+            select(DownloadRecovery.id)
+            .where(
+                DownloadRecovery.attempt_id == attempt.id,
+                DownloadRecovery.state != "reconsidered",
+            )
+            .limit(1)
         ):
             raise HTTPException(409, "This release was rejected; review its replacement download")
         members = await download_memberships.for_attempt(db, attempt.id)

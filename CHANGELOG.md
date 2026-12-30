@@ -2,6 +2,8 @@
 
 ## 1.1.5 · unreleased
 
+- Build 106: When matching rules improve, Bookadarr automatically rechecks eligible rejected downloads for open requests. It verifies the saved files before importing, without starting another transfer. Numbered series prefixes are recognised, and failed inspections now show the recorded reason.
+
 - Build 105: Downloads shows the next retry and distinguishes rate limits, timeouts and unavailable sources. Searches skip resting indexers, space requests at least 15 seconds apart and default to a rolling budget of 25 searches per hour for background work. Abandoned selections can restart automatically before a download is submitted.
 
 - Queued searches recover automatically after a pause. Bookadarr checks eligible book retries every minute, uses available alternatives when allowed and spaces out requests as a source comes back online. Paused magazine searches keep their issue order.

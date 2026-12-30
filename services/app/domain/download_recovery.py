@@ -625,9 +625,12 @@ async def reject_inspected(attempt_id):
             or await has_imports(db, inspection.id)
         ):
             return
-        await failed(
-            db, attempt, "Inspected release rejected: wrong book, language, or incomplete content"
-        )
+        detail = automatic.message or "No matching book files found"
+        from app.domain.quick_add import MATCH_RULES
+
+        rows = await failed(db, attempt, f"Inspected release rejected: {detail}"[:300])
+        for row in rows:
+            row.evidence = {**row.evidence, "match_rules": MATCH_RULES}
 
 
 def replacement_folders(plan, selections):

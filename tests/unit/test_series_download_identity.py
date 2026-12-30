@@ -11,6 +11,36 @@ from app.importing.match_evidence import MatchEvidence
 @pytest.mark.parametrize(
     "title,accepted",
     [
+        ("[numa files 16] • sea of greed", True),
+        ("numa 16 - sea of greed", True),
+        ("numa 15 - sea of greed", False),
+        ("[numa files 16] • sea of greed: study guide", False),
+        ("[numa files 15-16] • sea of greed", False),
+        ("[other files 16] • sea of greed", False),
+        ("numa 16 - another book", False),
+    ],
+)
+def test_numbered_file_prefix(title, accepted):
+    work = SimpleNamespace(
+        title="Sea of Greed",
+        authors=["Graham Brown", "Clive Cussler"],
+        language="en",
+        metadata_fields={},
+    )
+    assert (
+        linked_download.agrees_with_request(
+            work,
+            {"title": work.title, "authors": work.authors},
+            MatchEvidence(titles=[title], authors=[["clive cussler"]]),
+            series=[{"name": "The NUMA Files", "position": "16"}],
+        )
+        is accepted
+    )
+
+
+@pytest.mark.parametrize(
+    "title,accepted",
+    [
         ("Angels and Demons (Robert Langdon, Book 1)", True),
         ("Angels and Demons: Robert Langdon, Book 1", True),
         ("Angels and Demons (Robert Langdon, Book 1.5)", False),

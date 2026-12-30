@@ -109,10 +109,21 @@ def title_outside_series_prefix(value, work):
     if not title:
         return None
     series = [entry for entry in work.get("series", []) if isinstance(entry, dict)]
-    for boundary in re.finditer(r"\s*[:–—-]\s*|\s+", value):
+    for boundary in re.finditer(r"\s*[:•–—-]\s*|\s+", value):
         if exact_title_key(value[boundary.end() :]) != exact_title_key(title):
             continue
         note = value[: boundary.start()].strip()
+        if note.startswith("[") and note.endswith("]"):
+            note = note[1:-1].strip()
         if series_note_agrees(note, series, require_position=True):
+            return title
+        # Some file tags shorten "The NUMA Files" to "NUMA". Require
+        # the catalog position and the entire book title, not a substring.
+        short = re.fullmatch(r"([a-z]{3,})\s+#?(\d{1,4})", note)
+        if short and any(
+            series_name(entry.get("name", "")) == short[1] + " files"
+            and position_key(short[2]) == position_key(entry.get("position"))
+            for entry in series
+        ):
             return title
     return None

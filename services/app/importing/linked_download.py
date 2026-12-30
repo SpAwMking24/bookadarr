@@ -32,7 +32,6 @@ def request_file_conflicts(
 ):
     """Absent tags are neutral; contradictory tags need a different download or correction."""
     catalog = {"title": work.title, "authors": work.authors, "series": list(series)}
-    credited = release.get("source") in {"audiobookbay", "prowlarr"}
     title_agrees = bool(facts.titles) and all(
         compatible_title(value, work.title, allow_extra_subtitle=reviewed_collection)
         or (title_outside_series_note(value, catalog) is not None)
@@ -55,8 +54,13 @@ def request_file_conflicts(
     if facts.titles and not title_agrees:
         conflicts.append("The files name a different book")
     if any(
-        # Any shared author or co-author is enough.
-        not (names and set(names) & set(authors))
+        # Audio tags can include the narrator alongside a known author.
+        not set(names).intersection(authors)
+        or (
+            release.get("medium") != "audio"
+            and release.get("source") != "audiobookbay"
+            and not set(names).issubset(authors)
+        )
         for names in facts.authors
     ):
         conflicts.append("The files name a different author")

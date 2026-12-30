@@ -663,7 +663,10 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
                 exists().where(DownloadRecovery.selection_id == AcquisitionSelection.id),
             ),
         )
-        .order_by(AcquisitionSelection.created_at.desc())
+        .order_by(
+            (AcquisitionSelection.state == "committed").desc(),
+            AcquisitionSelection.created_at.desc(),
+        )
         .limit(1)
     )
     if not selection_id:

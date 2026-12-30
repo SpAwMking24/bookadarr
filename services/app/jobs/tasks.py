@@ -610,6 +610,14 @@ async def retry_requests(timestamp: int) -> None:
     await schedule_retries()
 
 
+@tasks.periodic(cron="* * * * *")
+@tasks.task(name="acquisition.reconsider-imports", queue="metadata", retry=3)
+async def reconsider_imports(timestamp: int) -> None:
+    from app.domain.reconsider_imports import reconsider
+
+    await reconsider()
+
+
 @tasks.periodic(cron="23 * * * *")
 @tasks.task(name="acquisition.library-upgrades", queue="metadata", retry=3)
 async def library_upgrades(timestamp: int) -> None:

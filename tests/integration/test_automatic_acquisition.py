@@ -111,6 +111,7 @@ async def test_search_to_automatic_download_and_confirmed_member_library(
     recording_catalog_change=False,
     list_origin=None,
     mobi_companion=False,
+    expect_rejected=False,
 ):
     route = ready_route
     if series_pack:
@@ -1024,7 +1025,7 @@ async def test_search_to_automatic_download_and_confirmed_member_library(
         for path in source.parent.glob("*." + extension):
             assert any(dest.stat().st_ino == path.stat().st_ino for dest in imported)
         return
-    if counterfeit or recording_file_conflict or recording_catalog_change:
+    if expect_rejected or counterfeit or recording_file_conflict or recording_catalog_change:
         from app.db.models import AutomaticImport
 
         async with database() as db:

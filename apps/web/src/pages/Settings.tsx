@@ -12,7 +12,8 @@ import "../settings-refresh.css";
 import { settingsMenu, settingsSections } from "./SettingsSections";
 
 const keywords: Record<string, string> = {
-  display: "theme layout appearance book covers animation setup guide",
+  display:
+    "theme layout appearance book covers animation setup guide sidebar icons colours colors template custom anime",
   reading: "shelves lists goodreads sync",
   "reading-apps": "kindle send email smtp opds feed",
   notifications: "alerts channels webhooks",
@@ -29,6 +30,29 @@ const keywords: Record<string, string> = {
   updates: "version build software installation check now",
 };
 
+const hints: Record<string, string> = {
+  display: "Choose a theme, change sidebar icons or customise your shelves.",
+  catalog:
+    "Book details and artwork work without a key. Extra services are optional.",
+  reading: "Connect only the accounts you want to sync.",
+  "reading-apps":
+    "The built-in reader needs no setup. Use these options for external devices.",
+  libraries:
+    "Use paths inside the container. Keep library folders separate from downloads.",
+  sources: "Start with one source. Search timing and retries are automatic.",
+  downloaders:
+    "Connect one client first. Change storage limits or recovery rules only if needed.",
+  preferences:
+    "Choose your preferred formats. Leave quality rules at their defaults to start.",
+  naming:
+    "Defaults work without a template. Preview any changes before saving.",
+  accounts: "Invite people or change access. External sign-in is optional.",
+  notifications:
+    "Choose which events to receive. No connection is required for reading.",
+  logs: "Filter by time or activity to investigate a problem.",
+  updates:
+    "Compare the installed build with the latest available on your channel.",
+};
 export default function Settings({
   role,
   permissions = [],
@@ -39,12 +63,12 @@ export default function Settings({
   const sections = settingsSections(role, permissions);
   const [filter, setFilter] = useState("");
   const query = filter.trim().toLowerCase();
-  const matches = sections.filter((item) =>
-    [item.title, item.id, keywords[item.id] ?? ""]
+  const matches = sections.filter((item) => {
+    const text = [item.title, item.id, keywords[item.id], hints[item.id]]
       .join(" ")
-      .toLowerCase()
-      .includes(query),
-  );
+      .toLowerCase();
+    return query.split(/\s+/).every((word) => text.includes(word));
+  });
   const client = useQueryClient();
   const user = client.getQueryData<Auth>(["session"])?.user;
   const logout = useMutation({
@@ -94,6 +118,11 @@ export default function Settings({
       <h1 className="sr-only">Settings</h1>
       <FilterSearch label="Search settings" value={filter} change={setFilter} />
       <div className="settings-menu">
+        {role === "admin" && !query && (
+          <Link className="setup-shortcut" to="/onboarding">
+            Review setup <ChevronRight size={16} />
+          </Link>
+        )}
         {user && pictureMatch && <ProfilePicture menu user={user} />}
         {!matches.length && !pictureMatch && (
           <p role="status">No matching settings.</p>
@@ -163,6 +192,7 @@ export default function Settings({
               )}
           </header>
           <div className="settings-section-body">
+            <p className="muted">{hints[selected.id]}</p>
             <Suspense key={selected.id} fallback={<Loading />}>
               {selected.content}
             </Suspense>

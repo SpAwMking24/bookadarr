@@ -88,7 +88,10 @@ export default function LibraryFolderForm() {
   };
   const suggested = (medium: Medium) => {
     if (!volumes.data?.root) return "";
-    const pattern = medium === "audio" ? /audio/i : /e-?books?$/i;
+    const pattern =
+      medium === "audio"
+        ? /^(?:audio|audio[ _-]?books?)$/i
+        : /^(?:e[ _-]?)?books?$/i;
     return (
       volumes.data.folders.find((path) =>
         pattern.test(path.split("/").pop() || ""),

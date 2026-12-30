@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react";
 import { Check } from "lucide-react";
+import { scenes, savedSkin, baseIcons, type NavIcons } from "./skins";
 
-export const palettes = {
+export const papers = {
   kindle: {
     label: "Kindle",
     scheme: "light",
@@ -59,7 +60,27 @@ export const palettes = {
     surface: "#1a273c",
   },
 } as const;
+export const palettes = { ...papers, ...scenes, custom: savedSkin() };
 export type Theme = keyof typeof palettes;
+export function design(id: Theme) {
+  const p = palettes[id];
+  const icons: NavIcons =
+    "icons" in p
+      ? p.icons
+      : {
+          ...baseIcons,
+          ...("icon" in p
+            ? {
+                Discover: p.icon,
+                Favourites: "Star" as const,
+                Library: "Library" as const,
+                Downloads: "CloudDownload" as const,
+                Settings: "SlidersHorizontal" as const,
+              }
+            : {}),
+        };
+  return { ...p, icons, scene: "scene" in p ? p.scene : -1 };
+}
 export function isTheme(value: unknown): value is Theme {
   return typeof value === "string" && Object.hasOwn(palettes, value);
 }
@@ -84,7 +105,7 @@ export function ThemePicker({
 }) {
   return (
     <div className="paper-picker">
-      {(Object.keys(palettes) as Theme[]).map((id) => {
+      {(Object.keys(papers) as Theme[]).map((id) => {
         const p = palettes[id];
         return (
           <button

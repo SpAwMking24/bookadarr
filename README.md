@@ -1,6 +1,6 @@
 <p align="center"><img src="apps/web/public/assets/bookadarr.png" width="84" alt="Bookadarr logo"></p>
 <h1 align="center">Bookadarr</h1>
-<p align="center">A self-hosted library for ebooks, audiobooks and podcasts.</p>
+<p align="center">A self-hosted library for ebooks, audiobooks, magazines and podcasts.</p>
 <p align="center">
   <a href="#get-started">Install</a> ·
   <a href="#video-guides">Video guides</a> ·
@@ -13,6 +13,12 @@
 [![Discover with recent books, genres and the five main tabs](docs/images/guide/19-discover.png)](https://github.com/SpAwMking24/bookadarr/wiki/Layouts)
 
 Search for a title, choose ebook or audio, and Bookadarr finds a matching release, downloads it and adds it to your library. Read, listen or save a copy for a journey. Each person in the household has their own shelves and progress.
+
+## Development build 115
+
+Start with the [guided Compose installer](docs/guide/install.md) or [TrueNAS instructions](docs/guide/truenas.md). Existing installations can check their build in **Settings → Updates**. See the [settings guide](docs/guide/settings.md) for what is required, what runs automatically and what can wait.
+
+[Twenty illustrated themes and custom icons](docs/guide/appearance.md) join the seven existing styles. The [compact Downloads queue](docs/guide/reading.md) includes issue covers and clickable counts. These changes are in the numbered development builds, not the older stable release.
 
 ## What's new in 1.1.4
 

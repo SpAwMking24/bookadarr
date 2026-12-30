@@ -513,6 +513,8 @@ test("documentation screenshots", async ({ page }) => {
         limit: 10,
       };
     else if (path === "/api/setup/onboarding") data = { status: "completed" };
+    else if(path === "/api/requests/counts") data = {active:3,downloading:2,waiting:1};
+    else if(path === "/api/application/release") data={installed_version:"1.1.4-dev.115+demo",latest_version:"Build 115",status:"checked",update_available:false,updater_ready:false,install_status:"idle"};
     else if (path === "/api/library/libraries")
       data = [{ id: libraryId, name: "My books" }];
     else if (path === "/api/library/books")
@@ -653,7 +655,7 @@ test("documentation screenshots", async ({ page }) => {
   // 4. Desktop Built-in Audiobook Player
   await page.goto("/listen/demo-audio");
   await page.waitForTimeout(1200);
-  await page.locator('[role="alert"] button').click().catch(() => {});
+  await page.locator('[role="alert"] button').click({timeout:300}).catch(() => {});
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${out}audiobook-player.png` });
 
@@ -672,6 +674,7 @@ test("documentation screenshots", async ({ page }) => {
     ["16-podcasts", "/podcasts"],
     ["17-podcast-discover", "/discover?view=podcasts"],
     ["18-downloads", "/requests"],
+    ["25-updates", "/settings#updates"],
   ]) {
     await page.goto("about:blank");
     await page.goto(path);
@@ -683,7 +686,6 @@ test("documentation screenshots", async ({ page }) => {
 
   await page.goto("/discover");
   await page.waitForSelector(".discovery-shelf img");
-  await page.waitForSelector(".podcast-shelf img");
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${out}guide/19-discover.png` });
   await page.locator(".topbar .layout-menu > summary").click();

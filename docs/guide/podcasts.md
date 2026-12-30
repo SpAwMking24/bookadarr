@@ -1,5 +1,7 @@
 # Podcasts
 
+Use **Discover → Browse → Podcasts** to search and **Library → Podcasts** for followed shows and saved episodes. Look under **On this device** before going offline. Podcast access is independent of ebook and audiobook permissions.
+
 ![Podcasts](../images/guide/16-podcasts.png)
 
 ## Find something to listen to

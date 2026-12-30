@@ -31,6 +31,8 @@ backups/
 # Publish only reusable build, catalog, and test tools.
 /scripts/*.py
 !/scripts/init_env.py
+!/scripts/new_install.py
+!/scripts/guide_videos.py
 !/scripts/export_openapi.py
 !/scripts/pytest_shard.py
 !/scripts/check.py

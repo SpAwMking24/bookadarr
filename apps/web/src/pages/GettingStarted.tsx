@@ -17,9 +17,9 @@ type Step = { id: string; title: string; text: string; content: ReactNode };
 
 const stepText: Record<string, string> = {
   downloaders:
-    "Connect the app that does the downloading. Most people use qBittorrent.",
+    "Add one download client and test its connection. You can add others later.",
   sources:
-    "Choose where to look for books. Prowlarr covers most sites with one connection.",
+    "Add one source to find books. Leave search timing and retries on automatic.",
   catalog:
     "Covers and book details work without an account. Add a free key for better results.",
   reading:
@@ -28,10 +28,16 @@ const stepText: Record<string, string> = {
 };
 
 function setupChecks(data: Readiness) {
-  const folders = data.destinations.filter((item) => item.enabled);
+  const folders = data.destinations.filter(
+    (item) => item.enabled && item.configured && item.publication_available,
+  );
   const clients = data.downloaders.filter((item) => item.enabled);
-  const sources = data.sources.filter((item) => item.enabled);
-  const working = clients.filter((item) => item.status === "connected");
+  const sources = data.sources.filter(
+    (item) => item.enabled && item.status === "connected",
+  );
+  const working = clients.filter(
+    (item) => item.status === "connected" && item.mappings_current,
+  );
   return [
     {
       id: "folders",
@@ -50,7 +56,7 @@ function setupChecks(data: Readiness) {
       note: working.length
         ? working.map((item) => item.name).join(", ")
         : clients.length
-          ? "Saved, but not connected yet"
+          ? "Check the connection and download folder mapping"
           : "Needed to download books",
     },
     {
@@ -59,7 +65,7 @@ function setupChecks(data: Readiness) {
       done: sources.length > 0,
       note: sources.length
         ? sources.map((item) => item.name).join(", ")
-        : "Needed to find books",
+        : "Connect and test a source to find books",
     },
   ];
 }
@@ -118,9 +124,13 @@ export default function GettingStarted({ role }: { role: string }) {
   const checks = readiness.data ? setupChecks(readiness.data) : [];
   const ready = (step: string) =>
     checks.some((check) => check.id === step && check.done);
+  const firstMissing = checks.findIndex((check) => !check.done);
+  const suggested = firstMissing < 0 ? steps.length - 1 : firstMissing;
   const current = Math.min(
     ["completed", "skipped"].includes(progress.data?.status || "")
-      ? 0
+      ? admin && checks.length
+        ? suggested
+        : 0
       : progress.data?.step || 0,
     steps.length - 1,
   );
@@ -160,7 +170,7 @@ export default function GettingStarted({ role }: { role: string }) {
     heading.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }, [current, progress.isSuccess]);
-  if (progress.isPending) return <Loading />;
+  if (progress.isPending || (admin && readiness.isPending)) return <Loading />;
   return (
     <div className="onboarding-page">
       <header className="onboarding-header">
@@ -181,7 +191,7 @@ export default function GettingStarted({ role }: { role: string }) {
         <h1>Let’s set up your library</h1>
         <p>
           {admin
-            ? "The first three steps are all you need. Everything can be changed later."
+            ? "Set up folders, a download client and a source. Metadata and reading accounts are optional."
             : "Every step is optional."}
         </p>
       </div>
@@ -231,8 +241,9 @@ export default function GettingStarted({ role }: { role: string }) {
                     {readiness.data && (
                       <>
                         <p className="onboarding-finish-note">
-                          {checks.every((check) => check.done)
-                            ? "Everything is connected. Search for a book and Bookadarr will find, download and add it."
+                          {checks.every((check) => check.done) &&
+                          readiness.data.download_dispatch_enabled
+                            ? "The essential settings are in place. You can now request a book."
                             : "You can browse now. Finish the steps below when you want to start downloading."}
                         </p>
                         <ul className="onboarding-checks">
@@ -309,7 +320,18 @@ export default function GettingStarted({ role }: { role: string }) {
                   }
                   disabled={update.isPending}
                   onClick={() =>
-                    id === "finish" ? leave("completed") : move(current + 1)
+                    id === "finish"
+                      ? leave("completed")
+                      : move(
+                          admin && current < 3 && checks.length
+                            ? steps.findIndex(
+                                (s, i) =>
+                                  i > current &&
+                                  (s.id === "finish" ||
+                                    (i < 3 && !ready(s.id))),
+                              )
+                            : current + 1,
+                        )
                   }
                 >
                   {update.isPending
@@ -317,7 +339,12 @@ export default function GettingStarted({ role }: { role: string }) {
                     : id === "finish"
                       ? "Start browsing"
                       : ready(id) || !admin || current > 2
-                        ? "Next"
+                        ? admin &&
+                          current < 3 &&
+                          checks.length &&
+                          checks.slice(current + 1).every((c) => c.done)
+                          ? "Review setup"
+                          : "Next"
                         : "Skip for now"}
                   <ArrowRight size={16} />
                 </button>

@@ -2,6 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { ChevronUp, ChevronDown } from "lucide-react";
 import LayoutChoice from "../components/LayoutChoice";
 import { ThemePicker } from "../themes";
+import ThemeStudio from "../components/ThemeStudio";
 import {
   layoutAreas,
   menuDefaults,
@@ -28,6 +29,7 @@ export default function DisplaySettings() {
       <fieldset className="theme-setting">
         <legend>Theme</legend>
         <ThemePicker value={theme} onChange={setTheme} />
+        <ThemeStudio />
       </fieldset>
       {window.BookadarrAndroid && (
         <fieldset className="theme-setting">

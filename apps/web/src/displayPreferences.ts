@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { isTheme, palettes, paletteStyle, type Theme } from "./themes";
+import { isTheme, palettes, paletteStyle, design, type Theme } from "./themes";
+import { skinKey, savedSkin } from "./skins";
 
 export const shortcuts = [
   "Discover",
@@ -162,6 +163,12 @@ function applyTheme(theme: Theme) {
   const root = document.documentElement;
   root.dataset.theme = palettes[theme].scheme;
   root.dataset.palette = theme;
+  const scene = design(theme).scene;
+  root.style.setProperty(
+    "--scene",
+    scene < 0 ? "none" : "url(/themes/" + scene + ".webp)",
+  );
+  root.toggleAttribute("data-illustrated", scene >= 0);
   for (const [key, value] of Object.entries(paletteStyle(theme))) {
     if (key.startsWith("--")) root.style.setProperty(key, String(value));
   }
@@ -183,7 +190,13 @@ function restoreTheme() {
 }
 restoreTheme();
 window.addEventListener("storage", (event) => {
-  if (event.key === "dewarr:theme" || event.key === null) {
+  if (event.key === skinKey || event.key === null)
+    palettes.custom = savedSkin();
+  if (
+    event.key === "dewarr:theme" ||
+    event.key === skinKey ||
+    event.key === null
+  ) {
     restoreTheme();
     window.dispatchEvent(new Event("bookadarr:theme"));
   }
@@ -213,4 +226,13 @@ export function useTheme() {
     window.addEventListener("bookadarr:theme", changed);
     return () => window.removeEventListener("bookadarr:theme", changed);
   }, readTheme);
+}
+export function useDesign() {
+  return useSyncExternalStore(
+    (notify) => {
+      window.addEventListener("bookadarr:theme", notify);
+      return () => window.removeEventListener("bookadarr:theme", notify);
+    },
+    () => palettes[readTheme()],
+  );
 }

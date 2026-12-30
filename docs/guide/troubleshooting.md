@@ -1,5 +1,7 @@
 # Fix common problems
 
+Check **Settings → Updates** for the build number and **Settings → Review setup** for missing connections. If a download reaches 100% but stays in the queue, verify the shared mount, free space, permissions and import message before retrying. A transfer finishing is not the same as a successful import.
+
 Start with **Settings, Logs**, or run `docker compose logs --tail=100 bookadarr`.
 
 | What you see | What to do |

@@ -19,11 +19,13 @@ GROUPS = {
         "guide/install.md": "Install",
         "guide/truenas.md": "TrueNAS",
         "guide/first-setup.md": "First-setup",
+        "guide/settings.md": "Settings-checklist",
         "guide/phone.md": "Phone-apps",
     },
     "Using Bookadarr": {
         "guide/reading.md": "Read-and-listen",
         "guide/podcasts.md": "Podcasts",
+        "guide/magazines.md": "Magazines",
         "guide/reading-apps.md": "Reading-apps-and-Kindle",
         "guide/reading-accounts.md": "Reading-accounts",
         "guide/appearance.md": "Layouts",
@@ -44,6 +46,7 @@ GROUPS = {
     },
     "Looking after it": {
         "guide/updating.md": "Update-and-back-up",
+        "updates.md": "In-app-updates",
         "guide/troubleshooting.md": "Fix-problems",
         "DOCKER.md": "Server-settings",
         "METADATA-SOURCES.md": "Book-details-and-covers",
@@ -85,8 +88,12 @@ def build(output: Path) -> None:
         for folder in (DOCS, DOCS / "guide")
         for path in folder.glob("*.md")
     }
-    if unlisted := guides - PAGES.keys() - SKIPPED:
-        raise SystemExit(f"Add these guides to GROUPS: {', '.join(sorted(unlisted))}")
+    for source in sorted(guides - PAGES.keys() - SKIPPED):
+        page = "Guide-" + re.sub(r"[^a-zA-Z0-9-]+", "-", source[:-3])
+        if page.lower() in {name.lower() for name in PAGES.values()}:
+            raise SystemExit(f"Duplicate wiki page: {source}")
+        GROUPS.setdefault("More guides", {})[source] = page
+        PAGES[source] = page
     output.mkdir(parents=True, exist_ok=True)
     for old in output.glob("*.md"):
         old.unlink()

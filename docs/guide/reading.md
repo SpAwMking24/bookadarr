@@ -1,5 +1,7 @@
 # Read and listen
 
+Open **Downloads** to track a request. Select a queue count to filter by stage, or use Title, Format, Date added and Status together. **Clear filters** resets the queue. Open imported books from Library; a completed transfer still needs to pass import checks.
+
 [Watch Discover and read · 45 seconds](https://spawmking24.github.io/bookadarr/videos/discover.mp4)
 
 ![Library](../images/guide/11-library.png)

@@ -1,5 +1,7 @@
 # Library folders
 
+For a new Compose installation the suggested folders are `/data/ebooks` and `/data/audiobooks`. Check both before saving. Downloads belong in `/data/downloads`, not inside a scanned book folder. If the client reports another path, map that path to its actual mount in Bookadarr.
+
 Open **Settings, Libraries** to change your folders.
 
 ![Library folders](../images/guide/03-folders-saved.png)

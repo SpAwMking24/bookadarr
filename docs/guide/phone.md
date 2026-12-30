@@ -1,5 +1,7 @@
 # Phone apps
 
+The bottom bar fits Discover, Library, Favourites, Downloads and Settings. Open **Settings → General** to change the icons. Export your theme as JSON on one device, then use **Import JSON** and **Save theme** on the other.
+
 ## Android
 
 1. [Download bookadarr-android.apk](https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-android.apk) on your phone.

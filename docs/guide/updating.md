@@ -1,5 +1,9 @@
 # Update and back up
 
+Open **Settings → Updates** to identify the installed build. **Check now** checks availability without restarting. The optional [TrueNAS helper](../updates.md) supports administrator-confirmed installation on the main channel. Pinned images need a tag change in the container manager. Back up the database and config first.
+
+![Updates and installed build](../images/guide/25-updates.png)
+
 ## Which version to use
 
 | Image tag | What you get |
@@ -7,6 +11,7 @@
 | `latest` | The newest release. Best for most people |
 | `v1.0.0` | One release that never changes |
 | `main` | Every change as it is made |
+| `build-115` | The numbered development build shown in this guide |
 
 ## Update by hand
 
@@ -15,6 +20,8 @@ docker compose pull && docker compose up -d
 ```
 
 ## Update automatically
+
+Use only one update mechanism. Skip this section if you have enabled the administrator-confirmed TrueNAS helper. A pinned tag does not advance to the next build automatically.
 
 Add this under `services:` in your compose file. It checks once a day and updates only Bookadarr. It can control Docker on your server, so leave it out if you would rather update by hand.
 

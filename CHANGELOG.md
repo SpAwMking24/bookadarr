@@ -2,6 +2,15 @@
 
 ## 1.1.5 · unreleased
 
+- Build 115: Twenty illustrated themes, a portable JSON template, editable sidebar icons and five visible mobile tabs. Setup reviews verified destinations, mapped clients and connected sources. Added fresh Compose preparation and refreshed the wiki, screenshots and product tours.
+- Build 114: Compact Downloads, clickable queue counts across pages, magazine issue artwork and narrower filters.
+- Build 113: Show build numbers and check for updates. Administrators can confirm installation with a configured host helper.
+- Build 112: Reconcile held transfers, recognise series-qualified titles, retry stalled searches and recheck imports.
+- Build 111: Reconnect resumed transfers after storage repairs for books and issues.
+- Build 110: Recover overdue list requests independently of active search polling.
+- Build 109: Process eligible Wanted results on arrival and recover interrupted searches.
+- Build 108: Prioritise audiobook sources and exclude ebook-only results from audio requests.
+
 - Build 107: Recheck rejected ebooks after catalogue merges. When the full title and authors agree, use the embedded edition language rather than a conflicting merged book default. Keep requested language and edition restrictions. Worker logs identify which stage blocked a recheck.
 
 - Build 106: When matching rules improve, Bookadarr automatically rechecks eligible rejected downloads for open requests. It verifies the saved files before importing, without starting another transfer. Numbered series prefixes are recognised, and failed inspections now show the recorded reason.

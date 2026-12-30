@@ -1,9 +1,11 @@
 # Screenshots
 
-These show the real Bookadarr interface with demo books, podcasts and generated artwork. Files `01` to `10` in `guide/` come from the setup video, where stand-ins played the part of qBittorrent and Prowlarr. The wiki copies its pictures from here.
+These show the build 115 interface using sample accounts, demo books and mocked connections. The illustration sheet was generated for Bookadarr. Issue thumbnails in the Downloads example are publisher artwork from https://www.newsstand.co.uk/. No live credentials or personal library data are used.
 
-Refresh the others with a demo book at `/tmp/demo.epub` and any short audio file at `/tmp/demo.wav`:
+Refresh from the repository root with a demo book at `/tmp/demo.epub` and a short audio file at `/tmp/demo.wav`. Review every frame before publishing. Keep the issue examples unless replacement artwork is available.
 
 ```sh
-cd apps/web && npm run build && DOCS_SHOTS=1 npx playwright test -c playwright.ui.config.ts tests/ui/docs-screenshots.spec.ts
+DOCS_SHOTS=1 STUDIO_DIR="$PWD/docs/images/guide" python3 scripts/check.py ui docs-screenshots.spec.ts theme-studio.spec.ts
+python3 scripts/guide_videos.py
+python3 scripts/build_wiki.py "$(mktemp -d)"
 ```

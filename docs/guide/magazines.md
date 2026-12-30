@@ -1,5 +1,9 @@
 # Magazines
 
+**Downloads → Format → Magazine** shows individual issues. New requests keep the cover when available. Older ones look up the matching publication and issue before falling back to a scan. An issue without artwork may still have a placeholder. When imported, it leaves Downloads and appears in **Library → Magazines**.
+
+![Compact queue with sample issue covers](../images/guide/issues.png)
+
 Use **Discover → Browse → Magazines** to find new titles, follow publications and download issues. **Library → Magazines** searches only your saved copies. Select a publication there to see its saved issues, or choose **Find more** to browse the catalogue.
 
 Browse shows up to ten publications per genre. **View all** expands one shelf and **Show less** collapses it. The count is the number of matching publications, not issues. Search and country filters apply before the ten-title limit. Unknown countries appear under **Unclassified**.

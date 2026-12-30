@@ -1,0 +1,16 @@
+{
+  "label": "My night sky",
+  "bg": "#14192b",
+  "fg": "#f2f5ff",
+  "link": "#a0dafa",
+  "surface": "#212944",
+  "scheme": "dark",
+  "scene": 7,
+  "icons": {
+    "Discover": "Orbit",
+    "Library": "BookOpen",
+    "Favourites": "Star",
+    "Downloads": "Download",
+    "Settings": "Settings"
+  }
+}

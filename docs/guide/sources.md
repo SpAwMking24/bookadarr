@@ -1,5 +1,7 @@
 # Download sources
 
+Start with one connected source. Bookadarr paces searches separately and retries eligible requests after cooldown. Audiobook searches avoid ebook-only results. Avoid repeatedly submitting the same request while it is waiting.
+
 Open **Settings, Download sources**. You need at least one.
 
 | Source | What you need |

@@ -1,5 +1,7 @@
 # Other reading apps, Kindle and upgrades
 
+You can skip this entire page when using the built-in ebook and magazine reader. External readers and email delivery are optional and do not affect whether an issue appears in Downloads.
+
 These are all optional and are off until you set them up.
 
 ## Use another reading app

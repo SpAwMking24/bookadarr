@@ -1,5 +1,7 @@
 # Reading accounts and wish lists
 
+Account connections are optional. To skip them, go straight to the setup summary. Return via **Settings → Reading accounts** when you are ready to sync.
+
 Open **Settings, Reading accounts**.
 
 ![Reading accounts](../images/guide/09-reading-accounts.png)

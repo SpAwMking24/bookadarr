@@ -1,5 +1,7 @@
 # First setup
 
+After completing setup, administrators can reopen **Settings → Review setup** to start at the first missing requirement. The guide checks for a verified folder, a connected client with current path mappings and a connected source. **Next** skips configured requirements and goes to the summary after the essentials. Choose Metadata or Reading accounts directly if you need them. A saved connection does not prove that a particular title is available.
+
 After installing with [Docker Compose](install.md) or [TrueNAS](truenas.md), open the address you set as `PUBLIC_URL`. Create the first account, which is the administrator. The setup guide opens automatically.
 
 [Watch first setup in one minute](https://spawmking24.github.io/bookadarr/videos/setup.mp4). The video uses example connections. Enter your own server addresses and credentials in Bookadarr.

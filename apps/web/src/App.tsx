@@ -1,5 +1,6 @@
 import ProfilePicture from "./components/ProfilePicture";
 import "./side-menu.css";
+import "./studio.css";
 import { PodcastAccess, usePodcastAccess } from "./podcastAccess";
 import { SearchScope } from "./components/SearchScope";
 import NavigationContinuity from "./components/NavigationContinuity";
@@ -16,7 +17,9 @@ import {
   showArea,
   useTheme,
 } from "./displayPreferences";
-import { palettes } from "./themes";
+import { palettes, design } from "./themes";
+import { useDesign } from "./displayPreferences";
+import { icons } from "./skins";
 import { ApplicationRelease } from "./components/ApplicationRelease";
 import { useRefreshReadingLists } from "./hooks/useRefreshReadingLists";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -24,12 +27,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronsRight,
   ChevronsLeft,
-  Download,
-  BookOpen,
-  Compass,
-  Heart,
   LogOut,
-  Settings,
   ArrowLeft,
   WifiOff,
 } from "lucide-react";
@@ -347,6 +345,10 @@ function SignIn({ onSuccess }: { onSuccess: (auth: Auth) => void }) {
 
 function Shell({ auth }: { auth: Auth }) {
   const display = useDisplayPreferences();
+  useDesign();
+  const glyphs = design(useTheme()).icons;
+  const Download = icons[glyphs.Downloads],
+    Settings = icons[glyphs.Settings];
   const expanded = display.expandedSidebar;
   const sidebarLabel = expanded ? "Collapse sidebar" : "Expand sidebar";
   const podcasts = usePodcastAccess();
@@ -503,11 +505,7 @@ function Shell({ auth }: { auth: Auth }) {
           >
             {display.menuOrder.map((label) => {
               if (label !== "Downloads") {
-                const Icon = {
-                  Discover: Compass,
-                  Library: BookOpen,
-                  Favourites: Heart,
-                }[label];
+                const Icon = icons[glyphs[label]];
                 return (
                   <NavLink
                     key={label}

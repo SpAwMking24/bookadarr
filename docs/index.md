@@ -2,7 +2,7 @@
 
 ![Discover with recent library additions and genres](images/guide/19-discover.png)
 
-Bookadarr is a self-hosted home for ebooks, audiobooks and podcasts. It finds the books you ask for, downloads them, adds them to your library, and lets you read or listen in the same app.
+Bookadarr is a self-hosted home for ebooks, audiobooks, magazines and podcasts. These guides show **build 115** with sample data. Start with the [settings checklist](guide/settings.md), [illustrated themes](guide/appearance.md) or [update controls](updates.md).
 
 The screenshots and videos follow the `:main` image. The stable `:latest` release may look different. [Compare versions](guide/updating.md#which-version-to-use) or [download the Android app](https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-android.apk).
 
@@ -24,6 +24,7 @@ These short videos have on-screen instructions and need no sound.
 4. [Phone apps](guide/phone.md)
 5. [Other reading apps, Kindle and upgrades](guide/reading-apps.md)
 6. [Podcasts](guide/podcasts.md)
+7. [Magazines and issue covers](guide/magazines.md)
 
 **[Offline podcasts](guide/podcasts.md#save-for-offline):** Tap the cloud button beside an episode while you’re online. You’ll find it in **Podcasts → On this device**, ready to play without a connection. Your listening position syncs when you reconnect.
 

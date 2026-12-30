@@ -2,6 +2,8 @@
 
 ## 1.1.5 · unreleased
 
+- Build 120: Check now becomes Install when a newer build is ready for in-app installation. Confirm the restart separately.
+
 - Build 119: Choose magazine and podcast folders in setup or Settings → Libraries. Magazine downloads and the reader use the selected shelf. Offline podcast saves can also keep a server copy. Changing only these folders leaves book connections alone.
 
 - Build 118: Show a spinner and a persistent result for manual update checks, including recent results and a retry option when a check fails. The TrueNAS helper now creates its heartbeat and failure markers on fresh containers.

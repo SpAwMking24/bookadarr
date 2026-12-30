@@ -94,6 +94,10 @@ test("main builds: manual check and confirmed admin update", async ({
   await expect(feedback).toContainText("Couldn’t check for updates");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(feedback).toContainText("Build 118 is available");
+  await expect(page.getByRole("button", { name: "Check now" })).toHaveCount(0);
+  await expect(
+    page.locator(".software-updates .update-actions button"),
+  ).toHaveText(["Install Build 118", "Release notes"]);
   expect(checks).toBe(5);
   expect(installs).toBe(0);
   await expect(chip).toHaveAttribute("data-available", "true");
@@ -103,6 +107,9 @@ test("main builds: manual check and confirmed admin update", async ({
       .screenshot({ path: process.env.STUDIO_DIR + "/available.png" });
   await page.getByRole("button", { name: "Install Build 118" }).click();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Install Build 118" }),
+  ).toBeEnabled();
   expect(installs).toBe(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Install Build 118" }).click();
@@ -118,6 +125,7 @@ test("main builds: manual check and confirmed admin update", async ({
   await expect(
     page.getByRole("heading", { name: "v1.1.4 · Build 118" }),
   ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Check now" })).toBeEnabled();
   expect(installs).toBe(1);
 });
 

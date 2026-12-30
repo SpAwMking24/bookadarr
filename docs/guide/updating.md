@@ -1,6 +1,6 @@
 # Update and back up
 
-Open **Settings → Updates** to identify the installed build. **Check now** checks availability without restarting. The optional [TrueNAS helper](../updates.md) supports administrator-confirmed installation on the main channel. Pinned images need a tag change in the container manager. Back up the database and config first.
+Open **Settings → Updates** to identify the installed build. **Check now** checks availability without restarting. When a newer build is available and the [TrueNAS helper](../updates.md) is connected, the same button changes to **Install Build …** for administrators. Back up the database and configuration first. Choose **Install and restart** to confirm or **Cancel** to leave the server running. Pinned images need a tag change in the container manager.
 
 On desktop, click the version beside the Bookadarr logo to open Updates. The number after the divider is your installed build. When an update is available, the badge changes colour and shows an up arrow. The examples use demo numbers.
 

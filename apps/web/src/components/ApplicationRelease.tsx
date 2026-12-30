@@ -315,6 +315,10 @@ export function Updates({ admin }: { admin: boolean }) {
   const numbered = data.installed_version.includes("-dev.");
   const busy = check.isPending || check.isPaused;
   const failed = isError || check.isError || data.status === "unavailable";
+  const installTarget =
+    admin && numbered && data.updater_ready && !failed && !busy && !pending
+      ? target
+      : null;
   const recent =
     check.isSuccess &&
     data.checked_at != null &&
@@ -419,23 +423,29 @@ export function Updates({ admin }: { admin: boolean }) {
         )}
         {install.isError && <p role="alert">{install.error.message}</p>}
       </div>
-      {!pending && (
+      {!pending && !(installTarget && confirm === installTarget) && (
         <div className="update-actions">
           <button
-            className={target ? "secondary" : undefined}
-            disabled={
-              pending || isFetching || check.isPending || install.isPending
-            }
+            className={installTarget ? "primary" : undefined}
+            disabled={isFetching || busy || install.isPending}
             onClick={() => {
+              if (installTarget) {
+                setConfirm(installTarget);
+                return;
+              }
               setConfirm(null);
               check.mutate(data.checked_at ?? null);
             }}
           >
-            {busy
-              ? "Checking…"
-              : check.isError || data.status === "unavailable"
-                ? "Try again"
-                : "Check now"}
+            {install.isPending
+              ? "Requesting update…"
+              : installTarget
+                ? `Install ${installTarget}`
+                : busy
+                  ? "Checking…"
+                  : failed
+                    ? "Try again"
+                    : "Check now"}
           </button>
           <button className="secondary" onClick={() => setNotes(true)}>
             Release notes
@@ -455,41 +465,28 @@ export function Updates({ admin }: { admin: boolean }) {
       {target && admin && !numbered && (
         <p>Install this release using your server’s container manager.</p>
       )}
-      {target &&
-        admin &&
-        data.updater_ready &&
-        !pending &&
-        !check.isError &&
-        !isError &&
-        (confirm === target ? (
-          <div>
-            <p>
-              Install {target}? Bookadarr will restart and interrupt active
-              sessions.
-            </p>
-            <div className="update-actions">
-              <button
-                disabled={install.isPending}
-                onClick={() => {
-                  setConfirm(null);
-                  install.mutate(target);
-                }}
-              >
-                Install and restart
-              </button>
-              <button className="secondary" onClick={() => setConfirm(null)}>
-                Cancel
-              </button>
-            </div>
+      {installTarget && confirm === installTarget && (
+        <div>
+          <p>
+            Install {installTarget}? Bookadarr will restart and interrupt active
+            sessions.
+          </p>
+          <div className="update-actions">
+            <button
+              disabled={install.isPending}
+              onClick={() => {
+                setConfirm(null);
+                install.mutate(installTarget);
+              }}
+            >
+              Install and restart
+            </button>
+            <button className="secondary" onClick={() => setConfirm(null)}>
+              Cancel
+            </button>
           </div>
-        ) : (
-          <button
-            disabled={install.isPending || check.isPending}
-            onClick={() => setConfirm(target)}
-          >
-            Install {target}
-          </button>
-        ))}
+        </div>
+      )}
       {notes && (
         <ReleaseHistory
           installed={data.installed_version}

@@ -71,7 +71,7 @@ def verify_untagged(states: list[QbitState], *, hashes, save_path, category, **k
     path = absolute_path(save_path)
     import re
 
-    if not re.search(r"/dewarr-[0-9a-f]{32}$", path):
+    if not re.search(r"/bookadarr-[0-9a-f]{32}$", path):
         raise AdapterError(
             FailureKind.UNCERTAIN, "Deluge requires a unique recorded download folder."
         )

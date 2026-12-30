@@ -45,7 +45,7 @@ const isKind = (value: string | null): value is Kind =>
   KINDS.some((kind) => kind.id === value);
 
 const SOURCES = [
-  ["dewarr", "In your catalog"],
+  ["bookadarr", "In your catalog"],
   ["hardcover", "Online catalogue"],
 ] as const;
 
@@ -549,7 +549,7 @@ function AssetReview({
   matched: (workId: string | null) => void;
 }) {
   const [params] = useSearchParams();
-  const source = params.get("source") === "hardcover" ? "hardcover" : "dewarr";
+  const source = params.get("source") === "hardcover" ? "hardcover" : "bookadarr";
   const match = useAssetMatch(asset, matched);
   const authors = asset.authors ?? [];
   const query =
@@ -605,7 +605,7 @@ function AssetReview({
         <nav className="settings-subtabs" aria-label="Where to look">
           {SOURCES.map(([id, label]) => {
             const next = new URLSearchParams(params);
-            if (id === "dewarr") next.delete("source");
+            if (id === "bookadarr") next.delete("source");
             else next.set("source", id);
             return (
               <Link
@@ -619,7 +619,7 @@ function AssetReview({
             );
           })}
         </nav>
-        {source === "dewarr" ? (
+        {source === "bookadarr" ? (
           <AssetMatchForm
             asset={asset}
             close={close}

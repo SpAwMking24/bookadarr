@@ -529,7 +529,7 @@ test("provider registration roles appear only when relevant and retain their dra
       issuer: "",
       client_id: "",
       secret_set: false,
-      redirect_uri: "https://dewarr.test/auth/callback",
+      redirect_uri: "https://bookadarr.test/auth/callback",
       match_existing: "off",
       auto_register: false,
       default_role: "member",

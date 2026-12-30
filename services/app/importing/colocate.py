@@ -111,7 +111,7 @@ def place_companion(
     _check_budget(deadline)
     target = configuration["target"]
     relative = PurePosixPath(configuration["target_relative"])
-    temporary = f".dewarr-ebook-{identifier}.tmp"
+    temporary = f".bookadarr-ebook-{identifier}.tmp"
     with (
         directory(Path(target["root_path"])) as root,
         private_staging(

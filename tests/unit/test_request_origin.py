@@ -33,8 +33,8 @@ def request_for(url: str, origin: str | None, extra_headers=()) -> Request:
         ("http://localhost:8000", "http://nas.local:8000", "http://nas.local:8000"),
         ("http://localhost:8000", "http://[::1]:8000", "http://[::1]:8000"),
         ("http://localhost:8000", "https://books.example", "https://books.example"),
-        ("https://books.example", "http://dewarr:8000", "https://books.example"),
-        ("https://BOOKS.example:443", "http://dewarr:8000", "https://books.example"),
+        ("https://books.example", "http://bookadarr:8000", "https://books.example"),
+        ("https://BOOKS.example:443", "http://bookadarr:8000", "https://books.example"),
         ("http://localhost:8000", "http://NAS.local:80", "http://nas.local"),
     ],
 )
@@ -140,7 +140,7 @@ def test_origin_diagnostics_are_bounded_and_do_not_log_raw_headers(
         "get_settings",
         lambda: Settings(_env_file=None, public_url="https://books.example"),
     )
-    req = request_for("http://dewarr:8000", origin, extra)
+    req = request_for("http://bookadarr:8000", origin, extra)
     req.state.request_id = "test-request-id"
     for _ in range(2):
         with pytest.raises(HTTPException):
@@ -161,7 +161,7 @@ def test_configured_proxy_does_not_authorize_forwarded_origin(monkeypatch):
     with pytest.raises(HTTPException) as error:
         require_origin(
             request_for(
-                "http://dewarr:8000",
+                "http://bookadarr:8000",
                 "https://evil.example",
                 [(b"x-forwarded-host", b"evil.example"), (b"x-forwarded-proto", b"https")],
             )

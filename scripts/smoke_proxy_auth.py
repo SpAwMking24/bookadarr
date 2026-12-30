@@ -51,7 +51,7 @@ def main():
         request("/api/auth/logout", host=host, body={}, cookie=cookie, csrf=data["csrf_token"])[0]
         == 204
     )
-    for host in ("books.example.com", "dewarr:8000"):
+    for host in ("books.example.com", "bookadarr:8000"):
         status, headers, data = request("/api/auth/login", host=host, body=CREDENTIALS)
         assert status == 200, f"Proxy login failed: {status}"
         cookie = session(headers)

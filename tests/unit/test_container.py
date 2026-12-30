@@ -71,29 +71,29 @@ def test_dropping_root_keeps_compose_groups_but_never_the_root_group(monkeypatch
     assert dropped == {"groups": [44, 1000, 1001], "gid": 1000, "uid": 1000, "mask": int(mask, 8)}
 
 
-DATABASE_URL = "postgresql://dewarr:s3cret@dewarr-postgres:5432/dewarr"
+DATABASE_URL = "postgresql://bookadarr:s3cret@bookadarr-postgres:5432/bookadarr"
 
 
 @pytest.mark.parametrize(
     ("driver_message", "expected"),
     [
         (
-            "failed to resolve host 'dewarr-postgres': [Errno -2] Name or service not known",
-            "DB_HOST dewarr-postgres does not resolve",
+            "failed to resolve host 'bookadarr-postgres': [Errno -2] Name or service not known",
+            "DB_HOST bookadarr-postgres does not resolve",
         ),
         (
             'connection failed: connection to server at "172.18.0.2", port 5432 failed: '
             "could not receive data from server: Connection refused",
-            "nothing accepted connections at dewarr-postgres:5432",
+            "nothing accepted connections at bookadarr-postgres:5432",
         ),
-        ("connection timeout expired", "dewarr-postgres:5432 did not answer"),
+        ("connection timeout expired", "bookadarr-postgres:5432 did not answer"),
         (
             'connection failed: connection to server at "172.18.0.2", port 5432 failed: '
-            'FATAL:  password authentication failed for user "dewarr"',
-            "rejected DB_PASSWORD for DB_USER dewarr",
+            'FATAL:  password authentication failed for user "bookadarr"',
+            "rejected DB_PASSWORD for DB_USER bookadarr",
         ),
-        ('FATAL:  database "dewarr" does not exist', "DB_NAME dewarr does not exist"),
-        ("server closed the connection unexpectedly", "unavailable at dewarr-postgres:5432"),
+        ('FATAL:  database "bookadarr" does not exist', "DB_NAME bookadarr does not exist"),
+        ("server closed the connection unexpectedly", "unavailable at bookadarr-postgres:5432"),
     ],
 )
 def test_database_errors_name_the_failed_step(driver_message, expected):
@@ -121,7 +121,7 @@ def test_unreachable_database_logs_and_reports_the_driver_reason(environment, mo
     monkeypatch.setattr(psycopg, "connect", unresolvable)
     stop = MagicMock(spec=threading.Event)
     stop.is_set.return_value = False
-    with caplog.at_level("WARNING", logger="dewarr"):
+    with caplog.at_level("WARNING", logger="bookadarr"):
         with pytest.raises(RuntimeError, match="DB_HOST postgres does not resolve"):
             connect_database(stop, timeout=0.05)
     assert len(attempts) > 1
@@ -135,7 +135,7 @@ def test_lost_connection_during_startup_is_described(environment, monkeypatch, c
     monkeypatch.setattr(container, "prepare_user", lambda config: None)
     monkeypatch.setattr(container, "connect_database", lambda stop: MagicMock())
     monkeypatch.setattr(container, "ensure_key", disconnect)
-    with caplog.at_level("ERROR", logger="dewarr"):
+    with caplog.at_level("ERROR", logger="bookadarr"):
         assert container.main() == 1
     assert "server closed the connection unexpectedly" in caplog.text
     assert "test/password" not in caplog.text

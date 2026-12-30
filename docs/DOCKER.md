@@ -13,8 +13,8 @@ New here? Start with the [install guide](guide/install.md). This page lists ever
 | `PUBLIC_URL` | `http://localhost:8000` | The exact address in your browser, including the port |
 | `DB_HOST` | `postgres` | Database address the container can reach |
 | `DB_PORT` | `5432` | Database port |
-| `DB_NAME` | `dewarr` | Database name. The supplied compose file sets `bookadarr` |
-| `DB_USER` | `dewarr` | Database user. The supplied compose file sets `bookadarr` |
+| `DB_NAME` | `bookadarr` | Database name. The supplied compose file sets `bookadarr` |
+| `DB_USER` | `bookadarr` | Database user. The supplied compose file sets `bookadarr` |
 | `DB_PASSWORD` | Required | The same password as `POSTGRES_PASSWORD` |
 | `BOOK_DOWNLOAD_DISPATCH_ENABLED` | `true` | Set to `false` to stop all downloads on this server |
 

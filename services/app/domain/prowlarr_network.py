@@ -18,14 +18,14 @@ from app.domain.source_network import check_actor
 from app.security import decrypt_secrets
 
 # Minimum gap between any two Prowlarr requests (all workers share it). Override with
-# DEWARR_PROWLARR_INTERVAL if your indexers are stricter or more generous.
-REQUEST_INTERVAL = max(15.0, float(os.environ.get("DEWARR_PROWLARR_INTERVAL", "15")))
+# BOOKADARR_PROWLARR_INTERVAL if your indexers are stricter or more generous.
+REQUEST_INTERVAL = max(15.0, float(os.environ.get("BOOKADARR_PROWLARR_INTERVAL", "15")))
 # A discovery failure is shared; targeted requests back off by indexer.
 COOLDOWN_BASE = 300
 COOLDOWN_MAX = 3600
 # Background work stops opening searches once this many indexer queries went out within the
 # hour. Searches a reader opens are never refused.
-HOURLY_SEARCHES = max(1, int(os.environ.get("DEWARR_PROWLARR_HOURLY_SEARCHES", "25")))
+HOURLY_SEARCHES = max(1, int(os.environ.get("BOOKADARR_PROWLARR_HOURLY_SEARCHES", "25")))
 INDEXER_CACHE_SECONDS = 300
 _indexer_cache: dict[tuple[str, int, bool], tuple[float, list]] = {}
 

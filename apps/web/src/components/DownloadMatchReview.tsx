@@ -137,7 +137,7 @@ export default function DownloadMatchReview({
   useEffect(() => {
     // At most once per download for the whole browser session, so a failing
     // re-check can never loop.
-    const key = `dewarr-auto-retry:${download.attempt_id ?? inspection.id}`;
+    const key = `bookadarr-auto-retry:${download.attempt_id ?? inspection.id}`;
     if (!autoContinue || retrying || sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, "1");
     retry();

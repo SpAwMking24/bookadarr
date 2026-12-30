@@ -29,6 +29,9 @@ COPY alembic.ini ./
 COPY docs/notices/ ./docs/notices/
 COPY LICENSE ./
 COPY --from=web /build/dist ./apps/web/dist/
+# The verifier is a temporary build mount, not part of the image.
+RUN --mount=type=bind,source=scripts/verify_runtime.py,target=/tmp/verify_runtime.py,ro \
+    python -I /tmp/verify_runtime.py /app
 LABEL org.opencontainers.image.title="Bookadarr" \
       org.opencontainers.image.description="Audiobook discovery, reading lists and downloads" \
       org.opencontainers.image.source="https://github.com/SpAwMking24/bookadarr" \

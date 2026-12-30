@@ -40,7 +40,7 @@ export const PLAYER_SLEEP_OPTIONS: ReadonlyArray<[number, string]> = [
 ];
 
 const SAVE_EVERY_MS = 10_000;
-const SPEED_STORAGE_KEY = "dewarr:listen-speed";
+const SPEED_STORAGE_KEY = "bookadarr:listen-speed";
 
 interface UnifiedChapter {
   index: number;

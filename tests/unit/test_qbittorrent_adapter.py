@@ -126,7 +126,7 @@ class Server:
         if path == "app/getDirectoryContent":
             body = parse_qs(request.content.decode())
             self.listed = body["dirPath"][0]
-            return httpx.Response(200, json=[".dewarr-route-test"])
+            return httpx.Response(200, json=[".bookadarr-route-test"])
         raise AssertionError(path)
 
     def client(self):
@@ -643,7 +643,7 @@ async def test_rename_and_move_are_explicit_and_a_refusal_is_definite():
 async def test_directory_listing_reads_the_path_qbittorrent_sees():
     server = Server()
     async with server.client() as client:
-        assert await client.directory_entries("/library/books") == [".dewarr-route-test"]
+        assert await client.directory_entries("/library/books") == [".bookadarr-route-test"]
     assert server.listed == "/library/books"
     listed = [
         request

@@ -166,9 +166,9 @@ def test_plan_refuses_automatic_torrent_management():
 
 def test_swapped_names_rename_through_a_temporary_path():
     assert order_renames([("a.m4b", "b.m4b"), ("b.m4b", "a.m4b")]) == [
-        ["a.m4b", ".dewarr-rename-0"],
+        ["a.m4b", ".bookadarr-rename-0"],
         ["b.m4b", "a.m4b"],
-        [".dewarr-rename-0", "b.m4b"],
+        [".bookadarr-rename-0", "b.m4b"],
     ]
 
 

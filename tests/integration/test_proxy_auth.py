@@ -25,7 +25,7 @@ class HTTPUpstream:
         scope = {**scope, "scheme": "http"}
         if self.rewrite_host:
             scope["headers"] = [
-                (name, b"dewarr:8000" if name == b"host" else value)
+                (name, b"bookadarr:8000" if name == b"host" else value)
                 for name, value in scope["headers"]
             ]
         await self.app(scope, receive, send)

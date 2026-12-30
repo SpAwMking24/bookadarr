@@ -269,7 +269,7 @@ async def start_import(db, admin, plan_id: UUID, body: ImportInput, idempotency_
             journal_root=Path(configuration["journal_path"])
             if configuration.get("journal_path")
             else None,
-            folder=f"dewarr-{entry.id}" if bookdrop else item["folder"].split("/", 1)[1],
+            folder=f"bookadarr-{entry.id}" if bookdrop else item["folder"].split("/", 1)[1],
             mode="rename" if rename_seeding else destination.mode,
             files=[
                 PublishFile(

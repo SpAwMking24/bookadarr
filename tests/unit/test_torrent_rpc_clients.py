@@ -13,7 +13,7 @@ from app.adapters.transmission import parse_state as transmission_state
 
 HASH = "a" * 40
 TAG = "book-search:test"
-PATH = "/downloads/dewarr-" + "b" * 32
+PATH = "/downloads/bookadarr-" + "b" * 32
 
 
 def transmission_row(**overrides):

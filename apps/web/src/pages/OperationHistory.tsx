@@ -82,7 +82,7 @@ export default function OperationHistory({ actions }: { actions?: ReactNode }) {
       const disposition = response.headers.get("content-disposition") || "";
       const filename =
         disposition.match(/filename="?([^";]+)"?/i)?.[1] ||
-        `dewarr-logs.${format}`;
+        `bookadarr-logs.${format}`;
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;

@@ -50,7 +50,7 @@ interface ReaderPrefs {
   curl: boolean;
 }
 
-const PREFS_KEY = "dewarr:ebook-reader-prefs:v1";
+const PREFS_KEY = "bookadarr:ebook-reader-prefs:v1";
 
 const FONT_STACK: Record<ReaderFont, string | null> = {
   publisher: null,

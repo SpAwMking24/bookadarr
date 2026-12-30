@@ -366,7 +366,7 @@ async def prepare(db, user, body, key, *, automatic_evidence=None, recovery_sele
     route_mapping = mapping
     save_path = downloader.config["save_path"]
     if downloader.kind == "deluge":
-        save_path += "/dewarr-" + artifact.id.hex
+        save_path += "/bookadarr-" + artifact.id.hex
         mapping = mapped_path(downloader, save_path, await import_sources(db))
     # This record is the frozen handoff for a future dispatch ledger. It cannot
     # be updated to silently change the source, target rules, route or client.

@@ -280,7 +280,7 @@ async def export_activity(
         return Response(
             content=content,
             media_type="application/json",
-            headers={"Content-Disposition": f'attachment; filename="dewarr-logs-{stamp}.json"'},
+            headers={"Content-Disposition": f'attachment; filename="bookadarr-logs-{stamp}.json"'},
         )
     output = io.StringIO(newline="")
     writer = csv.DictWriter(
@@ -293,7 +293,7 @@ async def export_activity(
     return Response(
         content=output.getvalue(),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="dewarr-logs-{stamp}.csv"'},
+        headers={"Content-Disposition": f'attachment; filename="bookadarr-logs-{stamp}.csv"'},
     )
 
 

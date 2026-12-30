@@ -518,7 +518,7 @@ test("small screens keep long titles and library review filters readable", async
   await page.setViewportSize({ width: 320, height: 720 });
   await page.addInitScript(() => {
     sessionStorage.setItem("bookadarr:opened", "1");
-    localStorage.setItem("dewarr:theme", "kindle");
+    localStorage.setItem("bookadarr:theme", "kindle");
   });
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -856,9 +856,9 @@ test("downloads show one status column and a bar only while transferring", async
     await page.setViewportSize({ width, height: 740 });
     if (width === 390) {
       await page.evaluate(() => {
-        localStorage.setItem("dewarr:theme", "kindle");
+        localStorage.setItem("bookadarr:theme", "kindle");
         window.dispatchEvent(
-          new StorageEvent("storage", { key: "dewarr:theme" }),
+          new StorageEvent("storage", { key: "bookadarr:theme" }),
         );
       });
     }

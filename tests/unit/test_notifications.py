@@ -49,7 +49,7 @@ async def test_http_channel_payloads_and_redacted_errors(monkeypatch, kind):
                 "type": "import.available",
                 "title": "Available",
                 "message": "A book is ready",
-                "url": "https://dewarr.example/requests",
+                "url": "https://bookadarr.example/requests",
                 "cover_url": "https://assets.hardcover.app/book.jpg",
             }
         ],
@@ -91,7 +91,7 @@ async def test_apprise_adapter_uses_all_urls(monkeypatch):
         {"urls": ["ntfy://one", "ntfy://two"]},
         {
             "events": [
-                {"title": "Book", "message": "ready", "url": "https://dewarr.example/requests"}
+                {"title": "Book", "message": "ready", "url": "https://bookadarr.example/requests"}
             ]
         },
         private_allowed=True,
@@ -108,7 +108,7 @@ async def test_personal_destination_blocks_loopback():
 def payload():
     return {
         "delivery_id": str(uuid4()),
-        "events": [{"title": "Book", "message": "Ready", "url": "https://dewarr.example/"}],
+        "events": [{"title": "Book", "message": "Ready", "url": "https://bookadarr.example/"}],
     }
 
 

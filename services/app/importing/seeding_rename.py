@@ -109,7 +109,7 @@ def order_renames(pairs) -> list[list[str]]:
             pending = blocked
             continue
         old, new = blocked.pop(0)
-        temp = f".dewarr-rename-{len(steps)}"
+        temp = f".bookadarr-rename-{len(steps)}"
         while temp in current:
             temp += "x"
         steps.append([old, temp])
@@ -432,7 +432,7 @@ async def confirm_library_bytes(spec, checks: int):
 async def confirm_client_library(client, client_path: str, worker_root):
     """Prove qBittorrent's library path and Bookadarr's folder are the same directory."""
     client_path = absolute_path(client_path)
-    name = ".dewarr-route-" + uuid4().hex
+    name = ".bookadarr-route-" + uuid4().hex
 
     def create():
         with directory(worker_root) as root:

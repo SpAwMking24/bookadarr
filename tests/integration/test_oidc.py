@@ -81,7 +81,7 @@ class Handler(BaseHTTPRequestHandler):
         server = self.server
         length = int(self.headers.get("Content-Length", "0"))
         form = parse_qs(self.rfile.read(length).decode())
-        expected = "Basic " + base64.b64encode(b"dewarr:test-client-secret").decode()
+        expected = "Basic " + base64.b64encode(b"bookadarr:test-client-secret").decode()
         verifier = form.get("code_verifier", [""])[0]
         if (
             server.reject_token
@@ -131,7 +131,7 @@ class Provider(ThreadingHTTPServer):
         self.preferred_username = "reader"
         self.name = "Reader"
         self.groups = ["members"]
-        self.aud = "dewarr"
+        self.aud = "bookadarr"
         self.reject_token = False
         self.discovery_issuer = None
         self.token_issuer = None
@@ -169,7 +169,7 @@ async def save_provider(client, idp, **overrides):
     body = {
         "enabled": True,
         "label": "Pocket ID",
-        "client_id": "dewarr",
+        "client_id": "bookadarr",
         "client_secret": "test-client-secret",
         "match_existing": "off",
         "auto_register": False,
@@ -252,7 +252,7 @@ async def test_sign_in_links_subject_and_keeps_local_login(client, admin, databa
             "token_endpoint": idp.issuer + "/token",
             "userinfo_endpoint": idp.issuer + "/userinfo",
             "jwks_uri": idp.issuer + "/jwks",
-            "client_id": "dewarr",
+            "client_id": "bookadarr",
             "signing_algorithm": "RS256",
             "match_existing": "off",
             "auto_register": True,
@@ -436,12 +436,12 @@ async def test_groups_do_not_change_password_accounts(client, admin, idp):
         auto_register=False,
         group_claim="groups",
         group_scope="groups",
-        admin_group="dewarr-admins",
-        member_group="dewarr-members",
-        viewer_group="dewarr-viewers",
+        admin_group="bookadarr-admins",
+        member_group="bookadarr-members",
+        viewer_group="bookadarr-viewers",
     )
     idp.preferred_username = "reader"
-    idp.groups = ["dewarr-admins"]
+    idp.groups = ["bookadarr-admins"]
     state = await start(client, idp)
     assert (await callback(client, state)).status_code == 303
     me = await client.get("/api/auth/me")
@@ -476,12 +476,12 @@ async def test_issuer_change_does_not_transfer_links_between_realms(client, admi
         updated = await client.put("/api/auth/oidc/settings", json=current)
         assert updated.status_code == 200, updated.text
 
-    corrected = idp.issuer + "/application/o/dewarr"
+    corrected = idp.issuer + "/application/o/bookadarr"
     await save_issuer(corrected)
     async with database() as db:
         assert await db.scalar(select(OidcIdentity)) is None
     other_port = 9 if urlsplit(idp.issuer).port != 9 else 10
-    await save_issuer(f"http://127.0.0.1:{other_port}/application/o/dewarr")
+    await save_issuer(f"http://127.0.0.1:{other_port}/application/o/bookadarr")
     async with database() as db:
         assert await db.scalar(select(OidcIdentity)) is None
     assert await user_count(database) == 2
@@ -499,13 +499,13 @@ async def test_groups_keep_password_admins_and_can_demote_provider_admins(
         match_existing="email",
         auto_register=True,
         group_claim="groups",
-        admin_group="dewarr-admins",
-        member_group="dewarr-members",
-        viewer_group="dewarr-viewers",
+        admin_group="bookadarr-admins",
+        member_group="bookadarr-members",
+        viewer_group="bookadarr-viewers",
     )
     idp.email = "admin@example.com"
     idp.preferred_username = "directory-admin"
-    idp.groups = ["dewarr-viewers"]
+    idp.groups = ["bookadarr-viewers"]
     state = await start(client, idp)
     assert (await callback(client, state)).status_code == 303
     assert (await client.get("/api/auth/me")).json()["user"]["role"] == "admin"
@@ -542,7 +542,7 @@ async def test_groups_keep_password_admins_and_can_demote_provider_admins(
     idp.sub = "new-admin"
     idp.email = "new-admin@example.com"
     idp.preferred_username = "new-admin"
-    idp.groups = ["dewarr-admins"]
+    idp.groups = ["bookadarr-admins"]
     state = await start(client, idp)
     signed_in = await callback(client, state)
     assert signed_in.status_code == 303
@@ -554,7 +554,7 @@ async def test_groups_keep_password_admins_and_can_demote_provider_admins(
         user = await db.scalar(select(User).where(User.username == "new-admin"))
         assert user.password_hash is None
         assert user.can_automate is False
-    idp.groups = ["dewarr-viewers"]
+    idp.groups = ["bookadarr-viewers"]
     state = await start(client, idp)
     assert (await callback(client, state)).status_code == 303
     demoted = await client.get("/api/auth/me")
@@ -737,7 +737,7 @@ async def login_admin(client):
     client.headers["X-CSRF-Token"] = login.json()["csrf_token"]
 
 
-@pytest.mark.parametrize("suffix", ["/application/o/dewarr/", "/application/o/dewarr"])
+@pytest.mark.parametrize("suffix", ["/application/o/bookadarr/", "/application/o/bookadarr"])
 async def test_exact_issuer_survives_discovery_save_and_returning_sign_in(
     client, admin, database, idp, suffix
 ):

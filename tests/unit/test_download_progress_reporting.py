@@ -49,7 +49,9 @@ async def test_slskd_batch_reports_inline_progress_and_speed():
             },
         )
 
-    async with SlskdClient("http://slskd.local", "key", transport=httpx.MockTransport(handler)) as client:
+    async with SlskdClient(
+        "http://slskd.local", "key", transport=httpx.MockTransport(handler)
+    ) as client:
         state = await client.batch("batch-1", release)
 
     assert state.state == "downloading"
@@ -102,7 +104,9 @@ async def test_slskd_batch_falls_back_to_user_downloads_when_batch_omits_progres
             )
         raise AssertionError(f"Unexpected path: {request.url.path}")
 
-    async with SlskdClient("http://slskd.local", "key", transport=httpx.MockTransport(handler)) as client:
+    async with SlskdClient(
+        "http://slskd.local", "key", transport=httpx.MockTransport(handler)
+    ) as client:
         state = await client.batch("batch-2", release)
 
     assert len(calls) == 2
@@ -114,7 +118,7 @@ def test_sabnzbd_parse_job_reports_progress():
     downloading = parse_job(
         {
             "nzo_id": "SABnzbd_nzo_abc123",
-            "filename": "dewarr-tag",
+            "filename": "bookadarr-tag",
             "cat": "books",
             "status": "Downloading",
             "percentage": "45",
@@ -128,7 +132,7 @@ def test_sabnzbd_parse_job_reports_progress():
     finished = parse_job(
         {
             "nzo_id": "SABnzbd_nzo_abc123",
-            "name": "dewarr-tag",
+            "name": "bookadarr-tag",
             "category": "books",
             "status": "Completed",
             "storage": "/downloads/complete/book",

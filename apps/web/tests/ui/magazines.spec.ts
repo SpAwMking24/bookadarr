@@ -117,7 +117,7 @@ test.describe("magazine page turns", () => {
     });
     await page.addInitScript(() =>
       localStorage.setItem(
-        "dewarr:ebook-reader-prefs:v1",
+        "bookadarr:ebook-reader-prefs:v1",
         JSON.stringify({ curl: true }),
       ),
     );

@@ -10,7 +10,7 @@ pytestmark = pytest.mark.integration
     ("public_url", "origin", "host"),
     [
         ("http://localhost:8000", "http://192.168.1.20:8085", "192.168.1.20:8085"),
-        ("https://BOOKS.example:443", "https://books.example", "dewarr:8000"),
+        ("https://BOOKS.example:443", "https://books.example", "bookadarr:8000"),
     ],
 )
 async def test_setup_login_and_settings_through_browser_origin(

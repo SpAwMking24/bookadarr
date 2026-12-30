@@ -327,7 +327,7 @@ def encode_chapterized_m4b(
     source, plan, output_path, deadline, should_continue=None, on_progress=None, on_stage=None
 ):
     """Merge opened MP3 chapters into one AAC M4B. Downloads are only read."""
-    with ExitStack() as opened, tempfile.TemporaryDirectory(prefix="dewarr-merge-") as temporary:
+    with ExitStack() as opened, tempfile.TemporaryDirectory(prefix="bookadarr-merge-") as temporary:
         streams, descriptors = [], []
         for chapter in plan.chapters:
             if should_continue is not None:

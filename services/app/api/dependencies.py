@@ -101,7 +101,7 @@ def client_host(request: Request) -> str:
     token = configured.get_secret_value() if configured is not None else ""
     if token:
         # Token mode takes precedence. An invalid token cannot fall back to IP trust.
-        supplied = _header_values(request.headers, "x-dewarr-proxy-token")
+        supplied = _header_values(request.headers, "x-bookadarr-proxy-token")
         if not _same_token(token, supplied[-1] if supplied else ""):
             return peer
         return _forwarded_client(request) or peer

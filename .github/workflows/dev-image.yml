@@ -77,7 +77,7 @@ jobs:
           context: .
           platforms: linux/${{ inputs.arch || 'amd64' }}
           load: true
-          tags: dewarr:dev-candidate
+          tags: bookadarr:dev-candidate
           provenance: false
           build-args: |
             BOOK_BUILD_VERSION=${{ steps.identity.outputs.version }}
@@ -86,12 +86,12 @@ jobs:
             org.opencontainers.image.revision=${{ steps.identity.outputs.sha }}
             org.opencontainers.image.version=${{ steps.identity.outputs.version }}
           cache-from: |
-            type=gha,scope=dewarr-dev-${{ inputs.arch || 'amd64' }}
-            type=gha,scope=dewarr-${{ inputs.arch || 'amd64' }}
-          cache-to: type=gha,scope=dewarr-dev-${{ inputs.arch || 'amd64' }},mode=max,ignore-error=true,timeout=2m
+            type=gha,scope=bookadarr-dev-${{ inputs.arch || 'amd64' }}
+            type=gha,scope=bookadarr-${{ inputs.arch || 'amd64' }}
+          cache-to: type=gha,scope=bookadarr-dev-${{ inputs.arch || 'amd64' }},mode=max,ignore-error=true,timeout=2m
       - name: Check startup, migrations, and bundled UI
         env:
-          IMAGE: dewarr:dev-candidate
+          IMAGE: bookadarr:dev-candidate
           EXPECTED_VERSION: ${{ steps.identity.outputs.version }}
           EXPECTED_ARCH: ${{ inputs.arch || 'amd64' }}
         run: bash scripts/smoke_image.sh
@@ -101,9 +101,9 @@ jobs:
           TAG: ${{ steps.identity.outputs.tag }}
           VERSION: ${{ steps.identity.outputs.version }}
         run: |
-          docker tag dewarr:dev-candidate "$IMAGE:$TAG"
+          docker tag bookadarr:dev-candidate "$IMAGE:$TAG"
           docker push "$IMAGE:$TAG"
-          docker tag dewarr:dev-candidate "$IMAGE:dev"
+          docker tag bookadarr:dev-candidate "$IMAGE:dev"
           docker push "$IMAGE:dev"
           cat >> "$GITHUB_STEP_SUMMARY" <<EOF
           Built **$VERSION**. Startup, migrations, and bundled UI passed; full application CI was skipped.
@@ -113,5 +113,5 @@ jobs:
           Specific build: \`$IMAGE:$TAG\`
 
           Update only Bookadarr in your existing stack:
-          \`docker compose up -d --no-deps --pull always --wait dewarr\`
+          \`docker compose up -d --no-deps --pull always --wait bookadarr\`
           EOF

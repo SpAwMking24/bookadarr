@@ -40,8 +40,8 @@ async def torrent_client(request, database, client, admin, selection_route, monk
         assert await configuration_current(db, selection)
         fake = Client(database, selection.frozen["descriptor"])
         if kind == "deluge":
-            assert "/dewarr-" in selection.frozen["downloader"]["save_path"]
-            assert selection.frozen["mapping"]["relative_path"].startswith("dewarr-")
+            assert "/bookadarr-" in selection.frozen["downloader"]["save_path"]
+            assert selection.frozen["mapping"]["relative_path"].startswith("bookadarr-")
     monkeypatch.setattr(
         downloads,
         "TransmissionClient" if kind == "transmission" else "DelugeClient",
@@ -89,7 +89,7 @@ async def test_mapped_completion_waits_for_library_confirmation(
         inspection = await db.get(DownloadInspection, attempt.inspection_id)
         assert inspection.source_key == "fixture"
         if kind == "deluge":
-            assert inspection.relative_path.startswith("dewarr-")
+            assert inspection.relative_path.startswith("bookadarr-")
         selection = await db.get(AcquisitionSelection, UUID(selected["id"]))
         target_id = selection.target_id
         assert (await db.get(AcquisitionTarget, target_id)).state == "wanted"

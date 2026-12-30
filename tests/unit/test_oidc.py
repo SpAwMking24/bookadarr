@@ -37,9 +37,9 @@ def test_signature_changes_only_after_an_oidc_link():
 
 
 def test_issuer_stays_on_one_origin():
-    issuer = normalize_issuer("http://id.example/application/o/dewarr/", scheme="http")
-    assert issuer == "http://id.example/application/o/dewarr/"
-    assert same_origin("http://id.example/application/o/dewarr/token", issuer)
+    issuer = normalize_issuer("http://id.example/application/o/bookadarr/", scheme="http")
+    assert issuer == "http://id.example/application/o/bookadarr/"
+    assert same_origin("http://id.example/application/o/bookadarr/token", issuer)
     for value in (
         "https://id.example",
         "http://user:pass@id.example",
@@ -107,7 +107,7 @@ def _provider(**overrides):
         "token_endpoint": "https://id.example/token",
         "userinfo_endpoint": "https://id.example/userinfo",
         "jwks_uri": "https://id.example/jwks",
-        "client_id": "dewarr",
+        "client_id": "bookadarr",
         "client_secret": "secret",
         "signing_algorithm": "RS256",
         "match_existing": "off",
@@ -155,7 +155,7 @@ def test_userinfo_verification_stays_with_its_email():
 
 
 def test_legacy_link_correction_is_limited_to_one_trailing_slash():
-    issuer = "https://id.example/application/o/dewarr"
+    issuer = "https://id.example/application/o/bookadarr"
     assert is_issuer_slash_correction(issuer, issuer + "/")
     assert is_issuer_slash_correction(issuer + "/", issuer)
     assert not is_issuer_slash_correction(issuer + "/", issuer + "//")
@@ -163,7 +163,7 @@ def test_legacy_link_correction_is_limited_to_one_trailing_slash():
         issuer,
         "",
         "https://id.example/other",
-        "http://id.example/application/o/dewarr/",
+        "http://id.example/application/o/bookadarr/",
         issuer + "//",
     ):
         assert not is_issuer_slash_correction(issuer, different)
@@ -193,7 +193,7 @@ def _request(host, forwarded="", real="", token=""):
             **{
                 "x-forwarded-for": forwarded,
                 "x-real-ip": real,
-                "x-dewarr-proxy-token": token,
+                "x-bookadarr-proxy-token": token,
             }
         ),
     )

@@ -182,7 +182,7 @@ function applyTheme(theme: Theme) {
 function restoreTheme() {
   let saved;
   try {
-    saved = localStorage.getItem("dewarr:theme");
+    saved = localStorage.getItem("bookadarr:theme");
   } catch {
     /* Storage disabled */
   }
@@ -193,7 +193,7 @@ window.addEventListener("storage", (event) => {
   if (event.key === skinKey || event.key === null)
     palettes.custom = savedSkin();
   if (
-    event.key === "dewarr:theme" ||
+    event.key === "bookadarr:theme" ||
     event.key === skinKey ||
     event.key === null
   ) {
@@ -204,7 +204,7 @@ window.addEventListener("storage", (event) => {
 export function oppositeTheme(theme: Theme): Theme {
   const scheme = palettes[theme].scheme === "light" ? "dark" : "light";
   try {
-    const saved = localStorage.getItem("dewarr:last-" + scheme);
+    const saved = localStorage.getItem("bookadarr:last-" + scheme);
     if (isTheme(saved) && palettes[saved].scheme === scheme) return saved;
   } catch {
     /* Storage disabled */
@@ -214,8 +214,8 @@ export function oppositeTheme(theme: Theme): Theme {
 export function setTheme(theme: Theme) {
   applyTheme(theme);
   try {
-    localStorage.setItem("dewarr:theme", theme);
-    localStorage.setItem("dewarr:last-" + palettes[theme].scheme, theme);
+    localStorage.setItem("bookadarr:theme", theme);
+    localStorage.setItem("bookadarr:last-" + palettes[theme].scheme, theme);
   } catch {
     /* Still apply the theme to this session. */
   }

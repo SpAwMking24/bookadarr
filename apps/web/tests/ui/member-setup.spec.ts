@@ -110,12 +110,12 @@ test("administrator saves all OIDC presets, group mappings, and onboarding polic
   let oidc = {
     enabled: true,
     label: "Test ID",
-    issuer: "https://identity.example/application/o/dewarr/",
+    issuer: "https://identity.example/application/o/bookadarr/",
     authorization_endpoint: "https://identity.example/authorize",
     token_endpoint: "https://identity.example/token",
     userinfo_endpoint: "https://identity.example/userinfo",
     jwks_uri: "https://identity.example/jwks",
-    client_id: "dewarr",
+    client_id: "bookadarr",
     secret_set: true,
     redirect_uri: "https://books.example/api/auth/oidc/callback",
     signing_algorithm: "RS256",
@@ -148,7 +148,7 @@ test("administrator saves all OIDC presets, group mappings, and onboarding polic
       const body = route.request().postDataJSON();
       expect(body.client_secret).toBe("");
       expect(body.issuer).toBe(
-        "https://identity.example/application/o/dewarr/",
+        "https://identity.example/application/o/bookadarr/",
       );
       oidc = { ...oidc, ...body };
       defaults.push(body.default_role);

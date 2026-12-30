@@ -1,5 +1,5 @@
 [project]
-name = "dewarr"
+name = "bookadarr"
 version = "1.1.4"
 description = "Self-hosted book discovery, curation and acquisition"
 requires-python = ">=3.13,<3.14"

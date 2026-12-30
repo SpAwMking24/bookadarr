@@ -44,11 +44,11 @@ def test_token_mode_cannot_fall_back_to_ip_trust(monkeypatch):
     headers = [(b"x-forwarded-for", b"198.51.100.1")]
     assert client_host(request(headers=headers)) == "10.0.0.2"
     assert (
-        client_host(request(headers=[*headers, (b"x-dewarr-proxy-token", b"secret")]))
+        client_host(request(headers=[*headers, (b"x-bookadarr-proxy-token", b"secret")]))
         == "198.51.100.1"
     )
     assert (
-        client_host(request(headers=[*headers, (b"x-dewarr-proxy-token", b"secr\xfft")]))
+        client_host(request(headers=[*headers, (b"x-bookadarr-proxy-token", b"secr\xfft")]))
         == "10.0.0.2"
     )
 

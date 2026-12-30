@@ -19,8 +19,8 @@ Under **Settings, Download preferences**, drag the sources into the order you wa
 
 Some sites block you for searching too often, so Bookadarr takes its time:
 
-- Requests to Prowlarr are at least 5 seconds apart.
-- Background searching stops at 60 site searches an hour. Searches you start yourself are never held back by this.
+- Requests to Prowlarr are at least 15 seconds apart.
+- Background searches default to a budget of 25 site searches an hour.
 - If a site reports a limit, it is left alone for 5 minutes, then longer each time, up to an hour.
 - A book with no match is tried again after 1 hour, 6 hours, then once a day.
 
@@ -28,5 +28,5 @@ A long wish list can take a few days to work through. If your sites allow more o
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `DEWARR_PROWLARR_INTERVAL` | `5` | Seconds between Prowlarr requests |
-| `DEWARR_PROWLARR_HOURLY_SEARCHES` | `60` | Background site searches an hour |
+| `BOOKADARR_PROWLARR_INTERVAL` | `15` | Minimum seconds between Prowlarr requests |
+| `BOOKADARR_PROWLARR_HOURLY_SEARCHES` | `25` | Background site searches an hour |

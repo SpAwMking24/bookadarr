@@ -49,7 +49,7 @@ the client's download folder remains separate.
 Transmission performs the session-id handshake without retrying uncertain submissions.
 Deluge must already be connected to its daemon through its Web UI. If a category is
 selected, enable Label and create that label in Deluge first. Bookadarr reads the label's
-completed folder (or daemon defaults) and submits into an isolated `dewarr-<artifact ID>`
+completed folder (or daemon defaults) and submits into an isolated `bookadarr-<artifact ID>`
 subfolder there. Move-completed and automatic management are disabled only for these
 new transfers. Existing transfers and global client settings are never rewritten.
 The isolated folder also keeps grouped selections for one artifact on the same route.

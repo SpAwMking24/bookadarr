@@ -2,6 +2,8 @@
 
 ## 1.1.5 · unreleased
 
+- Build 116: Use Bookadarr throughout the Docker runtime, including package metadata, log exports and generated paths. On older deployments, explicitly set DB_USER and DB_NAME to match the existing database before updating if they were omitted. Check custom proxy headers and search limits against the Docker and source guides. Finish outstanding Deluge transfers before switching folder conventions. Browser theme, reader and playback preferences may need to be selected again.
+
 - Build 115: Twenty illustrated themes, a portable JSON template, editable sidebar icons and five visible mobile tabs. Setup reviews verified destinations, mapped clients and connected sources. Added fresh Compose preparation and refreshed the wiki, screenshots and product tours.
 - Build 114: Compact Downloads, clickable queue counts across pages, magazine issue artwork and narrower filters.
 - Build 113: Show build numbers and check for updates. Administrators can confirm installation with a configured host helper.

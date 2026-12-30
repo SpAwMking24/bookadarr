@@ -33,6 +33,7 @@ backups/
 !/scripts/init_env.py
 !/scripts/new_install.py
 !/scripts/guide_videos.py
+!/scripts/verify_runtime.py
 !/scripts/export_openapi.py
 !/scripts/pytest_shard.py
 !/scripts/check.py

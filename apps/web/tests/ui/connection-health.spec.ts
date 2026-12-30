@@ -116,7 +116,7 @@ test("top bar explains connection failures and links to settings", async ({
   await expect(
     panel.getByRole("link", { name: "Open settings" }).last(),
   ).toHaveAttribute("href", "/settings#downloaders");
-  await page.screenshot({ path: "/tmp/dewarr-connection-warning.png" });
+  await page.screenshot({ path: "/tmp/bookadarr-connection-warning.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   const box = await panel.boundingBox();
   expect(box).not.toBeNull();

@@ -263,10 +263,28 @@ async def job_status(db, row):
     )
 
 
-async def schedule():
+async def schedule(*, watchdog=False):
     if get_settings().recovery_mode:
         return
     async with session_factory()() as db, db.begin():
+        now = datetime.now(UTC)
+        due = Operation.payload["next_at"].astext <= now.isoformat()
+        if watchdog:
+            # Repair a stale parent deadline without waking a paused series or
+            # a book that was explicitly held. Stored deadlines are UTC ISO.
+            due = or_(
+                due,
+                text(
+                    "EXISTS (SELECT 1 FROM jsonb_each(operations.payload->'books') b "
+                    "WHERE b.value->>'state' IN ('wanted','searching','selecting') "
+                    "AND (b.value->>'next_at' <= :cutoff OR "
+                    "(b.value->>'state'='wanted' AND b.value->>'next_at' IS NOT NULL "
+                    "AND EXISTS (SELECT 1 FROM jsonb_each(b.value->'progress') p "
+                    "WHERE p.key IN ('ebook','audio','either') "
+                    "AND p.value->>'next_at' <= :cutoff "
+                    "AND p.value->>'selection_id' IS NULL AND p.value->>'search_id' IS NULL))))"
+                ).bindparams(cutoff=now.isoformat()),
+            )
         rows = list(
             await db.scalars(
                 select(Operation)
@@ -274,14 +292,19 @@ async def schedule():
                     Operation.kind == KIND,
                     Operation.status.in_(["queued", "running"]),
                     Operation.payload["enabled"].as_boolean().is_(True),
+                    ~Operation.payload.has_key("recovery_retirement"),
+                    text(
+                        "NOT EXISTS (SELECT 1 FROM book_queue.procrastinate_jobs j "
+                        "WHERE j.id=operations.job_id AND j.status IN ('todo','doing'))"
+                    ),
                     or_(
-                        Operation.payload["next_at"].astext <= datetime.now(UTC).isoformat(),
+                        due,
                         Operation.payload["discovery_revision"].astext.is_distinct_from(
                             str(DISCOVERY_REVISION)
                         ),
                     ),
                 )
-                .order_by(Operation.created_at, Operation.id)
+                .order_by(Operation.payload["next_at"].astext, Operation.id)
                 .limit(20)
                 .with_for_update(skip_locked=True)
             )
@@ -366,9 +389,34 @@ async def run(identifier):
         # Keep accepted identities stable while checking consent and taking work
         # locks. Every series controller visits the same work order.
         await graph_lock(db)
-        for saved in sorted(payload["books"].values(), key=lambda book: book["work_id"]):
-            if not saved.get("next_at") or datetime.fromisoformat(saved["next_at"]) > now:
+        from app.domain import search_pressure
+
+        slots = search_pressure.block_size(
+            list_automation.BLOCK_SIZE, await search_pressure.factor()
+        )
+        # Choose oldest first but acquire work locks in canonical order. Poll
+        # existing searches independently of the budget for new books.
+        for saved in payload["books"].values():
+            if saved["state"] != "wanted" or not saved.get("next_at"):
                 continue
+            for slot in ("audio", "ebook", "either"):
+                step = saved["progress"].get(slot, {})
+                if (
+                    step.get("next_at")
+                    and not step.get("selection_id")
+                    and not step.get("search_id")
+                ):
+                    saved["next_at"] = min(step["next_at"], saved["next_at"])
+        ready = [
+            b
+            for b in payload["books"].values()
+            if b.get("next_at") and datetime.fromisoformat(b["next_at"]) <= now
+        ]
+        ready.sort(key=lambda b: (b["next_at"], b["work_id"]))
+        polling = {"searching", "selecting", "pending"}
+        batch = [b for b in ready if b["state"] in polling][: max(4, slots * 2)]
+        batch += [b for b in ready if b["state"] not in polling][:slots]
+        for saved in sorted(batch, key=lambda book: book["work_id"]):
             original = deepcopy(saved)
             try:
                 async with db.begin_nested():

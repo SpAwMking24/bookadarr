@@ -945,11 +945,18 @@ function RequestCard({
                         title={plainSource(target.message || "") || undefined}
                       >
                         <span>{automatic || label}</span>
-                        {automatic && target.retry_at && (
-                          <RetryCountdown
-                            at={target.retry_at}
-                            reason={target.retry_reason}
-                          />
+                        {target.state === "wanted" &&
+                          !target.attempt_id &&
+                          target.retry_at && (
+                            <RetryCountdown
+                              at={target.retry_at}
+                              reason={target.retry_reason}
+                            />
+                          )}
+                        {automatic === "Queued" && !target.retry_at && (
+                          <small style={{ display: "block" }}>
+                            Waiting for a search slot
+                          </small>
                         )}
                       </span>
                     )
@@ -989,11 +996,21 @@ function RequestCard({
                       </button>
                     ) : (
                       plan.primary && (
-                        <ActionButton
-                          action={plan.primary}
-                          busy={busy}
-                          primary
-                        />
+                        <div>
+                          <ActionButton
+                            action={plan.primary}
+                            busy={busy}
+                            primary
+                          />
+                          {target.state === "wanted" &&
+                            !target.attempt_id &&
+                            target.retry_at && (
+                              <RetryCountdown
+                                at={target.retry_at}
+                                reason={target.retry_reason}
+                              />
+                            )}
+                        </div>
                       )
                     )}
                   </div>

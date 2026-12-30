@@ -865,7 +865,11 @@ async def test_unfinished_request_is_searched_again_once_it_is_due(
     await fail(database, identifier, age=timedelta(minutes=5))
     await quick_add.schedule_retries()
     assert (await newest(database)).id == identifier
-    await fail(database, identifier)
+    intent = (await newest(database)).payload["intent_id"]
+    target = (await client.get(f"/api/requests/{intent}")).json()["targets"][0]
+    assert target["retry_reason"] == "no_match"
+    assert datetime.fromisoformat(target["retry_at"]) > datetime.now(UTC)
+    await fail(database, identifier, age=timedelta(minutes=16))
     await quick_add.schedule_retries()
     retried = await newest(database)
     assert retried.id != identifier

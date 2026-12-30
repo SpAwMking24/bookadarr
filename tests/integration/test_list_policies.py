@@ -215,13 +215,54 @@ async def test_bulk_requests_queue_during_cooldown_and_skip_future_retries(
         )
         assert len(books) == 5
         assert all(book.intent_id and book.state == "wanted" for book in books)
+        assert any(book.message == "Waiting to search" for book in books)
+        for book in books[2:]:
+            # Simulate the source window reopening for the due books.
+            book.next_check_at = datetime.now(UTC) - timedelta(seconds=1)
         for book in books[:2]:
             book.next_check_at = datetime.now(UTC) + timedelta(minutes=30)
     await tick(database, saved, worker=False)
     async with database() as db:
         rows = list(await db.scalars(select(ListAcquisitionBook)))
-        assert sum(row.state == "searching" for row in rows) == 2
+        assert sum(row.state == "searching" for row in rows) == 3
         assert len({row.intent_id for row in rows}) == 5
+
+
+async def test_watchdog_reopens_only_due_parked_books(client, database, policy_fixture):
+    f = policy_fixture
+    async with database() as db, db.begin():
+        works = [Work(title=f"Parked {i}", authors=["Writer"]) for i in range(3)]
+        db.add_all(works)
+        await db.flush()
+        ids = [str(w.id) for w in works]
+    for work_id in ids:
+        await add(client, f, work_id)
+    saved = await activate(client, f, await preview(client, f, include_work_ids=ids))
+    await tick(database, saved, worker=False)
+    now = datetime.now(UTC)
+    async with database() as db, db.begin():
+        policy = await db.get(ListAcquisitionPolicy, UUID(saved["id"]))
+        old = policy.operation_id
+        (await db.get(Operation, old)).created_at = now - timedelta(minutes=2)
+        policy.next_check_at = now + timedelta(hours=1)
+        due, later, active = list(await db.scalars(select(ListAcquisitionBook)))
+        for book, hours in [(due, -1), (later, 1)]:
+            book.state = "wanted"
+            book.next_check_at = now + timedelta(hours=hours)
+            book.progress = {
+                "exhausted": True,
+                "audio": {"exhausted": True, "round": 3, "next_at": book.next_check_at.isoformat()},
+            }
+        due_id, later_id = due.id, later.id
+        active.next_check_at = now + timedelta(minutes=1)
+    await list_automation.schedule(overdue_only=True)
+    async with database() as db:
+        fresh = (await db.get(ListAcquisitionPolicy, UUID(saved["id"]))).operation_id
+        assert fresh != old
+    await list_automation.run(fresh)
+    async with database() as db:
+        assert (await db.get(ListAcquisitionBook, due_id)).state == "searching"
+        assert (await db.get(ListAcquisitionBook, later_id)).progress["exhausted"]
 
 
 async def test_overdue_retry_runs_alongside_busy_search_under_pressure(

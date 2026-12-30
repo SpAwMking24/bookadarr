@@ -818,6 +818,10 @@ test("downloads show one status column and a bar only while transferring", async
   ).toBeVisible();
   const automatic = table.getByRole("rowgroup", { name: "Shock Wave request" });
   await expect(automatic.getByText("Queued", { exact: true })).toBeVisible();
+  await expect(automatic).toContainText("Timed out · Retry in");
+  await expect(
+    automatic.locator("time[datetime]").filter({ hasText: "Retry in" }),
+  ).toHaveAttribute("datetime", deadline);
   await expect(automatic.getByText("Searching", { exact: true })).toBeVisible();
   await expect(automatic.getByRole("link", { name: /Manual/ })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("desktop.png") });

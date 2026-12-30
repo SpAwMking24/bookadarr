@@ -267,6 +267,53 @@ async def test_one_book_failure_rolls_back_its_progress_without_stranding_other_
         )
 
 
+async def test_watchdog_repairs_late_controller_once_and_uses_available_source(
+    client, database, ready
+):
+    from datetime import timedelta
+
+    from app.db.models import SourceConnection
+
+    identifier = await accept(client, database, ready)
+    async with database() as db, db.begin():
+        row = await db.get(Operation, identifier)
+        old = row.job_id
+        await db.execute(
+            text("UPDATE book_queue.procrastinate_jobs SET status='succeeded' WHERE id=:id"),
+            {"id": old},
+        )
+        later = datetime.now(UTC) + timedelta(hours=1)
+        payload = deepcopy(row.payload)
+        for saved in payload["books"].values():
+            saved["next_at"] = later.isoformat()
+            saved["progress"]["audio"] = {"next_at": datetime.now(UTC).isoformat()}
+        row.payload = {**payload, "next_at": later.isoformat()}
+        (await db.get(SourceConnection, "mam")).status = "connected"
+        db.add(
+            SourceConnection(
+                key="prowlarr",
+                base_url="https://example.invalid",
+                encrypted_secrets="unused",
+                blocked_until=later,
+            )
+        )
+    await series_acquisition.schedule(watchdog=True)
+    async with database() as db:
+        fresh = (await db.get(Operation, identifier)).job_id
+        assert fresh != old
+    await series_acquisition.schedule(watchdog=True)
+    async with database() as db:
+        assert (await db.get(Operation, identifier)).job_id == fresh
+    await series_acquisition.run(identifier)
+    async with database() as db:
+        row = await db.get(Operation, identifier)
+        for book in row.payload["books"].values():
+            progress = book["progress"]["audio"]
+            assert progress["partial_until"]
+            search = await db.get(Operation, UUID(progress["search_id"]))
+            assert set(search.payload["workers"]) == {"mam"}
+
+
 async def test_stopped_worker_is_recoverable_without_new_scope(client, database, ready):
     identifier = await accept(client, database, ready)
     async with database() as db, db.begin():
@@ -459,12 +506,12 @@ async def test_noisy_first_search_is_refined_automatically_before_backoff(
                 book["next_at"] = later
             controller.payload = payload
 
-        # Direct fixture runs leave queue rows untouched; emulate the completed
-        # worker before exercising the actual scheduler's due-time query.
-        async def completed_job(db, row):
-            return "succeeded"
-
-        monkeypatch.setattr(series_acquisition, "job_status", completed_job)
+            # The scheduler excludes busy jobs before LIMIT, so reflect the
+            # completed direct fixture run in the queue itself.
+            await db.execute(
+                text("UPDATE book_queue.procrastinate_jobs SET status='succeeded' WHERE id=:id"),
+                {"id": controller.job_id},
+            )
         # The new scheduler must discover this request even before its old due time.
         await series_acquisition.schedule()
         async with database() as db:

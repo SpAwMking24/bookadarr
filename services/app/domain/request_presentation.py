@@ -97,12 +97,18 @@ async def list_progress(db, intent, reasons, targets):
                 target.message = "Automatic list search is queued for this format"
                 if progress.get("next_at"):
                     target.retry_at = datetime.fromisoformat(progress["next_at"])
+                    target.retry_reason = progress.get("retry_reason") or (
+                        "rate_limit" if progress.get("partial_until") else "no_match"
+                    )
                 elif book.message == "Waiting to search":
                     if book.next_check_at > datetime.now(UTC):
                         target.retry_at = book.next_check_at
                         target.retry_reason = "rate_limit"
                     else:
                         target.message = "Queued for automatic retry"
+                else:
+                    target.retry_at = book.next_check_at
+                    target.retry_reason = "queue"
             target.next_action = "none"
         return
 
@@ -153,10 +159,14 @@ async def series_progress(db, intent, reasons, target):
             await search_retry(db, target, progress["search_id"])
         elif progress.get("next_at"):
             target.retry_at = datetime.fromisoformat(progress["next_at"])
+            target.retry_reason = progress.get("retry_reason") or "no_match"
             target.selection_status = "waiting"
             target.message = "No eligible source yet. Automatic search will retry."
         elif controller.status == "queued" or book.get("state") == "wanted":
             target.selection_status = "scheduled"
+            if book.get("next_at"):
+                target.retry_at = datetime.fromisoformat(book["next_at"])
+                target.retry_reason = "queue"
             target.message = "Request started. Source search is queued."
         else:
             continue

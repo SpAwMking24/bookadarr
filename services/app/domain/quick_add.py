@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import exists, or_, select, text
+from sqlalchemy import Integer, and_, exists, func, or_, select, text
 from sqlalchemy.orm import aliased
 
 from app.adapters.source_releases import SOURCE_NAMES
@@ -46,12 +46,12 @@ KIND = "acquisition.quick-add"
 MATCH_RULES = 7
 WINDOW = timedelta(hours=1)
 RETRY_DELAYS = (
-    timedelta(hours=1),
-    timedelta(hours=6),
+    timedelta(minutes=15),
+    timedelta(hours=2),
     timedelta(hours=24),
 )
 RETRY_LIMIT = 30
-RETRIES_PER_RUN = 1
+RETRIES_PER_RUN = 3
 
 
 def _idle_outcome(targets, pending, held):
@@ -962,6 +962,9 @@ async def schedule_retries():
 
     if get_settings().recovery_mode:
         return
+    from app.domain import search_pressure
+
+    limit = search_pressure.block_size(RETRIES_PER_RUN, await search_pressure.factor())
     resume = await background_pause()
     async with session_factory()() as db, db.begin():
         now = datetime.now(UTC)
@@ -969,14 +972,37 @@ async def schedule_retries():
         if resume and not alternatives:
             return
         started = 0
+        # Filter before LIMIT so old exhausted or withdrawn requests cannot
+        # permanently hide the rest of the queue.
+        count = func.coalesce(Operation.payload["retries"].astext.cast(Integer), 0)
+        eligible = or_(
+            and_(count == 0, Operation.updated_at <= now - RETRY_DELAYS[0]),
+            and_(count == 1, Operation.updated_at <= now - RETRY_DELAYS[1]),
+            Operation.updated_at <= now - RETRY_DELAYS[2],
+        )
+        partial_due = Operation.payload["partial_until"].astext <= now.isoformat()
         for previous in list(
             await db.scalars(
                 _latest_unfinished(
+                    exists().where(
+                        AcquisitionReason.intent_id
+                        == Operation.payload["intent_id"].astext.cast(
+                            AcquisitionReason.intent_id.type
+                        ),
+                        AcquisitionReason.active.is_(True),
+                    ),
                     or_(
-                        Operation.updated_at <= now - RETRY_DELAYS[0],
-                        Operation.payload.has_key("partial_until"),
-                        Operation.payload["match_rules"].astext.is_distinct_from(str(MATCH_RULES)),
-                    )
+                        partial_due if not resume else False,
+                        and_(
+                            ~Operation.payload.has_key("partial_until"),
+                            or_(
+                                and_(count < RETRY_LIMIT, eligible),
+                                Operation.payload["match_rules"].astext.is_distinct_from(
+                                    str(MATCH_RULES)
+                                ),
+                            ),
+                        ),
+                    ),
                 ).limit(200)
             )
         ):
@@ -1009,7 +1035,7 @@ async def schedule_retries():
                 previous.payload = {**previous.payload, "match_rules": MATCH_RULES}
                 previous.payload.pop("partial_until", None)
                 previous.updated_at = now
-            if started >= RETRIES_PER_RUN:
+            if started >= limit:
                 return
 
 

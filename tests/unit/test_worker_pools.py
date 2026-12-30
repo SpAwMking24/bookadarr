@@ -55,7 +55,7 @@ def test_busy_queues_have_independent_capacity():
 
     pools = {name: (queues, concurrency) for name, queues, concurrency in worker_pool_config(queue)}
 
-    assert pools["sources"] == ({"sources"}, 2)
+    assert pools["sources"] == ({"sources"}, 4)
     assert pools["acquisition"] == ({"acquisition"}, 2)
     assert pools["lists"] == ({"lists"}, 1)
     assert pools["metadata"] == ({"metadata"}, 1)

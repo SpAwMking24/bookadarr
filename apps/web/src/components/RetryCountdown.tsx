@@ -4,6 +4,9 @@ const reasons: Record<string, string> = {
   rate_limit: "Rate limited",
   timeout: "Timed out",
   unavailable: "Source unavailable",
+  queue: "Waiting for a search slot",
+  no_match: "No matching release yet",
+  partial: "Waiting for remaining sources",
 };
 
 export default function RetryCountdown({
@@ -37,14 +40,10 @@ export default function RetryCountdown({
         lineHeight: 1.4,
       }}
     >
-      {active ? (
-        <>
-          {reason && reasons[reason] ? reasons[reason] + " · " : ""}
-          <time dateTime={at}>Retry in {clock}</time>
-        </>
-      ) : (
-        "Retry due"
-      )}
+      {reason && reasons[reason] ? reasons[reason] + " · " : ""}
+      <time dateTime={at} title={new Date(deadline).toLocaleString()}>
+        {active ? `Retry in ${clock}` : "Retry due now"}
+      </time>
     </small>
   );
 }

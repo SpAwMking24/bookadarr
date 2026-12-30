@@ -69,13 +69,19 @@ async def test_list_of_twenty_ignores_saved_quota_and_reuses_existing_requests(
     async with database() as db:
         books = list(await db.scalars(select(ListAcquisitionBook)))
         assert len(books) == 20
-        assert all(book.state == "searching" for book in books)
+        assert sum(book.state == "searching" for book in books) == 4
+        assert sum(book.state == "wanted" for book in books) == 16
         assert all(book.next_check_at is not None for book in books)
         intents = {book.work_id: book.intent_id for book in books}
         assert all(intents.values())
-    await tick(database, policy, worker=False, force_books=True)
+    # Polling existing work must not starve the remaining batches or recreate
+    # their intents. No network workers run in this scheduling test.
+    for _ in range(4):
+        await tick(database, policy, worker=False, force_books=True)
     async with database() as db:
         books = list(await db.scalars(select(ListAcquisitionBook)))
+        assert all(book.state == "searching" for book in books)
+        assert len({book.progress["audio"]["search_id"] for book in books}) == 20
         assert {book.work_id: book.intent_id for book in books} == intents
         targets = list(
             await db.scalars(

@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select, text
+from sqlalchemy import exists, select, text
 from sqlalchemy.orm import load_only
 
 from app.config import get_settings
@@ -33,13 +33,13 @@ from app.domain.work_graph import acquisition_lock, canonical_work
 from app.jobs.queue import enqueue
 
 KIND = "lists.acquire"
-BLOCK_SIZE = 2  # books worked together
-REQUEST_BATCH = 12  # local request creation does not consume source search slots
+BLOCK_SIZE = 4  # independent source jobs; reduce under pressure
+REQUEST_BATCH = 20  # local request creation does not consume source search slots
 MAX_TRIES = 3  # search rounds per book before the block moves on
 # Rest before each retry (minutes), then before a finished pass starts again. Both are
 # multiplied while Prowlarr or slskd are pushing back (see search_pressure).
-RETRY_WAITS = (60, 360)
-LOOP_PAUSE = timedelta(hours=24)
+RETRY_WAITS = (15, 60)
+LOOP_PAUSE = timedelta(hours=6)
 MAX_WAIT = timedelta(hours=48)
 
 
@@ -99,11 +99,24 @@ async def soulseek_active(db):
     return bool(client and client.enabled)
 
 
-async def schedule():
+async def schedule(*, overdue_only=False):
     if get_settings().recovery_mode:
         return
     async with session_factory()() as db, db.begin():
         now = datetime.now(UTC)
+        due = ListAcquisitionPolicy.next_check_at <= now
+        if overdue_only:
+            # Wake only policies with due work, never requeue a live job.
+            due = (
+                exists().where(
+                    ListAcquisitionBook.policy_id == ListAcquisitionPolicy.id,
+                    ListAcquisitionBook.generation == ListAcquisitionPolicy.generation,
+                    ListAcquisitionBook.state.in_(["wanted", "selecting", "searching"]),
+                    ListAcquisitionBook.next_check_at <= now,
+                )
+                & (ListAcquisitionPolicy.next_check_at.is_not(None))
+                & (Operation.id.is_(None) | (Operation.created_at <= now - timedelta(seconds=14)))
+            )
         policies = await db.execute(
             select(ListAcquisitionPolicy, Operation)
             .outerjoin(Operation, Operation.id == ListAcquisitionPolicy.operation_id)
@@ -121,7 +134,7 @@ async def schedule():
                 ListAcquisitionPolicy.active.is_(True),
                 ListAcquisitionPolicy.list_id.is_not(None),
                 ListAcquisitionPolicy.configuration["mode"].astext == "automatic",
-                ListAcquisitionPolicy.next_check_at <= now,
+                due,
                 # Busy policies must not fill the batch ahead of eligible work.
                 text(
                     "NOT EXISTS (SELECT 1 FROM book_queue.procrastinate_jobs j "
@@ -169,7 +182,9 @@ async def backoff_or_alternate(
     if resume:
         # A partial search isn't a miss. Give the skipped source its turn.
         next_at = max(now, datetime.fromisoformat(resume))
-        progress.update(search_id=None, selection_id=None, next_at=next_at.isoformat())
+        progress.update(
+            search_id=None, selection_id=None, next_at=next_at.isoformat(), retry_reason="partial"
+        )
         return
     tried = set(progress.get("tried", [])) | {medium}
     if target.slot == "either" and len(tried) == 1:
@@ -183,8 +198,7 @@ async def backoff_or_alternate(
             search_id=None, selection_id=None, tried=list(tried), next_at=now.isoformat()
         )
     elif capped:
-        # Try again quickly up to MAX_TRIES; then park the book until the pass
-        # over the rest of its block and list has finished.
+        # Each book has its own rest period; other books cannot extend it.
         from app.domain import search_pressure
 
         pressure = await search_pressure.factor()
@@ -259,6 +273,9 @@ async def advance_target(db, user, policy, book, target, progress, now, *, serie
             "A compatible acquisition is already in progress",
             next_tick(now),
         )
+    if progress.get("retry_reason") == "rate_limit":
+        # The live budget is authoritative; another source may now be ready.
+        progress.pop("next_at", None)
     if progress.get("next_at") and datetime.fromisoformat(progress["next_at"]) > now:
         return (
             "wanted",
@@ -359,10 +376,19 @@ async def advance_target(db, user, policy, book, target, progress, now, *, serie
                 from app.domain.operations import transaction_lock
 
                 await transaction_lock(db, f"source-search:{search.id}")
-                await db.refresh(search)
+                search, changed = await book_sources.refresh_search(db, search.id, user.id)
+                if changed:
+                    progress.pop("refined", None)
+                    progress.update(
+                        search_id=None, selection_id=None, next_at=next_tick(now).isoformat()
+                    )
+                    return "wanted", "Book details changed; refreshing search", next_tick(now)
                 flagged = search.payload.get("early_pick")
-                search.payload = {**search.payload, "early_pick": True}
-                if not await automatic_selection.has_match(db, user, command):
+                if search.status != "completed":
+                    search.payload = {**search.payload, "early_pick": True}
+                if search.status != "completed" and not await automatic_selection.has_match(
+                    db, user, command
+                ):
                     if not flagged:
                         search.payload = {
                             k: v for k, v in search.payload.items() if k != "early_pick"
@@ -399,19 +425,18 @@ async def advance_target(db, user, policy, book, target, progress, now, *, serie
 
     resume = await background_pause()
     only_sources = None
-    if resume:
+    if resume and not (series_authority or {}).get("pack_origin"):
         from app.domain.release_profiles import ProfileSnapshot
 
         preferences = ProfileSnapshot.model_validate(config["profile"]).preferences
-        if (
-            preferences.source_fallback
-            and not series_authority
-            and not progress.get("partial_until")
-        ):
+        if preferences.source_fallback and not progress.get("partial_until"):
             only_sources = await book_sources.available_alternatives(db, now)
         if not only_sources:
-            return "wanted", "Waiting to search", max(resume, next_tick(now))
+            due = max(resume, next_tick(now))
+            progress.update(next_at=due.isoformat(), retry_reason="rate_limit")
+            return "wanted", "Waiting to search", due
         progress["partial_until"] = resume.isoformat()
+    progress.pop("retry_reason", None)
     if not progress.get("refined"):
         progress["round"] = progress.get("round", 0) + 1
     work = await canonical_work(db, book.work_id)
@@ -611,22 +636,31 @@ async def run(identifier):
             return item.next_check_at is None or item.next_check_at <= horizon
 
         queue = [item for item in all_books if unfinished(item)]
-        parked = [item for item in all_books if item.progress.get("exhausted")]
-        if not queue and parked and min(item.next_check_at or now for item in parked) <= now:
+        parked = [
+            item
+            for item in all_books
+            if item.state == "wanted"
+            and item.progress.get("exhausted")
+            and item.next_check_at
+            and item.next_check_at <= now
+        ]
+        if parked:
             for item in parked:
                 progress = deepcopy(item.progress)
                 progress.pop("exhausted", None)
                 for value in progress.values():
                     if isinstance(value, dict):
+                        if value.get("next_at") and datetime.fromisoformat(value["next_at"]) > now:
+                            continue
                         for key in ("tries", "exhausted", "next_at", "tried"):
                             value.pop(key, None)
                 item.progress = progress
                 item.state, item.message, item.next_check_at = (
                     "wanted",
                     "Starting another pass over this list",
-                    now,
+                    item.next_check_at,
                 )
-            queue = parked
+            queue.extend(parked)
         from app.domain import search_pressure
 
         due = [item for item in queue if item.next_check_at is None or item.next_check_at <= now]
@@ -649,11 +683,8 @@ async def run(identifier):
             ]
             if pending:
                 books.append(min(pending, key=lambda item: item.next_check_at))
-        from app.domain.prowlarr_network import cooling_until
-
-        if await cooling_until() and not await book_sources.available_alternatives(db, now):
-            # Keep polling active transfers even when every search source is resting.
-            books = [item for item in books if item.state in {"searching", "selecting", "pending"}]
+        # advance_target checks the live budget after polling and records the
+        # actual deadline even if every search provider is currently resting.
 
         # Prepare plain requests through the same approval, release-date and
         # reservation checks. Series plans still run only in the normal worker.

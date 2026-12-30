@@ -112,7 +112,8 @@ async def test_no_release_schedules_bounded_research_without_resetting_on_ticks(
     async with database() as db:
         book = await db.scalar(select(ListAcquisitionBook))
         assert book.state == "wanted"
-        assert book.next_check_at > datetime.now(UTC) + timedelta(minutes=55)
+        wait = book.next_check_at - datetime.now(UTC)
+        assert timedelta(minutes=14) < wait <= timedelta(minutes=15)
     await tick(database, saved, force_books=True)
     assert len(calls) == 1
     now = datetime.now(UTC)

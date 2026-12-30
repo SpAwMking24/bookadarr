@@ -1095,6 +1095,26 @@ async def view(db, user, intent, *, related=None):
                             from app.domain.request_presentation import search_retry
 
                             await search_retry(db, target, quick.payload.get("search_id"))
+                        elif (
+                            (quick.payload.get("slots", {}).get(target.slot) or {}).get("failed")
+                            and not quick.payload.get("recovery_retirement")
+                            and not quick.payload.get("waiting_for_release")
+                            and not quick.payload.get("command", {})
+                            .get("specification", {})
+                            .get("upgrade_from")
+                        ):
+                            from app.domain.quick_add import RETRY_DELAYS, RETRY_LIMIT
+
+                            retries = int(quick.payload.get("retries") or 0)
+                            partial = quick.payload.get("partial_until")
+                            if partial or retries < RETRY_LIMIT:
+                                target.retry_at = (
+                                    datetime.fromisoformat(partial)
+                                    if partial
+                                    else quick.updated_at
+                                    + RETRY_DELAYS[min(retries, len(RETRY_DELAYS) - 1)]
+                                )
+                                target.retry_reason = "rate_limit" if partial else "no_match"
                     selected = await db.scalar(
                         select(Operation)
                         .where(

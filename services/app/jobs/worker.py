@@ -132,10 +132,30 @@ async def main(*, recovery_only=False) -> None:
         await get_engine().dispose()
 
 
+async def queue_watchdog():
+    """Run on startup and between cron ticks, outside the queues being checked."""
+    from app.domain import list_automation, quick_add, series_acquisition
+
+    while True:
+        for schedule, kwargs in (
+            (series_acquisition.schedule, {"watchdog": True}),
+            (list_automation.schedule, {"overdue_only": True}),
+            (quick_add.schedule_retries, {}),
+        ):
+            try:
+                await schedule(**kwargs)
+            except Exception as error:
+                logger.warning(
+                    "Queue watchdog: %s unavailable (%s)", schedule.__module__, type(error).__name__
+                )
+        await asyncio.sleep(15)
+
+
 async def run_worker() -> None:
     queue = get_queue()
     async with queue.open_async():
         recovery = asyncio.create_task(recover_stalled_jobs())
+        watchdog = asyncio.create_task(queue_watchdog())
         loop, main_task = asyncio.get_running_loop(), asyncio.current_task()
         loop.add_signal_handler(signal.SIGTERM, main_task.cancel)
         try:
@@ -143,7 +163,8 @@ async def run_worker() -> None:
         finally:
             loop.remove_signal_handler(signal.SIGTERM)
             recovery.cancel()
-            await asyncio.gather(recovery, return_exceptions=True)
+            watchdog.cancel()
+            await asyncio.gather(recovery, watchdog, return_exceptions=True)
 
 
 def worker_pool_config(queue):
@@ -183,7 +204,7 @@ def worker_pool_config(queue):
         ("files", files, 1),
         ("inventory", inventory, 1),
         ("confirmation", confirmation, 1),
-        ("sources", sources, 2),
+        ("sources", sources, 4),
         ("sources-viewed", viewed_sources, 2),
         ("acquisition", acquisition, 2),
         ("lists", lists, 1),

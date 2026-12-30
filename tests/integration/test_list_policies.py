@@ -224,6 +224,53 @@ async def test_bulk_requests_queue_during_cooldown_and_skip_future_retries(
         assert len({row.intent_id for row in rows}) == 5
 
 
+async def test_overdue_retry_runs_alongside_busy_search_under_pressure(
+    client, database, policy_fixture, monkeypatch
+):
+    from app.domain import search_pressure
+
+    async def pressure():
+        return 5
+
+    monkeypatch.setattr(search_pressure, "factor", pressure)
+    f = policy_fixture
+    async with database() as db, db.begin():
+        works = [Work(title=f"Overdue {i}", authors=["Writer"]) for i in range(4)]
+        db.add_all(works)
+        await db.flush()
+        ids = [str(work.id) for work in works]
+    for work_id in ids:
+        await add(client, f, work_id)
+    saved = await activate(client, f, await preview(client, f, include_work_ids=ids))
+    await tick(database, saved, worker=False)
+    now = datetime.now(UTC)
+    async with database() as db, db.begin():
+        rows = list(await db.scalars(select(ListAcquisitionBook)))
+        (active,) = [book for book in rows if book.state == "searching"]
+        active.next_check_at = now - timedelta(minutes=1)
+        previous = active.progress["audio"]["search_id"]
+        waiting = [book for book in rows if book.state == "wanted"]
+        for book, hours in zip(waiting, [2, 4, -1], strict=True):
+            book.message = "Waiting to search"
+            book.next_check_at = now - timedelta(hours=hours)
+        expected = waiting[1].intent_id
+    request = (await client.get(f"/api/requests/{expected}")).json()["targets"][0]
+    assert request["retry_reason"] is None and request["retry_at"] is None
+    assert request["selection_status"] == "waiting"
+    await tick(database, saved, worker=False)
+    async with database() as db:
+        rows = list(await db.scalars(select(ListAcquisitionBook)))
+        searches = {
+            book.intent_id: book.progress["audio"]["search_id"]
+            for book in rows
+            if book.state == "searching"
+        }
+        assert len(searches) == 2
+        assert previous in searches.values()
+        assert searches[expected] != previous
+        assert len({book.intent_id for book in rows}) == 4
+
+
 async def test_list_waiting_for_source_budget_matches_without_manual_selection(
     client, database, policy_fixture, monkeypatch
 ):

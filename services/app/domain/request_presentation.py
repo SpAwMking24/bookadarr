@@ -1,6 +1,6 @@
 """Read-only catalog artwork and current automatic acquisition progress for requests."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -98,8 +98,11 @@ async def list_progress(db, intent, reasons, targets):
                 if progress.get("next_at"):
                     target.retry_at = datetime.fromisoformat(progress["next_at"])
                 elif book.message == "Waiting to search":
-                    target.retry_at = book.next_check_at
-                    target.retry_reason = "rate_limit"
+                    if book.next_check_at > datetime.now(UTC):
+                        target.retry_at = book.next_check_at
+                        target.retry_reason = "rate_limit"
+                    else:
+                        target.message = "Queued for automatic retry"
             target.next_action = "none"
         return
 

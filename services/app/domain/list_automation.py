@@ -630,16 +630,15 @@ async def run(identifier):
         from app.domain import search_pressure
 
         due = [item for item in queue if item.next_check_at is None or item.next_check_at <= now]
-        # Running searches finish first, then whoever has waited longest. Creation
-        # order let early books' retries starve the rest when only one fits a pass.
-        never = datetime.min.replace(tzinfo=UTC)
-        due.sort(
-            key=lambda item: (
-                item.state not in {"searching", "selecting"},
-                item.next_check_at or never,
-            )
-        )
-        books = due[: search_pressure.block_size(BLOCK_SIZE, await search_pressure.factor())]
+        # Polling a slow selection must not consume the only retry slot under
+        # pressure. Both lanes are bounded; advance_target still checks the live
+        # source budget, per-format backoff and reservation before a new search.
+        size = search_pressure.block_size(BLOCK_SIZE, await search_pressure.factor())
+        due.sort(key=lambda item: item.next_check_at or now)
+        polling = {"searching", "selecting"}
+        polls = [item for item in due if item.state in polling][:size]
+        retries = [item for item in due if item.state not in polling][:size]
+        books = polls + retries
         # Revisit a due dual-format request from earlier versions without taking
         # a new book's search slot. Existing reservations prevent resubmission.
         if policy.configuration["specification"]["mode"] == "both":

@@ -2,6 +2,8 @@
 
 ## 1.1.5 · unreleased
 
+- Build 118: Show a spinner and a persistent result for manual update checks, including recent results and a retry option when a check fails. The TrueNAS helper now creates its heartbeat and failure markers on fresh containers.
+
 - Build 117: Download the TrueNAS helper and check its connection in Updates. After a confirmed install, the page reconnects and verifies the running build before reporting success.
 
 - Build 117: Move Themes, Custom, Layout and Sidebar into Settings → Appearance. Serve illustrated previews from the packaged assets directory and verify all twenty images at build time. The compact version beside the logo opens Updates and highlights when a new release is available.

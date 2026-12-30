@@ -1,4 +1,11 @@
 import { useEffect, useState } from "react";
+import {
+  CircleCheck,
+  CircleAlert,
+  ArrowUpCircle,
+  Loader2,
+  Clock,
+} from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, result } from "../api/client";
@@ -218,15 +225,15 @@ function ConnectUpdater({ verify }: { verify: () => Promise<boolean> }) {
             Download the updater
           </a>{" "}
           and review it. On TrueNAS, save it outside all app mounts in a private
-          root-owned folder as <code>/mnt/Data/admin/bookadarr-update.sh</code>{" "}
-          with root ownership and mode 0700. The host needs Bash, Docker, flock
-          and a reviewed local <code>nickfedor/watchtower</code> image.
+          root-owned folder such as <code>/root/bookadarr-update.sh</code> with
+          root ownership and mode 0700. The host needs Bash, Docker, flock and a
+          reviewed local <code>nickfedor/watchtower</code> image.
         </li>
         <li>
           In TrueNAS, open System Settings → Advanced → Cron Jobs. Schedule the
           following as root every minute, then run it once:
           <br />
-          <code>/bin/bash /mnt/Data/admin/bookadarr-update.sh</code>
+          <code>/bin/bash /root/bookadarr-update.sh</code>
         </li>
       </ol>
       <button
@@ -273,7 +280,20 @@ export function Updates({ admin }: { admin: boolean }) {
   const save = (next: Release) =>
     client.setQueryData(["application-release"], next);
   const check = useMutation({
-    mutationFn: async () => result(await api.POST("/api/application/check")),
+    mutationFn: async (_previous: number | null) => {
+      // Keep the busy state perceptible even for an immediate cached reply.
+      const visible = new Promise((resolve) => window.setTimeout(resolve, 700));
+      try {
+        return await result(
+          await api.POST("/api/application/check", {
+            signal: AbortSignal.timeout(15000),
+          }),
+        );
+      } finally {
+        await visible;
+      }
+    },
+    retry: false,
     onSuccess: save,
   });
   const install = useMutation({
@@ -293,6 +313,40 @@ export function Updates({ admin }: { admin: boolean }) {
   const pending = data.install_status === "pending";
   const target = data.update_available && data.latest_version;
   const numbered = data.installed_version.includes("-dev.");
+  const busy = check.isPending || check.isPaused;
+  const failed = isError || check.isError || data.status === "unavailable";
+  const recent =
+    check.isSuccess &&
+    data.checked_at != null &&
+    check.variables != null &&
+    Math.abs(data.checked_at - check.variables) <= 1;
+  const feedback = !pending && !check.isIdle;
+  const StatusIcon = busy
+    ? Loader2
+    : failed
+      ? CircleAlert
+      : target
+        ? ArrowUpCircle
+        : recent || data.status !== "checked"
+          ? Clock
+          : CircleCheck;
+  const statusText = pending
+    ? isError
+      ? "Restarting Bookadarr. Reconnecting…"
+      : "Update requested. Waiting for Bookadarr to restart…"
+    : check.isPaused
+      ? "Waiting for a connection…"
+      : busy
+        ? "Checking for updates…"
+        : failed
+          ? "Couldn’t check for updates"
+          : target
+            ? releaseLabel(target) + " is available"
+            : check.isSuccess &&
+                data.status === "checked" &&
+                footerStatus(data) === "Up to date"
+              ? "You’re up to date"
+              : footerStatus(data);
   return (
     <div className="software-updates">
       <div>
@@ -305,19 +359,38 @@ export function Updates({ admin }: { admin: boolean }) {
           <p role="status">Update complete. Bookadarr is back online.</p>
         )}
       </div>
-      <div role="status" aria-live="polite">
-        <strong>
-          {pending
-            ? isError
-              ? "Restarting Bookadarr. Reconnecting…"
-              : "Update requested. Waiting for Bookadarr to restart…"
-            : isError || check.isError
-              ? "Update check unavailable"
-              : target
-                ? releaseLabel(target) + " is available"
-                : footerStatus(data)}
-        </strong>
-        {data.checked_at && (
+      <div className="update-summary">
+        <div
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="update-result"
+          data-feedback={feedback}
+          data-failed={!busy && failed}
+        >
+          {feedback && (
+            <StatusIcon
+              aria-hidden="true"
+              className={busy ? "check-spinner" : ""}
+              size={21}
+            />
+          )}
+          <div>
+            <strong>{statusText}</strong>
+            {feedback && !busy && (
+              <p>
+                {failed
+                  ? "Check your connection and try again in a moment."
+                  : recent
+                    ? "Showing the latest result. Bookadarr checks at most once every 30 seconds."
+                    : data.status === "checked"
+                      ? "Check complete."
+                      : "No update information is available."}
+              </p>
+            )}
+          </div>
+        </div>
+        {!!data.checked_at && !busy && (
           <p className="muted">
             Last check: {new Date(data.checked_at * 1000).toLocaleString()}
           </p>
@@ -355,10 +428,14 @@ export function Updates({ admin }: { admin: boolean }) {
             }
             onClick={() => {
               setConfirm(null);
-              check.mutate();
+              check.mutate(data.checked_at ?? null);
             }}
           >
-            {check.isPending ? "Checking…" : "Check now"}
+            {busy
+              ? "Checking…"
+              : check.isError || data.status === "unavailable"
+                ? "Try again"
+                : "Check now"}
           </button>
           <button className="secondary" onClick={() => setNotes(true)}>
             Release notes

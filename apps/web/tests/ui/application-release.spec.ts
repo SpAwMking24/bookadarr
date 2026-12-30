@@ -7,9 +7,11 @@ test("main builds: manual check and confirmed admin update", async ({
   page,
 }) => {
   let installs = 0;
+  let checks = 0;
   const release = {
     installed_version: "1.1.4-dev.117+c57cf1622614",
     status: "checked",
+    checked_at: 1798642800,
     latest_version: "Build 117",
     update_available: false,
     updater_ready: false,
@@ -33,6 +35,13 @@ test("main builds: manual check and confirmed admin update", async ({
     if (path === "/api/setup/onboarding")
       return route.fulfill({ json: { status: "completed" } });
     if (path === "/api/application/check") {
+      checks++;
+      if (checks === 1) release.checked_at += 60;
+      if (checks <= 2) return route.fulfill({ json: release });
+      if (checks === 3)
+        return route.fulfill({ json: { ...release, status: "unavailable" } });
+      if (checks === 4) return route.abort();
+      release.checked_at += 60;
       release.latest_version = "Build 118";
       release.update_available = true;
     }
@@ -69,6 +78,24 @@ test("main builds: manual check and confirmed admin update", async ({
   if (process.env.STUDIO_DIR)
     await page.screenshot({ path: process.env.STUDIO_DIR + "/25-updates.png" });
   await page.getByRole("button", { name: "Check now" }).click();
+  const feedback = page.locator(".update-result");
+  await expect(feedback).toContainText("Checking for updates");
+  await expect(page.getByRole("button", { name: "Checking…" })).toBeDisabled();
+  await expect(feedback).toContainText("You’re up to date");
+  await expect(feedback).toContainText("Check complete.");
+  if (process.env.CHECK_SHOTS)
+    await page.screenshot({ path: process.env.CHECK_SHOTS + "/current.png" });
+  await page.getByRole("button", { name: "Check now" }).click();
+  await expect(feedback).toContainText("once every 30 seconds");
+  await page.getByRole("button", { name: "Check now" }).click();
+  await expect(feedback).toContainText("Couldn’t check for updates");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(feedback).toContainText("Checking for updates");
+  await expect(feedback).toContainText("Couldn’t check for updates");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(feedback).toContainText("Build 118 is available");
+  expect(checks).toBe(5);
+  expect(installs).toBe(0);
   await expect(chip).toHaveAttribute("data-available", "true");
   if (process.env.STUDIO_DIR)
     await page

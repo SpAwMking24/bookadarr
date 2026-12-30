@@ -16,12 +16,23 @@ version() {
 [[ $(version "$current") =~ ^[0-9]+\.[0-9]+\.[0-9]+-dev\.([1-9][0-9]{0,9})\+[a-f0-9]{12}$ ]] || exit 1
 installed=${BASH_REMATCH[1]}
 watchtower=$(docker image inspect -f '{{.Id}}' nickfedor/watchtower)
-docker exec -u 0 "$app" touch -h /run/bookadarr-updater
+# Create missing markers on a fresh container without following symbolic links.
+mark() {
+  docker exec -u 0 "$app" python -I -c '
+import os, stat, sys
+fd = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+s = os.fstat(fd)
+if not stat.S_ISREG(s.st_mode) or s.st_uid != 0 or s.st_nlink != 1:
+    raise SystemExit(1)
+os.utime(fd, None)
+' "$1"
+}
+mark /run/bookadarr-updater
 docker exec "$app" test -f "$request" || exit 0
 finish() {
   if [[ $(docker inspect -f '{{.Image}}' "$app") == "$current" ]]; then
     docker exec -u 0 "$app" rm -f -- "$request"
-    docker exec -u 0 "$app" touch -h "$failed"
+    mark "$failed"
   fi
 }
 trap finish EXIT

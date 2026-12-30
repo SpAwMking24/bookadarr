@@ -3492,6 +3492,43 @@ summary:focus-visible {
 .software-updates p {
   margin: 4px 0;
 }
+.software-updates .update-summary {
+  width: 100%;
+  min-width: 0;
+}
+.update-result[data-feedback="true"] {
+  --result-color: var(--accent);
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border-inline-start: 3px solid var(--result-color);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--result-color) 11%, transparent);
+}
+.update-result[data-failed="true"] {
+  --result-color: var(--danger, #db6659);
+}
+.update-result svg {
+  flex: none;
+  color: var(--result-color);
+  margin-top: 2px;
+}
+.software-updates .update-result p {
+  margin: 2px 0 0;
+  font-size: 14px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .check-spinner {
+    animation: update-check-spin 850ms linear infinite;
+  }
+}
+@keyframes update-check-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .software-updates .update-actions {
   display: flex;
   align-items: center;

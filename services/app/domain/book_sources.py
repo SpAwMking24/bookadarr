@@ -481,12 +481,14 @@ async def update_unit(identifier, source, token, unit, changes, hits=None, gener
                 )
             }
             query_key = payload["sources"].get(unit, {}).get("query_key", "book")
+            added = False
             for release, reference in hits:
                 key = (release.source, release.indexer_id, release.source_id)
                 if key in existing:
                     row = existing[key]
                     row.query_keys = sorted(set(row.query_keys) | {query_key})
                     continue
+                added = True
                 db.add(
                     SourceResult(
                         owner_id=operation.owner_id,
@@ -499,6 +501,9 @@ async def update_unit(identifier, source, token, unit, changes, hits=None, gener
                         query_keys=[query_key],
                     )
                 )
+            if added and payload.get("command", {}).get("request_id"):
+                payload.pop("wanted_checked", None)
+                await enqueue(db, "acquisition.match-wanted", search_id=str(identifier))
         payload["sources"][unit] = {**payload["sources"].get(unit, {}), **changes}
         refresh_status(operation, payload)
         return True

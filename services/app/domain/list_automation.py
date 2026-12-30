@@ -311,8 +311,6 @@ async def advance_target(db, user, policy, book, target, progress, now, *, serie
                 "Search expired; another search is scheduled",
                 datetime.fromisoformat(progress["next_at"]),
             )
-        if search.status != "completed":
-            return "searching", search.message, next_tick(now)
         existing = await db.scalar(
             select(Operation)
             .where(
@@ -357,12 +355,26 @@ async def advance_target(db, user, policy, book, target, progress, now, *, serie
             **selection_clients(routes, medium),
         )
         try:
+            if search.status != "completed":
+                from app.domain.operations import transaction_lock
+
+                await transaction_lock(db, f"source-search:{search.id}")
+                await db.refresh(search)
+                flagged = search.payload.get("early_pick")
+                search.payload = {**search.payload, "early_pick": True}
+                if not await automatic_selection.has_match(db, user, command):
+                    if not flagged:
+                        search.payload = {
+                            k: v for k, v in search.payload.items() if k != "early_pick"
+                        }
+                    return "searching", search.message, next_tick(now)
             operation = await automatic_selection.begin(
                 db,
                 user,
                 command,
                 f"list-select:{cycle}:{progress['round']}"
                 + (":refined" if progress.get("refined") else ""),
+                replace_active=False,
                 **{authority_key: authority},
             )
         except HTTPException as error:

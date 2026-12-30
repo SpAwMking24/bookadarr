@@ -11,6 +11,52 @@ from app.domain.magazine_torrents import import_pdf, issue_key
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("comics,success", [(False, 1), (True, 2)])
+async def test_wanted_issue_stops_at_first_verified_source(monkeypatch, comics, success):
+    from unittest.mock import AsyncMock
+
+    from app.domain import magazine_torrents as issues
+
+    category = 7030 if comics else 7010
+    name = "Beano" if comics else "Airgun World"
+    sources = [
+        SimpleNamespace(
+            id=n,
+            enabled=True,
+            excluded=False,
+            supports_search=True,
+            protocol="torrent",
+            categories=[category],
+        )
+        for n in range(1, 5)
+    ]
+    visited = []
+
+    async def call(actor, action, query=None, **kwargs):
+        if action == "indexers":
+            return sources, 1
+        visited.append(query.indexer_id)
+        release = SimpleNamespace(
+            title=f"{name} Issue 15",
+            protocol="torrent",
+            seeders=1,
+            size_bytes=10,
+            categories=[category],
+            acquisition_supported=True,
+        )
+        return SimpleNamespace(hits=[SimpleNamespace(reference="test", release=release)]), 1
+
+    monkeypatch.setattr(issues, "background_pause", AsyncMock(return_value=None))
+    monkeypatch.setattr(issues, "prowlarr_call", call)
+    verify = AsyncMock(side_effect=[False] * (success - 1) + [True])
+    found = await issues.search(
+        None, name, 0, 1, comics=comics, wanted="Issue 15", verify_issue=verify
+    )
+    assert found[0][0] == (15, "Issue 15")
+    assert visited == list(range(1, success + 1))
+
+
+@pytest.mark.asyncio
 async def test_saved_issue_finishes_before_search(tmp_path, monkeypatch):
     from uuid import uuid4
 

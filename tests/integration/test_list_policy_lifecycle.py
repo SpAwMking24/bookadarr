@@ -64,7 +64,11 @@ async def test_pause_before_dispatch_and_explicit_resume_reuses_the_original_att
     f = policy_fixture
     await add(client, f)
     saved = await activate(client, f, await preview(client, f, include_work_ids=[f["work"]]))
-    await tick(database, saved)
+    await tick(database, saved, worker=False)
+    async with database() as db:
+        book = await db.scalar(select(ListAcquisitionBook))
+        search_id = UUID(book.progress["audio"]["search_id"])
+    await book_sources.run(search_id, "mam")
     await tick(database, saved, worker=False, force_books=True)
     async with database() as db:
         auto = await db.scalar(select(Operation).where(Operation.kind == automatic_selection.KIND))
@@ -203,11 +207,13 @@ async def test_profile_limits_are_inherited_and_edits_require_a_new_activation(
         "maximum_bytes": 12,
         "blocked_formats": ["flac"],
     }
-    await tick(database, saved)
+    # Edit the profile after results arrive, before the match job can run.
+    await tick(database, saved, worker=False)
     async with database() as db:
         book = await db.scalar(select(ListAcquisitionBook))
         intent = await db.get(AcquisitionIntent, book.intent_id)
         assert intent.specification["download_constraints"]["maximum_bytes"] == 12
+    await book_sources.run(UUID(book.progress["audio"]["search_id"]), "mam")
     await client.put(
         f"/api/acquisition/profiles/{profile['id']}",
         json={"name": "Changed", "expected_generation": 1, "preferences": {"maximum_bytes": 24}},

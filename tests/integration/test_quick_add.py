@@ -326,8 +326,9 @@ async def test_both_skips_owned_ebook_without_requiring_ebook_route(
         assert intent.specification["mode"] == "both"
 
 
+@pytest.mark.parametrize("mode", ["both", "either", "ebook"])
 async def test_both_missing_media_create_independent_automatic_selections(
-    client, database, authorized, catalog, monkeypatch, tmp_path
+    client, database, authorized, catalog, monkeypatch, tmp_path, mode
 ):
     from app.config import get_settings
     from app.db.models import ImportDestination, LibraryAsset
@@ -376,11 +377,48 @@ async def test_both_missing_media_create_independent_automatic_selections(
         },
     )
     assert approved.status_code == 200, approved.text
-    await defaults(client, authorized, desired_media="both", ebook_destination_id=ebook_id)
+    await defaults(client, authorized, desired_media=mode, ebook_destination_id=ebook_id)
     response = await add(client, catalog["work"])
     assert response.status_code == 202, response.text
     identifier = UUID(response.json()["id"])
     await complete_search(database, identifier, authorized)
+    search_id = UUID((await newest(database)).payload["search_id"])
+    await reopen(database, search_id)
+    if mode != "both":
+        async with database() as db, db.begin():
+            search = await db.get(Operation, search_id)
+            search.payload = {**search.payload, "viewed": True}
+            await db.delete(await db.get(Operation, identifier))
+            if mode == "ebook":
+                result = await db.scalar(
+                    select(SourceResult).where(SourceResult.operation_id == search_id)
+                )
+                result.release_snapshot = {
+                    **result.release_snapshot,
+                    "medium": "ebook",
+                    "formats": ["epub"],
+                }
+        await quick_add.adopt_results(search_id)
+        async with database() as db:
+            child = (
+                await db.scalars(
+                    select(Operation).where(Operation.kind == automatic_selection.KIND)
+                )
+            ).one()
+            assert child.payload["command"]["slot"] == mode
+            assert child.payload["command"]["download_when_ready"]
+            assert child.payload["requirements"]["medium"] == (
+                "ebook" if mode == "ebook" else "audio"
+            )
+        return
+    await quick_add.run(identifier)
+    parent = await newest(database)
+    assert parent.payload["slots"]["audio"]["operation_id"]
+    assert "operation_id" not in parent.payload["slots"]["ebook"]
+    async with database() as db, db.begin():
+        search = await db.get(Operation, search_id)
+        search.payload = {**search.payload, "sources": {}}
+        search.status = "completed"
     await quick_add.run(identifier)
     async with database() as db:
         op = await db.get(Operation, identifier)
@@ -788,11 +826,6 @@ async def test_clear_match_downloads_without_waiting_for_a_slow_source(
     search_id = UUID((await newest(database)).payload["search_id"])
     await reopen(database, search_id)
     await quick_add.run(identifier)
-    waiting = await newest(database)
-    assert waiting.payload["early_pick"]["seen"]
-    assert "operation_id" not in waiting.payload["slots"]["audio"]
-    monkeypatch.setattr(quick_add, "EARLY_PICK_GRACE", timedelta(0))
-    await quick_add.run(identifier)
     child = UUID((await newest(database)).payload["slots"]["audio"]["operation_id"])
     await automatic_selection.run(child)
     await quick_add.run(identifier)
@@ -804,7 +837,6 @@ async def test_clear_match_downloads_without_waiting_for_a_slow_source(
 async def test_early_pick_that_falls_through_waits_for_every_source(
     client, database, authorized, catalog, monkeypatch
 ):
-    monkeypatch.setattr(quick_add, "EARLY_PICK_GRACE", timedelta(0))
     await defaults(client, authorized)
     identifier = UUID((await add(client, catalog["work"])).json()["id"])
     await complete_search(database, identifier, authorized)
@@ -937,7 +969,10 @@ async def test_search_opened_from_the_book_page_finishes_a_waiting_request(
     search_id = UUID((await newest(database)).payload["search_id"])
     async with database() as db, db.begin():
         search = await db.get(Operation, search_id)
-        search.payload = {**search.payload, "viewed": viewed}
+        # Unbound book-page searches retain the original Quick Add fallback.
+        command = dict(search.payload["command"])
+        command.pop("request_id", None)
+        search.payload = {**search.payload, "viewed": viewed, "command": command}
     await quick_add.adopt_results(search_id)
     adopted = await newest(database)
     assert (adopted.id != identifier) is viewed
@@ -945,3 +980,75 @@ async def test_search_opened_from_the_book_page_finishes_a_waiting_request(
         assert adopted.payload["search_id"] == str(search_id)
         await quick_add.run(adopted.id)
         assert (await newest(database)).payload["slots"]["audio"]["operation_id"]
+
+
+@pytest.mark.parametrize("mode", ["audio", "both"])
+async def test_bound_wanted_without_quick_receipt_downloads_once(
+    client, database, authorized, catalog, mode
+):
+    await defaults(client, authorized)
+    response = await add(client, catalog["work"], mode)
+    assert response.status_code == 202, response.text
+    identifier = UUID(response.json()["id"])
+    await complete_search(database, identifier, authorized)
+    search_id = UUID((await newest(database)).payload["search_id"])
+    await reopen(database, search_id)
+    async with database() as db, db.begin():
+        search = await db.get(Operation, search_id)
+        search.payload = {**search.payload, "viewed": True}
+        await db.delete(await db.get(Operation, identifier))
+    await quick_add.reconsider_wanted()
+    await quick_add.adopt_results(search_id)
+    async with database() as db:
+        child = (
+            await db.scalars(select(Operation).where(Operation.kind == automatic_selection.KIND))
+        ).one()
+        assert child.payload["command"]["download_when_ready"]
+        assert child.payload["command"]["search_id"] == str(search_id)
+        assert child.payload["command"]["slot"] == "audio"
+    await automatic_selection.run(child.id)
+    await quick_add.reconsider_wanted()
+    async with database() as db:
+        assert await db.scalar(select(func.count()).select_from(DownloadAttempt)) == 1
+
+
+@pytest.mark.parametrize("blocked", ["withdrawn", "pending", "expired", "wrong_owner", "unmatched"])
+async def test_bound_wanted_cannot_bypass_request_or_matching(
+    client, database, authorized, catalog, blocked
+):
+    await defaults(client, authorized)
+    identifier = UUID((await add(client, catalog["work"])).json()["id"])
+    await complete_search(database, identifier, authorized)
+    parent = await newest(database)
+    search_id = UUID(parent.payload["search_id"])
+    async with database() as db, db.begin():
+        search = await db.get(Operation, search_id)
+        search.payload = {**search.payload, "viewed": True}
+        reason = await db.scalar(
+            select(AcquisitionReason).where(
+                AcquisitionReason.intent_id == UUID(parent.payload["intent_id"])
+            )
+        )
+        if blocked == "withdrawn":
+            reason.active = False
+        if blocked == "pending":
+            reason.approval_status = "pending"
+        if blocked == "expired":
+            search.payload = {**search.payload, "expires_at": datetime.now(UTC).isoformat()}
+        if blocked == "wrong_owner":
+            search.payload = {**search.payload, "command": {"request_id": str(uuid4())}}
+        if blocked == "unmatched":
+            result = await db.scalar(
+                select(SourceResult).where(SourceResult.operation_id == search_id)
+            )
+            result.release_snapshot = {
+                **result.release_snapshot,
+                "medium": "ebook",
+                "formats": ["epub"],
+            }
+        await db.delete(await db.get(Operation, identifier))
+    await quick_add.adopt_results(search_id)
+    async with database() as db:
+        assert not await db.scalar(
+            select(Operation.id).where(Operation.kind == automatic_selection.KIND)
+        )

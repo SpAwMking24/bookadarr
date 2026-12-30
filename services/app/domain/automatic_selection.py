@@ -354,6 +354,7 @@ async def begin(
     series_authority=None,
     recovery_selection_id=None,
     excluded_source_ids=None,
+    replace_active=True,
 ):
     if get_settings().recovery_mode:
         raise HTTPException(409, "Automatic selection is paused for recovery")
@@ -421,6 +422,8 @@ async def begin(
     if active:
         await repair(db, active)
         if active.status in {"queued", "running"}:
+            if not replace_active:
+                raise HTTPException(409, "A selection is already running for this target")
             if active.payload["command"] != command:
                 # A newer choice replaces the stale one instead of blocking it.
                 finish(active, "cancelled", "Replaced by a newer choice; no download was started")

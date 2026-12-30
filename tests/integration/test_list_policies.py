@@ -108,6 +108,55 @@ async def tick(database, policy, *, worker=True, force_books=False):
         await list_automation.run(row.operation_id)
 
 
+@pytest.mark.parametrize("paused", [False, True])
+async def test_wanted_list_result_before_slow_source_with_no_quick_add(
+    client, database, policy_fixture, paused
+):
+    from app.domain import automatic_selection, quick_add
+
+    f = policy_fixture
+    saved = await activate(client, f, await preview(client, f))
+    await add(client, f)
+    await tick(database, saved, worker=False)
+    async with database() as db:
+        book = await db.scalar(select(ListAcquisitionBook))
+        search_id = UUID(book.progress["audio"]["search_id"])
+    await book_sources.run(search_id, "mam")
+    async with database() as db, db.begin():
+        search = await db.get(Operation, search_id)
+        search.status = "running"
+        search.payload = {**search.payload, "viewed": True}
+        # The shared fixture also creates an independent manual request.
+        for reason in await db.scalars(
+            select(AcquisitionReason).where(AcquisitionReason.kind == "manual")
+        ):
+            reason.active = False
+        book = await db.scalar(select(ListAcquisitionBook))
+        book.progress = {
+            "audio": {"round": 2, "next_at": (datetime.now(UTC) + timedelta(hours=6)).isoformat()}
+        }
+        if paused:
+            (await db.get(ListAcquisitionPolicy, UUID(saved["id"]))).active = False
+    await quick_add.reconsider_wanted()
+    await quick_add.adopt_results(search_id)
+    async with database() as db:
+        children = list(
+            await db.scalars(select(Operation).where(Operation.kind == automatic_selection.KIND))
+        )
+        if paused:
+            assert not children
+            return
+        assert len(children) == 1
+        child = children[0]
+        assert child.payload["list_authority"]["policy_id"] == saved["id"]
+        assert (await db.scalar(select(ListAcquisitionBook))).progress["audio"][
+            "selection_id"
+        ] == str(child.id)
+    await automatic_selection.run(child.id)
+    async with database() as db:
+        assert await db.scalar(select(func.count()).select_from(DownloadAttempt)) == 1
+
+
 async def test_connected_alternative_serves_list_during_pause(client, database, policy_fixture):
     from app.db.models import SourceConnection
 
@@ -200,7 +249,9 @@ async def test_list_waiting_for_source_budget_matches_without_manual_selection(
     assert target["next_action"] == "none"
     assert target["selection_status"] == "waiting"
     await tick(database, saved, force_books=True)
-    assert (await audio())["selection_status"] == "searching"
+    # A successful result now dispatches on this tick instead of sitting in Searching.
+    assert (await audio())["attempt_id"]
+    assert f["source"]["qbit"].calls.count("submit") == 1
     for _ in range(2):
         await tick(database, saved, force_books=True)
     assert f["source"]["qbit"].calls.count("submit") == 1
@@ -373,8 +424,19 @@ async def test_authority_loss_after_search_cannot_submit(
     f = policy_fixture
     await add(client, f)
     saved = await activate(client, f, await preview(client, f, include_work_ids=[f["work"]]))
-    await tick(database, saved)
-    await tick(database, saved, worker=False, force_books=True)
+    # Run just the search and its new match notification, not the downloader:
+    # a full queue drain now dispatches the result within the same tick.
+    from app.domain import quick_add
+
+    await tick(database, saved, worker=False)
+    async with database() as db:
+        book = await db.scalar(select(ListAcquisitionBook))
+        search_id = UUID(book.progress["audio"]["search_id"])
+    await book_sources.run(search_id, "mam")
+    await quick_add.adopt_results(search_id)
+    async with database() as db:
+        assert (await db.get(ListAcquisitionBook, book.id)).progress["audio"]["selection_id"]
+    assert not f["source"]["qbit"].calls.count("submit")
     if change == "pause":
         response = await client.post(
             f"/api/lists/{f['list']}/acquisition/pause",

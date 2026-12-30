@@ -426,6 +426,13 @@ async def search_book_sources(operation_id: str, source: str) -> None:
     await adopt_results(UUID(operation_id))
 
 
+@tasks.task(name="acquisition.match-wanted", queue="metadata", retry=3)
+async def match_wanted(search_id: str) -> None:
+    from app.domain.quick_add import adopt_results
+
+    await adopt_results(UUID(search_id))
+
+
 @tasks.task(name="lists.sync", queue="lists", retry=ShelfRetryStrategy(max_attempts=5, wait=60))
 async def observe_shelf(operation_id: str) -> None:
     from app.domain.list_subscriptions import run
@@ -605,8 +612,9 @@ async def library_scan(user_id: str) -> None:
 @tasks.periodic(cron="* * * * *")
 @tasks.task(name="acquisition.retry-requests", queue="metadata", retry=3)
 async def retry_requests(timestamp: int) -> None:
-    from app.domain.quick_add import schedule_retries
+    from app.domain.quick_add import reconsider_wanted, schedule_retries
 
+    await reconsider_wanted()
     await schedule_retries()
 
 

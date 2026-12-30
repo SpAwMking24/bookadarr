@@ -119,7 +119,15 @@ async def configuration(db, actor, client_id, *, pending=False):
 
 
 async def search(
-    actor, name, cursor, generation, protocols=("torrent",), *, comics=False, wanted=None
+    actor,
+    name,
+    cursor,
+    generation,
+    protocols=("torrent",),
+    *,
+    comics=False,
+    wanted=None,
+    verify_issue=None,
 ):
     categories = {7000, 7010, 7030} if comics else {7000, 7010}
     if await background_pause():
@@ -146,6 +154,7 @@ async def search(
         if any(s.protocol == p for s in eligible)
     ]
     ordered = preferred + [s for s in eligible if s not in preferred]
+    inspected = 0
     for position, source in enumerate(ordered[:6]):
         if position >= 2 and choices:
             break
@@ -178,7 +187,7 @@ async def search(
                 raise
             failures += 1
             continue
-        for hit in batch.hits:
+        for hit in sorted(batch.hits, key=lambda item: -(item.release.seeders or 0)):
             item = hit.release
             if (
                 not hit.reference
@@ -196,11 +205,30 @@ async def search(
                 and key[0] > cursor
                 and (not cursor or (key[0] >= 1000000) == (cursor >= 1000000))
             ):
+                if wanted and verify_issue:
+                    # Stop only on verified content, not a promising title. Keep
+                    # the original five-inspection cap across all fallback sources.
+                    inspected += 1
+                    try:
+                        if await verify_issue(key, hit):
+                            return [(key, hit)]
+                    except AdapterError as exc:
+                        if exc.indexer_id is not None:
+                            deferred.append(exc)
+                        elif exc.retry_after:
+                            raise
+                    if inspected >= 5:
+                        break
+                    continue
                 choices.append((key, hit))
+        if inspected >= 5:
+            break
     if not choices and deferred:
         raise min(deferred, key=lambda e: e.resume_at)
     if not choices and failures:
         raise HTTPException(502, "Some download sources did not respond.")
+    if inspected and not choices:
+        raise HTTPException(409, "No verified single file matched the issue.")
     choices.sort(key=lambda c: (c[1].release.protocol != "nzb", -(c[1].release.seeders or 0)))
     choices.sort(key=lambda c: c[0][0], reverse=not cursor)
     return choices
@@ -406,6 +434,14 @@ async def from_indexers(uid, lease, name, cursor, route):
         raise HTTPException(409, "Check the default download clients in Settings.")
     client, root, generation = next(iter(available.values()))
     if not pending:
+        verified = None
+
+        async def verify_issue(key, hit):
+            nonlocal verified
+            candidate, _, revision = available[hit.release.protocol]
+            verified = await inspect_hit(actor, candidate, revision, name, key, hit)
+            return verified is not None
+
         choices = await search(
             actor,
             name,
@@ -414,6 +450,7 @@ async def from_indexers(uid, lease, name, cursor, route):
             available,
             comics=route.get("genre") == "Comics",
             wanted=wanted,
+            verify_issue=verify_issue if wanted else None,
         )
         history = {i["title"]: i for i in route.get("issues", [])}
         for (_, title), _hit in choices:
@@ -449,7 +486,7 @@ async def from_indexers(uid, lease, name, cursor, route):
                 break
             client, root, generation = available[hit.release.protocol]
             try:
-                result = await inspect_hit(actor, client, generation, name, key, hit)
+                result = verified or await inspect_hit(actor, client, generation, name, key, hit)
             except AdapterError as exc:
                 if exc.indexer_id is not None:
                     deferred.append(exc)

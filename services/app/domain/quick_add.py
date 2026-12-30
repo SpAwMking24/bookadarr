@@ -15,9 +15,12 @@ from app.db.models import (
     AcquisitionReason,
     AcquisitionReservation,
     AcquisitionTarget,
+    ListAcquisitionBook,
+    ListAcquisitionPolicy,
     MonitoredRelease,
     Operation,
     SourceConnection,
+    SourceResult,
     User,
 )
 from app.db.session import session_factory
@@ -34,6 +37,7 @@ from app.domain.operations import transaction_lock
 from app.domain.release_dates import release_facts, search_allowed
 from app.domain.release_monitor import sync_monitor
 from app.domain.release_profiles import ProfileSnapshot
+from app.domain.request_scope import SCOPE_FIELDS
 from app.domain.work_graph import canonical_work
 from app.jobs.queue import enqueue
 
@@ -41,8 +45,6 @@ KIND = "acquisition.quick-add"
 # Raise when release matching improves, so stalled requests are tried again once.
 MATCH_RULES = 6
 WINDOW = timedelta(hours=1)
-# Other sources get this long to offer something better once a clear match is found.
-EARLY_PICK_GRACE = timedelta(seconds=45)
 RETRY_DELAYS = (
     timedelta(hours=1),
     timedelta(hours=6),
@@ -317,18 +319,23 @@ async def run(identifier):
             if datetime.fromisoformat(payload["expires_at"]) <= datetime.now(UTC):
                 raise HTTPException(409, "Quick add timed out; check Downloads before retrying")
             search_id = UUID(payload["search_id"])
+            # Match the order used by result adoption and list controllers.
+            intent = await db.get(AcquisitionIntent, UUID(payload["intent_id"]))
+            await acquisition.acquisition_lock(db, intent.work_id)
             # Source workers update the same search while it is running.
             await transaction_lock(db, f"source-search:{search_id}")
             search, changed = await book_sources.refresh_search(db, search_id, user.id)
             if changed:
                 raise HTTPException(409, "Book details changed; search sources again")
             early = search.status != "completed"
-            if not early or await _early_pick(db, user, payload, search):
-                intent = await db.get(AcquisitionIntent, UUID(payload["intent_id"]))
+            ready = await _early_pick(db, user, payload, search) if early else set()
+            if not early or ready:
                 spec = acquisition.RequestSpec.model_validate(intent.specification)
                 routes = automatic_routes.AutomaticRoutes.model_validate(payload["routes"])
                 for slot, progress in payload["slots"].items():
                     if progress.get("done"):
+                        continue
+                    if early and slot not in ready:
                         continue
                     try:
                         async with db.begin_nested():
@@ -354,6 +361,7 @@ async def run(identifier):
                                     ),
                                     f"quick-select:{operation.id}:{slot}:{source_key}"
                                     + (":early" if early else ""),
+                                    replace_active=False,
                                 )
                                 if early:
                                     progress["early"] = True
@@ -368,7 +376,7 @@ async def run(identifier):
                                 progress.pop("operation_id")
                                 progress.pop("early")
                                 progress["message"] = "Searching"
-                                payload["early_pick"] = {"state": "off"}
+                                progress["wait_for_completion"] = True
                             elif child.status in automatic_selection.TERMINAL:
                                 plan = payload.setdefault(
                                     "source_plan",
@@ -496,7 +504,7 @@ async def run(identifier):
         operation.payload = payload
         if operation.status in {"queued", "running"}:
             operation.job_id = await enqueue(
-                db, KIND, schedule_in={"seconds": 3}, operation_id=str(identifier)
+                db, KIND, schedule_in={"seconds": 15}, operation_id=str(identifier)
             )
 
 
@@ -506,7 +514,7 @@ async def _pending_slots(db, user, payload, search):
     spec = acquisition.RequestSpec.model_validate(intent.specification)
     routes = automatic_routes.AutomaticRoutes.model_validate(payload["routes"])
     for slot, progress in payload["slots"].items():
-        if progress.get("done"):
+        if progress.get("done") or progress.get("wait_for_completion"):
             continue
         medium = spec.preferred_medium if slot == "either" else slot
         yield automatic_selection.AutomaticSelectionInput(
@@ -519,34 +527,23 @@ async def _pending_slots(db, user, payload, search):
 
 
 async def _early_pick(db, user, payload, search):
-    """Stop waiting for slow sources once every wanted format has had a match for a while."""
-    early = payload.get("early_pick") or {}
-    if early.get("state") == "off":
-        return False
-    if early.get("state") == "on":
-        return True
+    """One ready format need not wait for a different format or a slow source."""
     flagged = bool(search.payload.get("early_pick"))
     search.payload = {**search.payload, "early_pick": True}
-    matched = True
-    try:
-        async for body in _pending_slots(db, user, payload, search):
-            if not await automatic_selection.has_match(db, user, body):
-                matched = False
-                break
-    except HTTPException:
-        matched = False
-    now = datetime.now(UTC)
-    if matched:
-        seen = datetime.fromisoformat(early["seen"]) if early.get("seen") else now
-        if now - seen >= EARLY_PICK_GRACE:
-            payload["early_pick"] = {"state": "on"}
-            return True
-        payload["early_pick"] = {"seen": seen.isoformat()}
-    else:
-        payload.pop("early_pick", None)
-    if not flagged:
+    ready = set()
+    async for body in _pending_slots(db, user, payload, search):
+        progress = payload["slots"][body.slot]
+        if progress.get("operation_id"):
+            ready.add(body.slot)
+            continue
+        try:
+            if await automatic_selection.has_match(db, user, body):
+                ready.add(body.slot)
+        except HTTPException:
+            continue
+    if not ready and not flagged:
         search.payload = {k: v for k, v in search.payload.items() if k != "early_pick"}
-    return False
+    return ready
 
 
 def _latest_unfinished(*conditions):
@@ -660,14 +657,288 @@ async def _retry(db, previous, key, *, search=None, resume=None, alternatives=No
         approval_dispatch.reset(token)
 
 
+async def reconsider_wanted():
+    """Drain pre-update and interrupted result batches without new network searches."""
+    if get_settings().recovery_mode:
+        return
+    async with session_factory()() as db:
+        ids = list(
+            await db.scalars(
+                select(Operation.id)
+                .where(
+                    Operation.kind == "sources.search",
+                    Operation.status.in_(["running", "completed"]),
+                    Operation.payload["command"]["request_id"].astext.is_not(None),
+                    ~Operation.payload.has_key("wanted_checked"),
+                    exists().where(
+                        SourceResult.operation_id == Operation.id,
+                        SourceResult.expires_at > datetime.now(UTC),
+                    ),
+                )
+                .order_by(Operation.created_at.desc(), Operation.id)
+                .limit(20)
+            )
+        )
+    for identifier in ids:
+        await adopt_results(identifier)
+
+
+async def _list_context(db, search, intent_id):
+    """Take the list lock before the work and search locks, as the list worker does."""
+    from app.domain import list_automation, list_policies
+    from app.domain.list_requests import owner_context
+
+    rows = await db.execute(
+        select(ListAcquisitionPolicy, ListAcquisitionBook)
+        .join(ListAcquisitionBook, ListAcquisitionBook.policy_id == ListAcquisitionPolicy.id)
+        .where(
+            ListAcquisitionPolicy.owner_id == search.owner_id,
+            ListAcquisitionPolicy.active.is_(True),
+            ListAcquisitionPolicy.configuration["mode"].astext == "automatic",
+            ListAcquisitionBook.generation == ListAcquisitionPolicy.generation,
+            ListAcquisitionBook.intent_id == intent_id,
+            ListAcquisitionBook.state.not_in(["baseline", "removed"]),
+        )
+        .order_by(ListAcquisitionPolicy.id)
+    )
+    for policy, book in rows:
+        if not policy.list_id or book.progress.get("series_request_id"):
+            continue
+        # A held book can have lost its search pointer. Recover only searches
+        # belonging to this exact list activation or the reader's bound search.
+        cycle = f"list-search:{book.id}:{policy.generation}:{book.progress.get('activation', 1)}:"
+        if not search.payload.get("viewed") and not search.idempotency_key.startswith(cycle):
+            continue
+        if not await db.scalar(
+            select(AcquisitionReason.id)
+            .where(
+                AcquisitionReason.intent_id == intent_id,
+                AcquisitionReason.active.is_(True),
+                AcquisitionReason.approval_status == "approved",
+                AcquisitionReason.kind == "list",
+                AcquisitionReason.reference == list_policies.reason_reference(policy),
+            )
+            .limit(1)
+        ):
+            continue
+        _, user = await owner_context(db, search.owner_id, policy.list_id)
+        authority = list_automation.proof(policy, book)
+        await list_policies.require_authority(db, user.id, authority, intent_id=intent_id)
+        config = policy.configuration
+        if (
+            await list_policies.configuration(
+                db, user, policy.list_id, list_automation.configuration_input(config)
+            )
+            != config
+        ):
+            return None
+        return policy, book, authority
+    return None
+
+
+async def _adopt_bound(db, search, intent_id, listing):
+    """Only an approved, still wanted request can authorise unattended selection."""
+    from app.domain.permissions import download_authorization, require_download_allowed
+
+    intent = await db.get(AcquisitionIntent, intent_id)
+    if not intent or intent.owner_id != search.owner_id:
+        return
+    work = await acquisition.acquisition_lock(db, intent.work_id)
+    if str(work.id) != search.payload["work"]["id"]:
+        return
+    active = await db.scalar(
+        select(Operation)
+        .where(
+            Operation.kind == KIND,
+            Operation.owner_id == intent.owner_id,
+            Operation.payload["intent_id"].astext == str(intent_id),
+            Operation.status.in_(["queued", "running"]),
+        )
+        .limit(1)
+    )
+    if active and active.payload.get("search_id") == str(search.id):
+        # Wake the existing controller, never create a second polling loop.
+        await db.execute(
+            text(
+                "UPDATE book_queue.procrastinate_jobs SET scheduled_at=now() "
+                "WHERE id=:job AND status='todo' AND scheduled_at > now()"
+            ),
+            {"job": active.job_id},
+        )
+        return
+    if not listing and (
+        not intent.release_policy
+        or search.idempotency_key.startswith("list-search:")
+        or not (search.payload.get("viewed") or search.idempotency_key.startswith("quick-search:"))
+    ):
+        return
+    if not listing and not await db.scalar(
+        select(AcquisitionReason.id)
+        .where(
+            AcquisitionReason.intent_id == intent.id,
+            AcquisitionReason.active.is_(True),
+            AcquisitionReason.approval_status == "approved",
+            AcquisitionReason.kind == "manual",
+        )
+        .limit(1)
+    ):
+        return
+    user = await db.get(User, intent.owner_id)
+    if not user or not user.active or user.role == "viewer":
+        return
+    spec = acquisition.RequestSpec.model_validate(intent.specification)
+    day, _, coming = release_facts(work.metadata_fields)
+    if spec.upgrade_from or not search_allowed(day, datetime.now(UTC).date(), coming_soon=coming):
+        return
+    if listing:
+        policy, book, authority = listing
+        config = policy.configuration
+        profile = ProfileSnapshot.model_validate(config["profile"])
+        automatic_routes.permitted(user)
+    else:
+        await require_download_allowed(db, user, intent)
+        profile = ProfileSnapshot.model_validate(intent.release_policy)
+    # Destination and media scope come from the live reservation and approved
+    # route. Never adopt a search that relaxed the other release preferences.
+    observed = ProfileSnapshot.model_validate(search.payload["profile"])
+    scope = set(SCOPE_FIELDS.values())
+    if (observed.id, observed.generation) != (profile.id, profile.generation) or (
+        observed.preferences.model_dump(exclude=scope)
+        != profile.preferences.model_dump(exclude=scope)
+    ):
+        return
+    grant = download_authorization.set(None if listing else spec)
+    try:
+        await acquisition.evaluate(db, user, intent)
+        await db.flush()
+        targets = list(
+            await db.scalars(
+                select(AcquisitionTarget).where(AcquisitionTarget.intent_id == intent_id)
+            )
+        )
+        pending, _ = await _search_targets(db, targets)
+        slots = [
+            (
+                t.slot,
+                (await db.get(AcquisitionReservation, t.reservation_id)).requirements["medium"],
+            )
+            for t in pending
+        ]
+        for slot, medium in slots:
+            if search.payload.get("medium", "all") not in ("all", medium):
+                continue
+            try:
+                async with db.begin_nested():
+                    route_spec = spec.model_copy(update={"mode": medium})
+                    if listing:
+                        routes = automatic_routes.AutomaticRoutes.model_validate(
+                            {
+                                k: config[k]
+                                for k in automatic_routes.AutomaticRoutes.model_fields
+                                if k in config
+                            }
+                        )
+                    else:
+                        routes, _ = await automatic_routes.inherit(
+                            db, user, route_spec, profile, automatic_routes.AutomaticRoutes()
+                        )
+                        await automatic_routes.resolve(
+                            db,
+                            user,
+                            route_spec,
+                            routes.downloader_id,
+                            routes.downloader_generation,
+                            routes.routes,
+                        )
+                    body = automatic_selection.AutomaticSelectionInput(
+                        intent_id=intent.id,
+                        slot=slot,
+                        search_id=search.id,
+                        **automatic_routes.selection_clients(routes, medium),
+                        download_when_ready=True,
+                    )
+                    search.payload = {**search.payload, "early_pick": True}
+                    if not await automatic_selection.has_match(db, user, body):
+                        raise HTTPException(409, "No eligible match yet")
+                    child = await automatic_selection.begin(
+                        db,
+                        user,
+                        body,
+                        f"wanted:{intent_id}:{search.id}:{slot}",
+                        list_authority=authority if listing else None,
+                        replace_active=False,
+                    )
+                    if listing and child.status in {"queued", "running"}:
+                        progress = deepcopy(book.progress)
+                        state = progress.setdefault(slot, {})
+                        state.pop("next_at", None)
+                        state.setdefault("round", 1)
+                        state.update(
+                            search_id=str(search.id),
+                            selection_id=str(child.id),
+                            policy_revision=policy.revision,
+                        )
+                        book.progress = progress
+                        book.state, book.message = "selecting", child.message
+                        book.next_check_at = datetime.now(UTC)
+            except HTTPException:
+                await db.refresh(search)
+                await db.refresh(intent)
+                if listing:
+                    await db.refresh(book)
+                    await db.refresh(policy)
+                continue
+    finally:
+        download_authorization.reset(grant)
+
+
 async def adopt_results(search_id):
     """A search opened from the book page can finish a request that is still waiting."""
     if get_settings().recovery_mode:
         return
     async with session_factory()() as db, db.begin():
+        initial = await db.get(Operation, search_id)
+        if not initial or initial.kind != "sources.search" or initial.payload.get("wanted_checked"):
+            return
+        bound = initial.payload.get("command", {}).get("request_id")
+        listing = None
+        if bound:
+            if not await db.scalar(
+                select(SourceResult.id)
+                .where(
+                    SourceResult.operation_id == search_id,
+                    SourceResult.owner_id == initial.owner_id,
+                    SourceResult.expires_at > datetime.now(UTC),
+                )
+                .limit(1)
+            ):
+                return
+            try:
+                listing = await _list_context(db, initial, UUID(bound))
+            except HTTPException:
+                return
+            intent = await db.get(AcquisitionIntent, UUID(bound))
+            if intent and intent.owner_id == initial.owner_id:
+                await acquisition.acquisition_lock(db, intent.work_id)
         await transaction_lock(db, f"source-search:{search_id}")
-        search = await db.get(Operation, search_id)
-        if not search or search.payload.get("viewed") is not True:
+        search = await db.get(Operation, search_id, populate_existing=True)
+        if not search or search.kind != "sources.search":
+            return
+        request_id = search.payload.get("command", {}).get("request_id")
+        if request_id:
+            if search.payload.get("wanted_checked") or search.status not in {
+                "running",
+                "completed",
+            }:
+                return
+            try:
+                async with db.begin_nested():
+                    await _adopt_bound(db, search, UUID(request_id), listing)
+            except HTTPException:
+                await db.refresh(search)
+            search.payload = {**search.payload, "wanted_checked": True}
+            return
+        if search.payload.get("viewed") is not True:
             return
         for previous in list(
             await db.scalars(

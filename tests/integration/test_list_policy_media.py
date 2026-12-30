@@ -75,6 +75,41 @@ async def media_routes(client, database, policy_fixture, catalog, tmp_path, monk
     return f
 
 
+async def test_held_combined_list_recovers_cached_audio_after_search_pointer_cleared(
+    client, database, media_routes
+):
+    from app.db.models import Operation
+    from app.domain import automatic_selection, quick_add
+    from app.jobs.queue import get_queue
+
+    f = media_routes
+    f["config"]["specification"] = {"mode": "both"}
+    await add(client, f)
+    saved = await activate(client, f, await preview(client, f, include_work_ids=[f["work"]]))
+    await tick(database, saved, worker=False)
+    async with database() as db:
+        book = await db.scalar(select(ListAcquisitionBook))
+        search_id = UUID(book.progress["audio"]["search_id"])
+    await book_sources.run(search_id, "mam")
+    async with database() as db, db.begin():
+        book = await db.scalar(select(ListAcquisitionBook))
+        book.state = "held"
+        book.progress = {**book.progress, "audio": {"round": 2, "search_id": None}}
+        assert not await db.scalar(select(Operation.id).where(Operation.kind == quick_add.KIND))
+    await quick_add.reconsider_wanted()
+    await quick_add.reconsider_wanted()
+    async with database() as db:
+        child = (
+            await db.scalars(select(Operation).where(Operation.kind == automatic_selection.KIND))
+        ).one()
+        assert child.payload["command"]["slot"] == "audio"
+        assert child.payload["command"]["search_id"] == str(search_id)
+        assert child.payload["list_authority"]["policy_id"] == saved["id"]
+    await get_queue().run_worker_async(wait=False, concurrency=1)
+    assert f["source"]["qbit"].calls.count("submit") == 1
+    assert len(f["calls"]) == 1
+
+
 @pytest.mark.parametrize("mode", ["both", "either"])
 async def test_owned_ebook_keeps_work_owned_and_only_both_requests_missing_audio(
     client, database, catalog, media_routes, mode

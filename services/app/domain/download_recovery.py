@@ -71,7 +71,43 @@ def policy_for(config, selection):
     return config.sources.get(indexer, config.sources.get(source, config.defaults))
 
 
-def observe(health, state, policy, now):
+def public_default(config, selection):
+    frozen = selection.frozen
+    return (
+        frozen["release"]["source"] != "mam"
+        and frozen["descriptor"].get("private") is False
+        and not frozen.get("selected_paths")
+        and policy_for(config, selection) is config.defaults
+        and config.defaults.stall_hours == 24
+        and config.defaults.cleanup == "leave"
+    )
+
+
+def dry_swarm(health, state, now):
+    """Only count consecutive, verified, idle observations in the same phase."""
+    phase = getattr(state, "state", None)
+    progress = getattr(state, "progress", None)
+    if not (
+        phase in {"metaDL", "stalledDL"}
+        and state.association_verified
+        and not state.completed
+        and not getattr(state, "reported_complete", False)
+        and progress is not None
+        and progress < 0.95
+        and getattr(state, "download_speed", None) == 0
+        and getattr(state, "seeders", None) == 0
+        and getattr(state, "swarm_seeds", None) == 0
+    ):
+        return {}, None
+    minutes = 15 if phase == "metaDL" else 30
+    if not health or health["phase"] != phase or health["progress"] != progress:
+        health = {"phase": phase, "progress": progress, "since": now.isoformat()}
+    if now - datetime.fromisoformat(health["since"]) >= timedelta(minutes=minutes):
+        return health, f"No seeders for {minutes} minutes"
+    return health, None
+
+
+def observe(health, state, policy, now, *, fast=False):
     """Only verified observations advance clocks; uncertainty breaks continuity."""
     health = dict(health or {})
     if not state or not state.association_verified:
@@ -102,6 +138,13 @@ def observe(health, state, policy, now):
     }
     if paused:
         return {}, None
+    previous = health.pop("dry_swarm", None)
+    if fast and policy.stall_hours and policy.cleanup == "leave":
+        dry, reason = dry_swarm(previous, state, now)
+        if dry:
+            health["dry_swarm"] = dry
+        if reason:
+            return health, reason
     failure = bool(getattr(state, "failed", False)) or state.state in {
         "error",
         "missingFiles",
@@ -115,7 +158,7 @@ def observe(health, state, policy, now):
             return health, "Downloader reported " + state.state
     else:
         health.pop("error_since", None)
-    if current is None or current != health.get("progress"):
+    if current is None or current != health.get("progress") or getattr(state, "download_speed", 0):
         health["progress_since"] = now.isoformat()
         # A peer can supply pieces even when no complete copy is connected.
         health.pop("zero_seeders_since", None)

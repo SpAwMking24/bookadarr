@@ -192,9 +192,11 @@ async def test_default_usenet_history_and_import(
     assert (await client.post(follow + "/issues/" + other["id"])).status_code == 204
 
 
-@pytest.mark.parametrize("genre", [None, "Magazines", "Comics"])
+@pytest.mark.parametrize(
+    "genre,replace", [(None, False), (None, True), ("Magazines", False), ("Comics", False)]
+)
 async def test_prowlarr_to_qbit_then_shared_shelf(
-    client, admin, database, monkeypatch, tmp_path, genre
+    client, admin, database, monkeypatch, tmp_path, genre, replace
 ):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
@@ -350,11 +352,54 @@ async def test_prowlarr_to_qbit_then_shared_shelf(
     assert (await tick())["error"]
     assert not magazines.shelf()
     state.tags = {tag}
+    if not genre:
+        from datetime import timedelta
+
+        from sqlalchemy import select
+
+        stalled = state.model_copy(
+            update=dict(
+                state="stalledDL",
+                completed=False,
+                progress=0,
+                seeders=0,
+                swarm_seeds=0,
+                download_speed=0,
+            )
+        )
+        find.return_value = [stalled]
+        assert "Downloading" in (await tick())["status"]
+        async with database() as db, db.begin():
+            sub = await db.scalar(select(MagazineSubscription))
+            pending = sub.torrent["pending"]
+            dry = {**pending["dry"], "since": (datetime.now(UTC) - timedelta(hours=1)).isoformat()}
+            sub.torrent = {**sub.torrent, "pending": {**pending, "dry": dry}}
+        if replace:
+            alternate = "Example Monthly Dec 2025.pdf"
+            info = lt.bdecode(data)
+            info[b"info"][b"name"] = alternate.encode()
+            data = lt.bencode(info)
+            find.side_effect = [[stalled], []]
+            submit.side_effect = None
+            assert "Queued" in (await tick())["status"]
+            assert submit.await_count == 2
+            assert submit.await_args.kwargs["attempt_tag"] != tag
+            find.side_effect = None
+            state.tags = {submit.await_args.kwargs["attempt_tag"]}
+            state.external_id = state.infohash_v1 = find.await_args.kwargs["torrent_hash"]
+            assert state.external_id != digest
+            state.files[0].relative_path = alternate
+            (source / alternate).write_bytes(pdf)
+        else:
+            # Same artifact under another listing: follow the original.
+            assert "No verified" in (await tick())["error"]
+            assert submit.await_count == 1
+        find.return_value = [state]
     assert (await tick())["status"] == "Saved · 2025-12"
     assert (magazines.ROOT / "Example Monthly" / "2025-12.pdf").read_bytes() == pdf
     assert (source / filename).read_bytes() == pdf
     assert (await tick())["status"] == "Watching for new issues"
-    assert submit.await_count == 1
+    assert submit.await_count == 1 + replace
     assert (await client.delete(path)).status_code == 204
 
 

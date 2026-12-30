@@ -18,6 +18,57 @@ def state(**changes):
     )
 
 
+@pytest.mark.parametrize("phase,minutes", [("metaDL", 15), ("stalledDL", 30)])
+def test_fast_recovery_requires_continuous_dry_swarm(phase, minutes):
+    now = datetime.now(UTC)
+    item = state(swarm_seeds=0, download_speed=0)
+    item.state = phase
+
+    def check(health, elapsed, **changes):
+        snapshot = SimpleNamespace(**{**vars(item), **changes})
+        return observe(
+            health, snapshot, RecoveryPolicy(), now + timedelta(minutes=elapsed), fast=True
+        )
+
+    health, reason = check(None, 0)
+    assert not reason and not check(health, minutes - 1)[1]
+    assert check(health, minutes)[1] == f"No seeders for {minutes} minutes"
+    for change in (
+        dict(swarm_seeds=1),
+        dict(swarm_seeds=None),
+        dict(seeders=1),
+        dict(download_speed=10),
+        dict(download_speed=None),
+        dict(progress=0.21),
+        dict(progress=0.99),
+        dict(completed=True),
+        dict(association_verified=False),
+        dict(state="queuedDL"),
+        dict(state="pausedDL"),
+        dict(state="downloading"),
+    ):
+        reset, reason = check(health, minutes, **change)
+        assert not reason and not check(reset, minutes + 1)[1]
+
+
+def test_only_default_public_unmodified_transfers_use_short_timer():
+    from app.domain.download_recovery import public_default
+
+    config = RecoveryConfiguration()
+    selection = SimpleNamespace(
+        frozen={
+            "release": {"source": "prowlarr", "indexer_id": 7},
+            "descriptor": {"private": False},
+        }
+    )
+    assert public_default(config, selection)
+    config.sources["prowlarr:7"] = RecoveryPolicy(stall_hours=48)
+    assert not public_default(config, selection)
+    config.sources.clear()
+    selection.frozen["descriptor"]["private"] = True
+    assert not public_default(config, selection)
+
+
 def test_stall_clock_is_durable_and_uncertainty_resets_it():
     now = datetime.now(UTC)
     policy = RecoveryPolicy(stall_hours=24)

@@ -199,7 +199,7 @@ async def search(
                 not hit.reference
                 or not item.acquisition_supported
                 or item.protocol != source.protocol
-                or (item.protocol == "torrent" and item.seeders == 0)
+                or (item.protocol == "torrent" and not item.seeders)
                 or (item.size_bytes or 0) > magazines.LIMIT
                 or (item.categories and not categories.intersection(item.categories))
             ):
@@ -292,6 +292,8 @@ async def inspect_hit(actor, client, generation, name, key, hit):
         return None
     return data, dict(
         hashes=hashes,
+        private=descriptor.private,
+        indexer_id=getattr(hit.release, "indexer_id", None),
         path=file.path,
         size=file.size_bytes,
         number=key[0],
@@ -446,7 +448,13 @@ async def advance(uid, lease, name, cursor, route):
             if exc.status_code != 502:
                 raise
     if pending:
-        return await from_indexers(uid, lease, name, cursor, route)
+        result = await from_indexers(uid, lease, name, cursor, route)
+        if not route.get("_replace"):
+            return result
+        # Keep following the old transfer unless a different verified copy
+        # is journalled. Do not advance the subscription or rotate its queue.
+        alternate = {k: v for k, v in route.items() if k not in {"pending", "_replace"}}
+        return await from_indexers(uid, lease, name, cursor, alternate, replacing=pending)
     missing = None
     try:
         result = await from_indexers(uid, lease, name, cursor, route)
@@ -472,10 +480,10 @@ async def advance(uid, lease, name, cursor, route):
     return result
 
 
-async def from_indexers(uid, lease, name, cursor, route):
+async def from_indexers(uid, lease, name, cursor, route, *, replacing=None):
     actor = UUID(route["actor"])
     pending = route.get("pending")
-    wanted = route.get("wanted")
+    wanted = replacing["title"] if replacing else route.get("wanted")
     clients = route.get("clients")
     if clients is None:
         clients = {"torrent": route.get("client")}
@@ -505,6 +513,18 @@ async def from_indexers(uid, lease, name, cursor, route):
             nonlocal verified
             candidate, _, revision = available[hit.release.protocol]
             verified = await inspect_hit(actor, candidate, revision, name, key, hit)
+            if verified and replacing:
+                excluded = [*replacing.get("excluded", []), *replacing["hashes"]]
+                paths = [*replacing.get("excluded_paths", []), replacing["path"].casefold()]
+                if (
+                    set(verified[1].get("hashes", [])).intersection(excluded)
+                    or verified[1].get("path", "").casefold() in paths
+                ):
+                    verified = None
+                else:
+                    verified[1]["excluded"] = excluded
+                    verified[1]["excluded_paths"] = paths
+                    verified[1]["replacements"] = replacing.get("replacements", 0) + 1
             return verified is not None
 
         choices = await search(
@@ -609,6 +629,8 @@ async def from_indexers(uid, lease, name, cursor, route):
             pending["endpoint"] = endpoint
             async with session_factory()() as db, db.begin():
                 row = await active(db, uid, lease)
+                if replacing and (row.torrent.get("pending") or {}).get("tag") != replacing["tag"]:
+                    raise HTTPException(409, "The issue changed during search.")
                 current, path, source = await configuration(db, actor, client_id)
                 if (
                     current.credential_generation != client.credential_generation
@@ -645,6 +667,33 @@ async def from_indexers(uid, lease, name, cursor, route):
         if getattr(state, "failed", False):
             raise HTTPException(409, "Download failed. Check the job in your download client.")
         if not state.completed:
+            if client.kind == "qbittorrent" and pending.get("private") is False:
+                from app.domain import download_recovery as recovery
+
+                now = datetime.now(UTC)
+                async with session_factory()() as db, db.begin():
+                    row = await active(db, uid, lease)
+                    current = row.torrent.get("pending") or {}
+                    if current.get("tag") != pending["tag"]:
+                        raise HTTPException(409, "The issue changed during observation.")
+                    config = await recovery.configuration(db)
+                    policy = config.defaults
+                    dry, reason = recovery.dry_swarm(
+                        None if row.last_error else current.get("dry"), state, now
+                    )
+                    evidence = {"dry": dry}
+                    if (
+                        reason
+                        and policy.enabled
+                        and policy.stall_hours == 24
+                        and policy.cleanup == "leave"
+                        and "prowlarr" not in config.sources
+                        and f"prowlarr:{pending.get('indexer_id')}" not in config.sources
+                        and pending.get("replacements", 0) < 3
+                    ):
+                        route["_replace"] = True
+                        evidence["dry"] = {}
+                    row.torrent = {**row.torrent, "pending": {**current, **evidence}}
             progress = f" · {state.progress:.0%}" if hasattr(state, "progress") else ""
             return f"{pending['title']} · Downloading{progress}", cursor, 0
         if client.kind != "qbittorrent":

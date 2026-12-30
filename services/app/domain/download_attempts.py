@@ -550,7 +550,8 @@ def transfer_stage(selection, state):
 async def finish_observation(db, attempt, selection, state):
     from app.domain import download_recovery
 
-    policy = download_recovery.policy_for(await download_recovery.configuration(db), selection)
+    config = await download_recovery.configuration(db)
+    policy = download_recovery.policy_for(config, selection)
     stopped_failure = bool(state and (getattr(state, "failed", False) or state.state == "failed"))
     if state and getattr(state, "peer_refusal", False) and policy.enabled:
         release = selection.frozen.get("release") or {}
@@ -564,7 +565,11 @@ async def finish_observation(db, attempt, selection, state):
                 await capacity.release_slot(db, attempt)
             return
     health, failure = download_recovery.observe(
-        attempt.recovery_observation, state, policy, datetime.now(UTC)
+        attempt.recovery_observation,
+        state,
+        policy,
+        datetime.now(UTC),
+        fast=download_recovery.public_default(config, selection),
     )
     attempt.recovery_observation = health
     # SAB preserves native status labels (Failed/Aborted) and exposes the

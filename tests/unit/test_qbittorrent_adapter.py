@@ -654,6 +654,9 @@ async def test_directory_listing_reads_the_path_qbittorrent_sees():
 
 
 def test_transfer_metrics_are_optional_and_unknown_eta_is_not_a_countdown():
+    for count, expected in [(0, 0), (5, 5), (-1, None), (None, None)]:
+        observed = parse_state(row(num_seeds=0, num_complete=count), properties(), files())
+        assert observed.seeders == 0 and observed.swarm_seeds == expected
     observed = parse_state(row(dlspeed=1048576, eta=120), properties(), files())
     assert observed.download_speed == 1048576 and observed.eta_seconds == 120
     observed = parse_state(row(dlspeed=0, eta=8640000), properties(), files())

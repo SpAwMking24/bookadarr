@@ -251,6 +251,7 @@ async def check(identifier):
                     "downloading",
                     "forcedDL",
                     "stalledDL",
+                    "metaDL",
                     "uploading",
                     "forcedUP",
                     "stalledUP",
@@ -295,9 +296,14 @@ async def check(identifier):
             # monitored between searches. Preserve the replacement cap and consent.
             now = datetime.now(UTC)
             rounds = int(row.evidence.get("stall_round", 0))
-            policy = download_recovery.policy_for(
-                await download_recovery.configuration(db), selection
-            )
+            config = await download_recovery.configuration(db)
+            policy = download_recovery.policy_for(config, selection)
+            interval = policy.stall_hours
+            if (
+                download_recovery.public_default(config, selection)
+                and download_recovery.dry_swarm(None, observed, now)[0]
+            ):
+                interval = 1
             row.evidence = {**row.evidence, "observed_stall": now.isoformat()}
             attempt.observation = observed.model_dump(mode="json")
             if (
@@ -313,7 +319,7 @@ async def check(identifier):
                 < datetime.fromisoformat(
                     row.evidence.get("stall_retry", row.created_at.isoformat())
                 )
-                + timedelta(hours=max(1, policy.stall_hours) * 2**rounds)
+                + timedelta(hours=max(1, interval) * 2**rounds)
             ):
                 return
             row.evidence = {

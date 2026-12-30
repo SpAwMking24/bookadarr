@@ -145,6 +145,7 @@ class QbitState(DownloadState):
     all_files_selected: bool
     reported_complete: bool = False
     seeders: int | None = Field(default=None, ge=0)
+    swarm_seeds: int | None = Field(default=None, ge=0)
 
     @property
     def identities(self) -> set[str]:
@@ -265,6 +266,7 @@ def parse_state(row: dict, properties: dict, files: list) -> QbitState:
             download_speed=optional_metric(row.get("dlspeed")),
             eta_seconds=optional_metric(row.get("eta"), maximum=8640000),
             seeders=integer(row["num_seeds"]) if "num_seeds" in row else None,
+            swarm_seeds=optional_metric(row.get("num_complete")),
             total_bytes=total,
             all_files_selected=all_selected,
         )

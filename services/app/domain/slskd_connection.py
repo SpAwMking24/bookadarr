@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.adapters.contracts import AdapterError, FailureKind
 from app.adapters.slskd import SEARCH_BUDGET_SECONDS, SEARCH_CALL_TIMEOUT, SlskdClient
-from app.db.models import AuditEvent, Integration, SourceConnection
+from app.db.models import AuditEvent, Integration, RateLimit, SourceConnection
 from app.db.session import session_factory
 from app.domain.downloaders import SETTINGS_LOCK, remember_download_root
 from app.domain.operations import transaction_lock
@@ -104,18 +104,22 @@ async def save(db, admin, body):
 
 
 async def test_connection(user_id):
-    token = uuid4()
+    # A read-only application/options probe must not borrow a live search lease.
+    key = "connections:slskd:probe"
     async with session_factory()() as db, db.begin():
         await transaction_lock(db, SETTINGS_LOCK)
         await transaction_lock(db, "source:slskd")
         await check_actor(db, user_id, admin=True)
         source = await db.get(SourceConnection, "slskd")
         client_row = await integration(db)
-        if not source or not client_row or not source.enabled:
+        if not source or not client_row or not source.enabled or not client_row.enabled:
             raise HTTPException(409, "Save and enable Soulseek before testing it")
         now = datetime.now(UTC)
-        if source.lease_until and source.lease_until > now:
-            raise AdapterError(FailureKind.RATE_LIMIT, "A Soulseek test is running.", retry_after=2)
+        claim = await db.get(RateLimit, key)
+        if claim and claim.resets_at > now:
+            raise AdapterError(
+                FailureKind.RATE_LIMIT, "A connection check is already running.", retry_after=2
+            )
         if source.next_request_at and source.next_request_at > now:
             raise AdapterError(
                 FailureKind.RATE_LIMIT,
@@ -126,8 +130,12 @@ async def test_connection(user_id):
         api_key = decrypt_secrets(source.encrypted_secrets).get("api_key")
         if not api_key:
             raise HTTPException(422, "Enter an API key when connecting slskd")
-        source.lease_token = token
-        source.lease_until = now + timedelta(seconds=LEASE_SECONDS)
+        deadline = now + timedelta(seconds=LEASE_SECONDS)
+        if claim:
+            claim.resets_at = deadline
+        else:
+            db.add(RateLimit(key=key, count=1, resets_at=deadline))
+        identity = (client_row.id, client_row.credential_generation)
         source.next_request_at = now + timedelta(seconds=TEST_INTERVAL)
     failure = None
     observed = None
@@ -143,23 +151,34 @@ async def test_connection(user_id):
         await transaction_lock(db, "source:slskd")
         source = await db.get(SourceConnection, "slskd")
         client_row = await integration(db)
-        if not source or not client_row or source.lease_token != token:
+        claim = await db.get(RateLimit, key)
+        if not source or not client_row or not claim or claim.resets_at != deadline:
             raise HTTPException(409, "A newer Soulseek test superseded this result")
-        source.lease_token, source.lease_until = None, None
-        changed = source.generation != generation or not source.enabled
+        claim.resets_at = datetime.now(UTC)
+        changed = (
+            source.generation != generation
+            or not source.enabled
+            or not client_row.enabled
+            or identity != (client_row.id, client_row.credential_generation)
+        )
         status = failure.kind.value if failure else "connected"
         if not changed:
-            source.last_checked_at = client_row.last_checked_at = datetime.now(UTC)
-            source.status = client_row.status = status
-            source.last_error = client_row.last_error = str(failure) if failure else None
+            client_row.last_checked_at = datetime.now(UTC)
+            client_row.status = status
+            client_row.last_error = str(failure) if failure else None
+            if not source.last_checked_at or source.last_checked_at <= now:
+                source.last_checked_at = client_row.last_checked_at
+                source.status, source.last_error = status, client_row.last_error
+                if not failure:
+                    source.last_success_at = client_row.last_checked_at
             if not failure and observed:
-                source.last_success_at = client_row.last_success_at = datetime.now(UTC)
+                client_row.last_success_at = client_row.last_checked_at
                 client_row.capabilities = {
                     "protocols": ["soulseek"],
                     "version": observed["version"],
                 }
                 await remember_download_root(db, client_row, observed["download_root"])
-        if failure:
+        if failure and not changed:
             source.next_request_at = datetime.now(UTC) + timedelta(
                 seconds=max(60, failure.retry_after or 0)
             )

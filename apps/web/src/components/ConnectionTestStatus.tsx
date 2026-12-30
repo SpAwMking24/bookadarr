@@ -1,4 +1,9 @@
 import { CircleCheck } from "lucide-react";
+import { ApiError } from "../api/client";
+
+export function checkDeferred(error?: Error | null) {
+  return error instanceof ApiError && error.status === 429;
+}
 
 type ConnectionTestStatusProps = {
   configured: boolean;
@@ -21,18 +26,21 @@ export default function ConnectionTestStatus({
     ? "disabled"
     : isPending
       ? "pending"
-      : error
-        ? "failed"
-        : connected
-          ? "connected"
-          : configured && status === "untested"
-            ? "saved"
-            : configured
-              ? "attention"
-              : "not-saved";
+      : checkDeferred(error)
+        ? "waiting"
+        : error
+          ? "failed"
+          : connected
+            ? "connected"
+            : configured && status === "untested"
+              ? "saved"
+              : configured
+                ? "attention"
+                : "not-saved";
   const label = {
     disabled: "Disabled",
     pending: "Testing…",
+    waiting: "Check deferred",
     failed: "Test failed",
     connected: "Saved & connected",
     saved: "Saved · not tested",
@@ -43,17 +51,21 @@ export default function ConnectionTestStatus({
     ? "Enable this connection to test it."
     : isPending
       ? "Checking the saved connection."
-      : error
-        ? "Saved credentials were kept."
-        : connected && lastSuccessAt
-          ? `Verified ${new Date(lastSuccessAt).toLocaleString()}`
-          : connected
-            ? "Connection verified successfully."
-            : configured && status === "untested"
-              ? "Test the saved connection to verify access."
-              : configured
-                ? "Review the error, then test again."
-                : "Save this connection before testing.";
+      : checkDeferred(error)
+        ? "Another check is running or a retry delay applies. Saved settings are unchanged."
+        : error
+          ? "Saved credentials were kept."
+          : connected && lastSuccessAt
+            ? `Verified ${new Date(lastSuccessAt).toLocaleString()}`
+            : connected
+              ? "Connection verified successfully."
+              : configured && status === "untested"
+                ? "Test the saved connection to verify access."
+                : status === "stale"
+                  ? "Verification overdue. Bookadarr will check again automatically."
+                  : configured
+                    ? "Review the error, then test again."
+                    : "Save this connection before testing.";
 
   return (
     <span

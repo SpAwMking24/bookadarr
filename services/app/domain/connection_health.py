@@ -118,7 +118,7 @@ async def recheck():
 async def run(*, only_issues=False):
     from app.config import get_settings
     from app.domain.audiobookbay_network import abb_call
-    from app.domain.downloaders import DOWNLOAD_KINDS, test_connection
+    from app.domain.downloaders import TRANSFER_KINDS, test_connection
     from app.domain.prowlarr_network import prowlarr_call
     from app.domain.slskd_connection import test_connection as test_slskd
     from app.domain.source_network import source_call
@@ -145,7 +145,7 @@ async def run(*, only_issues=False):
                     Integration.enabled.is_(True),
                     Integration.deleted_at.is_(None),
                     Integration.owner_id.is_(None),
-                    Integration.kind.in_(DOWNLOAD_KINDS),
+                    Integration.kind.in_(TRANSFER_KINDS),
                 )
             )
         ).all()
@@ -163,6 +163,15 @@ async def run(*, only_issues=False):
                 logger.warning("Connection health check failed (%s)", type(error).__name__)
 
     async def source_check(row):
+        if row.key == "slskd":
+            # Searches refresh only the source, never the download folder check.
+            pair = next((c for c in clients if c.kind == "slskd"), None)
+            if pair and any(
+                connection_status(item) != "connected" if only_issues else due(item, now)
+                for item in (row, pair)
+            ):
+                await test_slskd(admin_id)
+            return
         if (
             only_issues
             and connection_status(row) == "connected"
@@ -181,14 +190,13 @@ async def run(*, only_issues=False):
                 await prowlarr_call(admin_id, "test", expected_generation=row.generation)
             elif row.key == "audiobookbay":
                 await abb_call(admin_id, "test", expected_generation=row.generation)
-            elif row.key == "slskd":
-                await test_slskd(admin_id)
 
     await asyncio.gather(
         *(guarded(lambda row=row: source_check(row)) for row in sources if row.key in SOURCE_NAMES),
         *(
             guarded(lambda row=row: test_connection(admin_id, row.id))
             for row in clients
+            if row.kind != "slskd"
             if (connection_status(row) != "connected" if only_issues else due(row, now))
         ),
     )

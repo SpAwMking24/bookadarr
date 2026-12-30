@@ -627,6 +627,11 @@ function Shell({ auth }: { auth: Auth }) {
             </Suspense>
           )}
           <main id="main" className="main-content">
+            {online &&
+              auth.user.role === "admin" &&
+              ["/requests", "/settings"].includes(location.pathname) && (
+                <ConnectionHealth inline />
+              )}
             <Notice error={logout.error} />
             <Notice error={listsRefresh.error} />
             {listPath && (listsRefresh.busy || listsRefresh.message) && (

@@ -20,9 +20,15 @@ export function useDownloadQueue(
   status: RequestFilter,
   poll?: "fast" | "slow",
 ) {
-  const { data: counts } = useQuery({
-    queryKey: ["requests", "counts"],
-    queryFn: async () => result(await api.GET("/api/requests/counts")),
+  const preview = poll !== "slow";
+  const { data: counts, dataUpdatedAt } = useQuery({
+    queryKey: ["requests", "counts", preview],
+    queryFn: async () =>
+      result(
+        await api.GET("/api/requests/counts", {
+          params: { query: { preview } },
+        }),
+      ),
     refetchInterval: poll ? (poll === "fast" ? 15000 : 60000) : false,
     retry: false,
   });
@@ -45,5 +51,9 @@ export function useDownloadQueue(
     (counts?.[key] ?? 0) +
     all.filter((item) => key === "active" || issueGroup(item.state) === key)
       .length;
-  return { issues, countFor };
+  return {
+    issues,
+    countFor,
+    preview: Date.now() - dataUpdatedAt < 30_000 ? counts?.preview : undefined,
+  };
 }

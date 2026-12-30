@@ -49,6 +49,33 @@ async def connect(client):
     return response.json()
 
 
+async def test_busy_search_does_not_mask_overdue_download_check(client, admin, database, slskd):
+    from datetime import UTC, datetime, timedelta
+    from uuid import uuid4
+
+    from app.domain import connection_health
+
+    saved = await connect(client)
+    url = "/api/health/connections"
+    assert (await client.post("/api/sources/slskd/connection/test")).status_code == 200
+    token = uuid4()
+    async with database() as db, db.begin():
+        src = await db.get(SourceConnection, "slskd")
+        src.lease_token = token
+        src.lease_until = datetime.now(UTC) + timedelta(minutes=1)
+        row = await db.get(Integration, UUID(saved["downloader_id"]))
+        row.last_checked_at = datetime.now(UTC) - timedelta(hours=1)
+    snapshot = (await client.get(url)).json()
+    assert snapshot["issues"] == 1
+    assert snapshot["connections"][-1]["status"] == "stale"
+    assert snapshot["connections"][-1]["settings_url"] == "/settings#downloaders"
+    await connection_health.run(only_issues=True)
+    assert (await client.get(url)).json()["issues"] == 0
+    assert slskd[0]["calls"] == 2
+    async with database() as db:
+        assert (await db.get(SourceConnection, "slskd")).lease_token == token
+
+
 async def test_enable_toggle_preserves_source_and_downloader_configuration(
     client, admin, database, slskd
 ):

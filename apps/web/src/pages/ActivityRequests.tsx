@@ -191,7 +191,7 @@ export default function ActivityRequests({
   const cache = useQueryClient();
   const [selectedGroup, setGroup] = useState<QueueGroup>();
   const group = status === "open" ? selectedGroup : undefined;
-  const { issues, countFor } = useDownloadQueue(!!admin, status);
+  const { issues, countFor, preview } = useDownloadQueue(!!admin, status);
   const {
     requests,
     visible: books,
@@ -249,7 +249,25 @@ export default function ActivityRequests({
       ? [{ request, targets }]
       : [];
   });
-  const rows = visible.length + magazines.length;
+  const quick =
+    requests.isPending &&
+    status === "open" &&
+    !q &&
+    sort === "newest" &&
+    !columns.state
+      ? (preview ?? [])
+          .filter(
+            (item) =>
+              (!group || item.group === group) &&
+              matches(item.title, item.created_at) &&
+              (!columns.format ||
+                mediumLabel(item.mode) === columns.format ||
+                (item.mode === "both" &&
+                  ["Ebook", "Audiobook"].includes(columns.format))),
+          )
+          .slice(0, 10)
+      : [];
+  const rows = visible.length + magazines.length + quick.length;
   const refresh = async () => {
     await Promise.all(
       [
@@ -355,7 +373,12 @@ export default function ActivityRequests({
           requests.error || withdraw.error || decide.error || transfer.error
         }
       />
-      {requests.isPending && <ContentSkeleton />}
+      {requests.isPending && !rows && !group && <ContentSkeleton />}
+      {requests.isPending && (group || rows > 0) && (
+        <span role="status" className="muted">
+          Updating download details…
+        </span>
+      )}
       {requests.error && (
         <button
           type="button"
@@ -365,7 +388,7 @@ export default function ActivityRequests({
           Retry requests
         </button>
       )}
-      {requests.data && (
+      {(requests.data || (requests.isPending && rows > 0)) && (
         <>
           <span className="requests-count sr-only" role="status" hidden={!rows}>
             {requestCountLabel(
@@ -458,6 +481,30 @@ export default function ActivityRequests({
               {magazines.length > 0 && (
                 <MagazineRows items={magazines} date={shortDate} />
               )}
+              {quick.length > 0 && (
+                <tbody aria-label="Matching downloads" aria-busy="true">
+                  {quick.map((item) => (
+                    <tr className="request-ledger-row" key={item.id}>
+                      <td>
+                        <div className="request-row-identity">
+                          <h2>{item.title}</h2>
+                        </div>
+                      </td>
+                      <td>
+                        {item.mode === "both"
+                          ? "Ebook & Audiobook"
+                          : mediumLabel(item.mode)}
+                      </td>
+                      <td className="request-added">
+                        {shortDate(item.created_at)}
+                      </td>
+                      <td>
+                        {item.group[0].toUpperCase() + item.group.slice(1)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              )}
               {visible.map(({ request, targets }) => (
                 <RequestCard
                   targets={targets}
@@ -490,7 +537,7 @@ export default function ActivityRequests({
               {decide.data.download_message}
             </p>
           )}
-          <InfiniteScroll query={requests} />
+          {requests.data && <InfiniteScroll query={requests} />}
         </>
       )}
     </section>

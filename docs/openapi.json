@@ -12266,13 +12266,35 @@
         ],
         "summary": "Request Counts",
         "operationId": "request_counts_api_requests_counts_get",
+        "parameters": [
+          {
+            "name": "preview",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Preview"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RequestCounts"
+                  "$ref": "#/components/schemas/QueueSnapshot"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -37903,7 +37925,42 @@
         ],
         "title": "ReportInput"
       },
-      "RequestCounts": {
+      "QueuePreview": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "group": {
+            "type": "string",
+            "title": "Group"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "mode",
+          "group"
+        ],
+        "title": "QueuePreview"
+      },
+      "QueueSnapshot": {
         "properties": {
           "pending": {
             "type": "integer",
@@ -37944,10 +38001,24 @@
             "type": "integer",
             "title": "Active",
             "default": 0
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/QueuePreview"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview"
           }
         },
         "type": "object",
-        "title": "RequestCounts"
+        "title": "QueueSnapshot"
       },
       "RequestInput": {
         "properties": {

@@ -8,6 +8,7 @@ import { Link } from "react-router-dom";
 import { Loading, Notice } from "../components";
 import ConnectionTestStatus, {
   SavedSecretIndicator,
+  checkDeferred,
 } from "../components/ConnectionTestStatus";
 
 type Connection = components["schemas"]["SlskdConnectionView"];
@@ -71,9 +72,10 @@ export function SlskdConnectionForm({
       <p>
         <SettingHelp label="Soulseek connection">
           slskd is both the search source and the downloader. Soulseek login
-          stays in slskd. Bookadarr uses a read-write API key, reads the download
-          folder, and checks whether Bookadarr can access the same path. If the
-          paths differ, configure the folder mapping under Download clients.
+          stays in slskd. Bookadarr uses a read-write API key, reads the
+          download folder, and checks whether Bookadarr can access the same
+          path. If the paths differ, configure the folder mapping under Download
+          clients.
         </SettingHelp>
       </p>
       <label>
@@ -153,7 +155,12 @@ export function SlskdConnectionForm({
           error={test.error}
         />
       </div>
-      <Notice error={save.error || (value.enabled ? test.error : null)} />
+      <Notice
+        error={
+          save.error ||
+          (value.enabled && !checkDeferred(test.error) ? test.error : null)
+        }
+      />
       {value.download_root && (
         <div className="slskd-folder-status">
           <p>

@@ -13164,8 +13164,27 @@ export interface components {
        */
       require_approval: boolean;
     };
-    /** RequestCounts */
-    RequestCounts: {
+    /** QueuePreview */
+    QueuePreview: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Title */
+      title: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Mode */
+      mode: string;
+      /** Group */
+      group: string;
+    };
+    /** QueueSnapshot */
+    QueueSnapshot: {
       /**
        * Pending
        * @default 0
@@ -13206,6 +13225,8 @@ export interface components {
        * @default 0
        */
       active: number;
+      /** Preview */
+      preview?: components["schemas"]["QueuePreview"][] | null;
     };
     /** RequestInput */
     RequestInput: {
@@ -23279,7 +23300,9 @@ export interface operations {
   };
   request_counts_api_requests_counts_get: {
     parameters: {
-      query?: never;
+      query?: {
+        preview?: boolean;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -23292,7 +23315,16 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["RequestCounts"];
+          "application/json": components["schemas"]["QueueSnapshot"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

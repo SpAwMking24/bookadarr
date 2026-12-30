@@ -15,7 +15,11 @@ async def age_connections(database):
     async with database() as db, db.begin():
         for model in (Integration, SourceConnection):
             await db.execute(
-                update(model).values(last_checked_at=datetime.now(UTC) - timedelta(minutes=6))
+                update(model).values(
+                    last_checked_at=datetime.now(UTC)
+                    - connection_health.CHECK_INTERVAL
+                    - timedelta(seconds=1)
+                )
             )
         await db.execute(update(Integration).values(next_sync_at=None))
         await db.execute(update(SourceConnection).values(next_request_at=None, blocked_until=None))
@@ -67,7 +71,9 @@ async def test_stale_disabled_deleted_and_missing_session(
     await connection_health.run()
     async with database() as db, db.begin():
         mam = await db.get(SourceConnection, "mam")
-        mam.last_checked_at = datetime.now(UTC) - timedelta(minutes=11)
+        mam.last_checked_at = (
+            datetime.now(UTC) - connection_health.STALE_AFTER - timedelta(seconds=1)
+        )
         dl = await db.get(Integration, UUID(downloader["id"]))
         dl.enabled = False
     snapshot = (await client.get("/api/health/connections")).json()

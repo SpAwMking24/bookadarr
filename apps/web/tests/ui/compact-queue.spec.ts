@@ -2,6 +2,68 @@ import { expect, test } from "../fixtures";
 
 test.use({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } });
 
+test("filters show matching previews before slow detail responses", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const preview = ["waiting", "review"].map((group) => ({
+    id: group,
+    group,
+    title: group === "waiting" ? "First sample" : "Second sample",
+    created_at: "2026-12-28T12:00:00Z",
+    mode: "audio",
+  }));
+  await page.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    let json: unknown = [];
+    if (url.pathname === "/api/auth/me")
+      json = {
+        user: {
+          id: "reader",
+          role: "admin",
+          display_name: "Reader",
+          onboarding_status: "complete",
+          permissions: [],
+        },
+        csrf_token: "test",
+      };
+    if (url.pathname === "/api/setup/onboarding")
+      json = { status: "completed" };
+    if (url.pathname === "/api/requests/counts")
+      json = {
+        active: 2,
+        waiting: 1,
+        review: 1,
+        preview: url.searchParams.get("preview") === "true" ? preview : [],
+      };
+    if (url.pathname === "/api/requests") {
+      if (url.searchParams.has("queue")) await pending;
+      json = { items: [], total: 0, offset: 0 };
+    }
+    await route.fulfill({ json });
+  });
+  await page.goto("/requests");
+  const tabs = page.getByRole("group", { name: "Filter download queue" });
+  const matches = page.getByLabel("Matching downloads");
+  try {
+    await tabs.getByRole("button", { name: "Waiting 1" }).click();
+    await expect(matches).toHaveText(/First sample/, { timeout: 1000 });
+    await expect(matches).not.toContainText("Second sample");
+    await tabs.getByRole("button", { name: "Review 1" }).click();
+    await expect(matches).toContainText("Second sample", { timeout: 1000 });
+    await expect(matches).not.toContainText("First sample");
+  } finally {
+    release();
+  }
+  await expect(matches).toHaveCount(0);
+  await expect(
+    page.getByText("No downloads match these filters."),
+  ).toBeVisible();
+});
+
 test("queue counters filter all pages and restore the right cover for each issue", async ({
   page,
 }) => {

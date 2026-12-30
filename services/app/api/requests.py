@@ -908,7 +908,7 @@ async def _projected_page(db, user, listing, counted, order, status, offset, lim
     exhausted = False
     while len(kept) < limit and cursor - offset < _FILTER_SCAN_LIMIT:
         remaining = _FILTER_SCAN_LIMIT - (cursor - offset)
-        batch_limit = min(20, remaining)
+        batch_limit = min(20, remaining, limit - len(kept))
         rows = (await db.scalars(listing.order_by(*order).offset(cursor).limit(batch_limit))).all()
         if not rows:
             exhausted = True
@@ -1389,15 +1389,56 @@ class RequestCounts(BaseModel):
     active: int = 0
 
 
-@router.get("/counts", response_model=RequestCounts)
-async def request_counts(user: CurrentUser, db: Database):
-    groups = await _queue_members(user, db)
-    return RequestCounts(
+class QueuePreview(BaseModel):
+    id: UUID
+    title: str
+    created_at: datetime
+    mode: str
+    group: str
+
+
+class QueueSnapshot(RequestCounts):
+    preview: list[QueuePreview] | None = None
+
+
+@router.get("/counts", response_model=QueueSnapshot, response_model_exclude_none=True)
+async def request_counts(user: CurrentUser, db: Database, preview: bool = False):
+    from app.domain.visibility import visible_work
+
+    preview = preview and user.role != "viewer"
+    groups = await _queue_members(user, db, newest=preview)
+    snapshot = QueueSnapshot(
         active=sum(map(len, groups.values())), **{key: len(ids) for key, ids in groups.items()}
     )
+    if preview:
+        # One bounded query for all tabs. Never attach action permissions or private details.
+        selected = {uid: key for key, ids in groups.items() for uid in ids[:10]}
+        snapshot.preview = []
+        if selected:
+            rows = await db.execute(
+                select(
+                    AcquisitionIntent.id,
+                    Work.title,
+                    AcquisitionIntent.created_at,
+                    AcquisitionIntent.specification["mode"].astext,
+                )
+                .join(Work, Work.id == AcquisitionIntent.work_id)
+                .where(
+                    AcquisitionIntent.id.in_(selected),
+                    visible_work(user),
+                    Work.redirect_to.is_(None),
+                )
+                .order_by(AcquisitionIntent.created_at.desc(), AcquisitionIntent.id)
+            )
+            snapshot.preview = [
+                QueuePreview(id=uid, title=title, created_at=added, mode=mode, group=selected[uid])
+                for uid, title, added, mode in rows
+                if mode
+            ]
+    return snapshot
 
 
-async def _queue_members(user, db):
+async def _queue_members(user, db, *, newest=False):
     # Count requests once, independently of pagination, without projecting every card.
     pending = exists(_active_reasons(AcquisitionReason.approval_status == "pending"))
     partial = _partial_collection_review()
@@ -1452,6 +1493,8 @@ async def _queue_members(user, db):
     if not has(user, MANAGE_REQUESTS):
         statement = statement.where(AcquisitionIntent.owner_id == user.id)
     statement = statement.where(or_(unfinished, pending, partial))
+    if newest:
+        statement = statement.order_by(AcquisitionIntent.created_at.desc(), AcquisitionIntent.id)
     # Fetch only active search markers, not result lists, file manifests or cards.
     searches = select(
         Operation.payload["command"]["request_id"].astext,

@@ -4,7 +4,11 @@ import { Link } from "react-router-dom";
 import { api, result } from "../api/client";
 import "./connection-health.css";
 
-export default function ConnectionHealth() {
+export default function ConnectionHealth({
+  inline = false,
+}: {
+  inline?: boolean;
+}) {
   const health = useQuery({
     queryKey: ["connection-health"],
     queryFn: async () => {
@@ -22,8 +26,24 @@ export default function ConnectionHealth() {
     health.data?.connections?.filter(
       (connection) => connection.status !== "connected",
     ) ?? [];
-  if (!health.isError && (health.data?.rechecking || issues.length === 0))
-    return null;
+  if (inline) {
+    const downloads = issues.filter(
+      (item) => item.settings_url === "/settings#downloaders",
+    );
+    if (!downloads.length) return null;
+    return (
+      <div role="status" className="download-health-warning">
+        {downloads.map((item) => (
+          <div key={item.key}>
+            <strong>{item.name}: </strong>
+            {item.message}
+          </div>
+        ))}
+        <Link to="/settings#downloaders">Review download settings</Link>
+      </div>
+    );
+  }
+  if (!health.isError && issues.length === 0) return null;
   const label = health.isError
     ? "Connection status unavailable"
     : `${issues.length} connection ${issues.length === 1 ? "issue" : "issues"}`;

@@ -298,6 +298,10 @@ async def test_approver_status_follows_the_requesters_library(client, admin, cat
 async def test_request_counts_are_scoped_and_include_pending_work(client, admin, catalog):
     saved = (await request(client, body(catalog, "audio")))["request"]
     counts = (await client.get("/api/requests/counts")).json()
+    preview = (await client.get("/api/requests/counts?preview=true")).json()["preview"]
+    assert [(item["id"], item["group"], item["title"]) for item in preview] == [
+        (saved["id"], "waiting", saved["work_title"])
+    ]
     assert counts == {
         "pending": 0,
         "downloading": 0,

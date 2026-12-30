@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "../fixtures";
 
+test.use({ serviceWorkers: "block" });
+
 const checked = "2026-09-24T19:00:00Z";
 async function setup(
   page: Page,
@@ -102,7 +104,7 @@ test("top bar explains connection failures and links to settings", async ({
   expect(state.rechecks).toBe(1);
   const warningBox = await warning.boundingBox();
   const addBox = await page
-    .getByRole("button", { name: "Add list", exact: true })
+    .getByRole("button", { name: "Change profile picture", exact: true })
     .boundingBox();
   expect(addBox!.x - (warningBox!.x + warningBox!.width)).toBeLessThan(20);
   expect(addBox!.x).toBeGreaterThan(warningBox!.x);
@@ -146,6 +148,9 @@ test("polling clears recovered issues and reports an unavailable health API", as
   page,
 }) => {
   const state = await setup(page);
+  await expect(page.locator(".download-health-warning")).toContainText(
+    "Connection check is overdue",
+  );
   await expect(
     page.getByLabel("3 connection issues", { exact: true }),
   ).toBeVisible();
@@ -154,15 +159,20 @@ test("polling clears recovered issues and reports an unavailable health API", as
     status: "connected",
     message: "Connection verified.",
   }));
-  await page.clock.fastForward(31_000);
+  await page.clock.fastForward(61_000);
+  await expect(page.locator(".download-health-warning")).toHaveCount(0);
   await expect(page.locator(".connection-health")).toHaveCount(0);
   state.fail = true;
-  await page.clock.fastForward(31_000);
+  const failed = page.waitForResponse("**/api/health/connections");
+  await page.clock.fastForward(61_000);
+  expect((await failed).status()).toBe(503);
   await page.clock.runFor(2_000);
   await expect(
     page.getByLabel("Connection status unavailable", { exact: true }),
   ).toBeVisible();
   state.fail = false;
-  await page.clock.fastForward(31_000);
+  const recovered = page.waitForResponse("**/api/health/connections");
+  await page.clock.runFor(61_000);
+  expect((await recovered).status()).toBe(200);
   await expect(page.locator(".connection-health")).toHaveCount(0);
 });

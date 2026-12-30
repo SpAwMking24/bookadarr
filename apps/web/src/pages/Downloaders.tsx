@@ -13,7 +13,9 @@ import {
 import SlskdSettings from "./SlskdSettings";
 import MountedFolderBrowser from "../components/MountedFolderBrowser";
 import BookDialog from "../components/BookDialog";
-import ConnectionTestStatus from "../components/ConnectionTestStatus";
+import ConnectionTestStatus, {
+  checkDeferred,
+} from "../components/ConnectionTestStatus";
 import "./downloaders.css";
 import SettingHelp from "../components/SettingHelp";
 import { useId, useState } from "react";
@@ -287,13 +289,15 @@ export default function Downloaders({
                     <span className="status">Disabled</span>
                   )}
                 </div>
-                {connection.enabled && (testError || connection.last_error) && (
-                  <div role="alert" className="notice error">
-                    <strong>Connection saved. Test unsuccessful.</strong>
-                    <p>{testError?.message || connection.last_error}</p>
-                    <p>Check the address and credentials, then test again.</p>
-                  </div>
-                )}
+                {connection.enabled &&
+                  !checkDeferred(testError) &&
+                  (testError || connection.last_error) && (
+                    <div role="alert" className="notice error">
+                      <strong>Connection saved. Test unsuccessful.</strong>
+                      <p>{testError?.message || connection.last_error}</p>
+                      <p>Check the address and credentials, then test again.</p>
+                    </div>
+                  )}
                 <dl className="downloader-facts">
                   <div>
                     <dt>Version</dt>

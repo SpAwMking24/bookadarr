@@ -6,8 +6,8 @@ import { usePagedQuery } from "./usePagedQuery";
 
 type Request = components["schemas"]["RequestView"];
 export type QueueGroup = Exclude<
-  keyof components["schemas"]["RequestCounts"],
-  "active"
+  keyof components["schemas"]["QueueSnapshot"],
+  "active" | "preview"
 >;
 
 function inProgress(request: Request) {
@@ -49,7 +49,7 @@ export function useRequestBoard(
       query.state.data?.pages.some((page) => page.items.some(inProgress))
         ? 3000
         : 15000,
-    staleTime: 0,
+    staleTime: 3000,
     gcTime: 10 * 60_000,
     retry: false,
     initial: 0,

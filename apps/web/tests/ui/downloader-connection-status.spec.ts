@@ -140,6 +140,20 @@ test("save automatically tests, retains failed settings, and retests edits", asy
   ).not.toBeVisible();
   expect(creates).toBe(1);
   expect(tests).toBe(2);
+  await page.route("**/api/downloaders/*/test", (route) =>
+    route.fulfill({ status: 429, json: { detail: "A check is running." } }),
+  );
+  await page
+    .getByRole("button", { name: "Test connection", exact: true })
+    .click();
+  await expect(page.getByLabel("Connection test status")).toContainText(
+    "Check deferred",
+  );
+  await expect(
+    page.getByText(
+      /Test failed|Test unsuccessful|Check the address and credentials/,
+    ),
+  ).toHaveCount(0);
 });
 
 test("advanced mappings browse local volumes, save translations, and fit mobile", async ({

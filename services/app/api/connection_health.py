@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.api.dependencies import CurrentUser, Database
 from app.db.models import Integration, SourceConnection
 from app.domain.connection_health import SOURCE_NAMES, connection_status, proxy_snapshot
-from app.domain.downloaders import DOWNLOAD_KINDS
+from app.domain.downloaders import TRANSFER_KINDS
 from app.security import decrypt_secrets
 
 router = APIRouter(prefix="/health", tags=["health"])
@@ -98,7 +98,7 @@ async def connections(user: CurrentUser, db: Database):
                 Integration.enabled.is_(True),
                 Integration.deleted_at.is_(None),
                 Integration.owner_id.is_(None),
-                Integration.kind.in_(DOWNLOAD_KINDS),
+                Integration.kind.in_(TRANSFER_KINDS),
             )
             .order_by(Integration.name, Integration.id)
         )
@@ -108,9 +108,11 @@ async def connections(user: CurrentUser, db: Database):
         items.append(
             ConnectionHealthItem(
                 key=str(row.id),
-                name=row.name if admin else "Download client",
+                name=row.name if admin and row.kind != "slskd" else "Download client",
                 status=status,
-                message=message_for(status),
+                message="Download check overdue. Bookadarr will check again automatically."
+                if status == "stale"
+                else message_for(status),
                 checked_at=row.last_checked_at,
                 settings_url="/settings#downloaders" if admin else None,
             )

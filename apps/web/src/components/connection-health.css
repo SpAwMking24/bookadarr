@@ -1,3 +1,10 @@
+.download-health-warning {
+  border-inline-start: 3px solid var(--warning, #e9b65c);
+  background: color-mix(in srgb, var(--warning, #e9b65c) 10%, transparent);
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  line-height: 1.5;
+}
 .topbar:has(.connection-health) {
   position: relative;
 }

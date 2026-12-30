@@ -70,6 +70,7 @@ for (const access of [true, false])
             popular: (url.searchParams.get("category") ? [1, 2, 3] : [1]).map(
               (n) => ({
                 title: "Ocean talk",
+                author: "Ocean Radio",
                 feed_url: "https://example.org/feed" + n,
                 artwork_url: art(n),
               }),
@@ -123,6 +124,57 @@ for (const access of [true, false])
           .getByRole("button", { name: "Grid", exact: true })
           .click();
         await expect(mixCard).toHaveAttribute("data-card-layout", "Grid");
+        await mix.getByRole("heading", { name: "Your mix" }).click();
+        const layout = await page.evaluate(() => {
+          const root = document.documentElement;
+          const previous = root.dataset.layout;
+          root.dataset.layout = "list";
+          return previous;
+        });
+        for (const width of [1920, 390]) {
+          await page.setViewportSize({ width, height: 900 });
+          const shelf = mix.locator(".discovery-shelf");
+          await expect(shelf).toHaveCSS("grid-auto-flow", "row");
+          const boxes = await shelf
+            .locator("li[data-kind]")
+            .evaluateAll((items) =>
+              items.map((item) => {
+                const card = item.firstElementChild!.getBoundingClientRect();
+                const cover = item
+                  .querySelector(".book-cover,.mag-cover,.show-art")!
+                  .getBoundingClientRect();
+                const title = item
+                  .querySelector(".book-card > h3,.podcast-card > strong")!
+                  .getBoundingClientRect();
+                const subtitle = item
+                  .querySelector(".book-card > p,.podcast-card > small")!
+                  .getBoundingClientRect();
+                return [
+                  subtitle.top >= title.bottom + 2,
+                  card.height,
+                  cover.width,
+                  title.left - card.left,
+                  Math.round(cover.top + cover.height / 2 - card.top),
+                ];
+              }),
+            );
+          expect(boxes).toEqual(Array(4).fill([true, 99, 52, 66, 49]));
+          expect(
+            await shelf.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+          ).toBe(true);
+          if (process.env.MIX_DIR)
+            await mix.screenshot({
+              path: process.env.MIX_DIR + "/mix-" + width + ".png",
+            });
+        }
+        await page.evaluate((previous) => {
+          if (previous) document.documentElement.dataset.layout = previous;
+          else delete document.documentElement.dataset.layout;
+        }, layout);
+        await page.setViewportSize({ width: 1300, height: 900 });
+        await mixCard
+          .getByRole("button", { name: "Layout for Your mix" })
+          .click();
         await mixCard.getByRole("button", { name: "Hide Your mix" }).click();
         await expect(mixCard).toHaveCount(0);
         await page.reload();

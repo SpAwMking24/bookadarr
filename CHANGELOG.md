@@ -2,6 +2,8 @@
 
 ## 1.1.5 · unreleased
 
+- Build 121: Align ebooks, audiobooks, magazines and podcasts in Your mix. List rows use consistent thumbnails and text spacing, and the grid no longer stretches sparse results across wide screens.
+
 - Build 120: Check now becomes Install when a newer build is ready for in-app installation. Confirm the restart separately.
 
 - Build 119: Choose magazine and podcast folders in setup or Settings → Libraries. Magazine downloads and the reader use the selected shelf. Offline podcast saves can also keep a server copy. Changing only these folders leaves book connections alone.

@@ -49,11 +49,15 @@ export default function LayoutMenu({
   }, []);
   return (
     <details className="layout-menu" ref={menu}>
-      <summary aria-label="Customise view" title="Customise view">
+      <summary
+        aria-label={shelves ? "Manage Discover sections" : "Customise view"}
+        title={shelves ? "Manage Discover sections" : "Customise view"}
+      >
         <LayoutGrid size={18} aria-hidden="true" />
       </summary>
       <div className="layout-menu-panel">
-        <strong>Customise view</strong>
+        <strong>{shelves ? "Discover sections" : "Customise view"}</strong>
+        {shelves && <div id="discover-sections" />}
         {area && !calendar && <LayoutChoice area={area} />}
         {calendar && (
           <label>

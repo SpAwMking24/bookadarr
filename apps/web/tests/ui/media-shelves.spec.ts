@@ -103,6 +103,105 @@ for (const access of [true, false])
       const genres = page.getByRole("region", { name: "Browse genres" });
       await expect(genres.locator(".nn-genre-tile")).toHaveCount(4);
       if (access) {
+        await page.setViewportSize({ width: 1300, height: 900 });
+        const panel = page.locator('[data-shelf="genres"]');
+        const grip = panel.getByRole("button", { name: "Resize Genres" });
+        const board = page.locator(".discover-board");
+        const mixCard = page.locator('[data-shelf="mix"]');
+        const master = page.locator(".topbar .layout-menu > summary");
+        const cards = board.locator(":scope > [data-shelf]");
+        await expect(cards.locator(".card-size")).toHaveCount(
+          await cards.count(),
+        );
+        await expect(cards.locator(".card-layout")).toHaveCount(
+          await cards.count(),
+        );
+        await mixCard
+          .getByRole("button", { name: "Layout for Your mix" })
+          .click();
+        await mixCard
+          .getByRole("button", { name: "Grid", exact: true })
+          .click();
+        await expect(mixCard).toHaveAttribute("data-card-layout", "Grid");
+        await mixCard.getByRole("button", { name: "Hide Your mix" }).click();
+        await expect(mixCard).toHaveCount(0);
+        await page.reload();
+        await master.click();
+        const toggle = page.getByRole("switch", { name: "Your mix" });
+        await expect(toggle).not.toBeChecked();
+        const preset = async (name: string) =>
+          page
+            .getByRole("group", { name: "Discover presets" })
+            .getByRole("button", { name, exact: true })
+            .click();
+        await preset("Mixed");
+        await expect(mixCard).toHaveCount(1);
+        await preset("Magazines only");
+        await expect(cards).toHaveCount(2);
+        await expect(board.locator(".chart-issues")).toHaveCount(1);
+        await expect(
+          board.locator(".nn-genre-tile:not(.media-genre)"),
+        ).toHaveCount(0);
+        await preset("Podcasts only");
+        await expect(cards).toHaveCount(2);
+        await expect(board.locator(".chart-shows")).toHaveCount(1);
+        await expect(board.locator(".chart-issues")).toHaveCount(0);
+        await preset("Books only");
+        await expect(board.locator(".media-genre")).toHaveCount(0);
+        await expect(board.locator('[data-shelf="library"]')).toContainText(
+          "Ocean book",
+        );
+        await preset("Audiobooks only");
+        await expect(cards).toHaveCount(2);
+        await expect(board.locator('[data-shelf="library"]')).toContainText(
+          "Ocean audio",
+        );
+        await page.reload();
+        await expect(board.locator('[data-shelf="library"]')).toContainText(
+          "Ocean audio",
+        );
+        await master.click();
+        await preset("Custom");
+        await expect(toggle).not.toBeChecked();
+        await toggle.click();
+        await expect(mixCard).toHaveAttribute("data-card-layout", "Grid");
+        await master.click();
+        await mixCard
+          .getByRole("button", { name: "Size options for Your mix" })
+          .click();
+        await mixCard
+          .getByRole("button", { name: "Short", exact: true })
+          .click();
+        await expect(mixCard).toHaveCSS("height", "260px");
+        await page.keyboard.press("Escape");
+        const total = (await board.boundingBox())!.width;
+        await grip.click();
+        await panel.getByRole("button", { name: "Full", exact: true }).click();
+        await panel.getByRole("button", { name: "Short", exact: true }).click();
+        await page.reload();
+        await expect(grip).toBeVisible();
+        expect((await panel.boundingBox())!.width).toBeCloseTo(total, 0);
+        await expect(panel).toHaveCSS("height", "260px");
+        await expect(panel.locator(".discover-more")).toBeInViewport();
+        await grip.scrollIntoViewIfNeeded();
+        const g = (await grip.boundingBox())!;
+        await page.mouse.move(g.x + 12, g.y + 12);
+        await page.mouse.down();
+        await page.mouse.move(g.x + 12 - total / 3, g.y + 72, { steps: 8 });
+        await page.mouse.up();
+        await expect(panel).toHaveCSS("height", "320px");
+        expect((await panel.boundingBox())!.width).toBeCloseTo(
+          ((total - 9) * 2) / 3,
+          0,
+        );
+        await page.setViewportSize({ width: 390, height: 900 });
+        expect((await panel.boundingBox())!.width).toBeCloseTo(
+          (await board.boundingBox())!.width,
+          0,
+        );
+        await grip.click();
+        await panel.getByRole("button", { name: "Reset size" }).click();
+        await expect(panel).toHaveAttribute("data-fixed-height", "false");
         for (const width of [1300, 390]) {
           await page.setViewportSize({ width, height: 900 });
           const a = await page.locator('[data-shelf="genres"]').boundingBox();
@@ -110,6 +209,28 @@ for (const access of [true, false])
             .locator('[data-shelf="shortcuts"]')
             .boundingBox();
           expect(a!.y === b!.y).toBe(width > 960);
+          const links = page.locator(
+            ".discover-module:is([data-shelf=genres],[data-shelf=podcasts],[data-shelf=top-magazines],[data-shelf=trending]) .discover-more",
+          );
+          await expect(links).toHaveCount(4);
+          for (const link of await links.all()) {
+            await expect(link.locator("svg.lucide-arrow-right")).toHaveCount(1);
+            const metrics = await link.evaluate((el) => {
+              const box = el
+                .closest(".discover-module")!
+                .getBoundingClientRect();
+              const rect = el.getBoundingClientRect();
+              const css = getComputedStyle(el);
+              return [
+                Math.round(box.bottom - rect.bottom),
+                Math.round(box.right - rect.right),
+                css.fontFamily.split(",")[0],
+                css.borderTopWidth,
+                css.backgroundColor,
+              ];
+            });
+            expect(metrics).toEqual([3, 44, "Lato", "0px", "rgba(0, 0, 0, 0)"]);
+          }
           expect(
             await page.evaluate(() => document.documentElement.scrollWidth),
           ).toBeLessThanOrEqual(width);

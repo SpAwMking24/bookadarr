@@ -5,7 +5,7 @@ import InfiniteScroll from "../components/InfiniteScroll";
 import { HardcoverCollections } from "./CommunityLists";
 import { lazy, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Search, Settings, Trophy } from "lucide-react";
+import { ArrowRight, Check, Search, Settings, Trophy } from "lucide-react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { ReturnLink } from "../components/NavigationContinuity";
 import { languageName } from "../components/LanguageSelect";
@@ -22,6 +22,7 @@ import FollowedLists, {
 } from "../components/FollowedLists";
 import DiscoverHero from "../components/DiscoverHero";
 import DiscoverHighlights from "../components/DiscoverHighlights";
+import { ModuleResize, useModuleSizes } from "../components/ModuleResize";
 import MixedShelf from "../components/MixedShelf";
 import PageTabs from "../components/PageTabs";
 import DiscoverSearch from "../components/DiscoverSearch";
@@ -181,7 +182,70 @@ function DiscoverNavigation({
   );
 }
 
+const presetLabels = {
+  mixed: "Mixed",
+  ebook: "Books only",
+  audio: "Audiobooks only",
+  magazine: "Magazines only",
+  podcast: "Podcasts only",
+  custom: "Custom",
+};
+type Preset = keyof typeof presetLabels;
+const presetKey = "bookadarr:discover-preset:v1";
 function Home({ canEdit }: { canEdit: boolean }) {
+  const podcasts = usePodcastAccess();
+  const [choice, choose] = useState<Preset>(() => {
+    try {
+      const key = localStorage.getItem(presetKey);
+      if (key && Object.hasOwn(presetLabels, key)) return key as Preset;
+    } catch {
+      /* use account layout */
+    }
+    return "custom";
+  });
+  const preset = choice === "podcast" && !podcasts ? "custom" : choice;
+  return (
+    <DiscoverBoard
+      key={preset}
+      canEdit={canEdit}
+      preset={preset}
+      select={(value) => {
+        choose(value);
+        try {
+          localStorage.setItem(presetKey, value);
+        } catch {
+          /* session only */
+        }
+      }}
+    />
+  );
+}
+function DiscoverBoard({
+  canEdit,
+  preset,
+  select,
+}: {
+  canEdit: boolean;
+  preset: Preset;
+  select: (key: Preset) => void;
+}) {
+  const custom = preset === "custom";
+  const localKey = presetKey + ":" + preset;
+  const [local, setLocal] = useState<DiscoverLayout>(() => {
+    try {
+      const data = JSON.parse(localStorage.getItem(localKey) || "null");
+      if (
+        Array.isArray(data?.order) &&
+        Array.isArray(data?.hidden) &&
+        [...data.order, ...data.hidden].every((v) => typeof v === "string")
+      )
+        return data;
+    } catch {
+      /* use the preset defaults */
+    }
+    return { order: [], hidden: [] };
+  });
+  const { sizes, resize } = useModuleSizes(custom ? "Custom" : preset);
   const podcasts = usePodcastAccess();
   const cache = useQueryClient();
   const account = useQuery({
@@ -205,11 +269,18 @@ function Home({ canEdit }: { canEdit: boolean }) {
     enabled: false,
   });
   const [customizing, setCustomizing] = useState(false);
+  const preferences = custom ? layout.data : local;
+  const hidden = [...new Set(preferences?.hidden || [])];
   const sources = useDiscoverShelfSources(
     customizing,
-    layout.data?.order || [],
+    preferences?.order || [],
     home.data?.selected,
   );
+  if (hidden.includes("personal"))
+    for (const list of sources.lists.data || []) {
+      const id = "personal:" + list.id;
+      if (!hidden.includes(id)) hidden.push(id);
+    }
   const save = useMutation({
     mutationFn: async (draft: DiscoverLayout) => {
       for (const c of sources.collections.data || []) {
@@ -238,6 +309,18 @@ function Home({ canEdit }: { canEdit: boolean }) {
     },
   });
   const resetSave = save.reset;
+  function persist(next: DiscoverLayout) {
+    if (custom) {
+      save.mutate(next);
+      return;
+    }
+    setLocal(next);
+    try {
+      localStorage.setItem(localKey, JSON.stringify(next));
+    } catch {
+      /* session only */
+    }
+  }
   useEffect(() => {
     const open = () => {
       resetSave();
@@ -276,6 +359,22 @@ function Home({ canEdit }: { canEdit: boolean }) {
     id: "top-magazines",
     title: "Top magazines",
     content: <TopMagazines />,
+  });
+  rows.push({
+    id: "mix",
+    title: "Your mix",
+    content: <MixedShelf hidden={hidden} />,
+  });
+  if (account.data?.enabled)
+    rows.push({
+      id: "featured-books",
+      title: "Featured books",
+      content: <DiscoverHero />,
+    });
+  rows.push({
+    id: "featured-authors",
+    title: "Authors",
+    content: <DiscoverHighlights authorsOnly />,
   });
   if (award && !saved.data?.items.some((c) => c.id === award.id && !c.pinned))
     rows.push({
@@ -358,12 +457,51 @@ function Home({ canEdit }: { canEdit: boolean }) {
         content: <CollectionRow canEdit={canEdit} collection={c} />,
       });
   }
-  const order = (layout.data?.order || []).flatMap((id) =>
+  if (!custom && preset !== "mixed") {
+    const allowed = {
+      ebook: [
+        "genres",
+        "shortcuts",
+        "trending",
+        "library",
+        "featured-authors",
+        "new-releases",
+      ],
+      audio: ["library"],
+      magazine: ["genres", "top-magazines"],
+      podcast: ["genres", "podcasts"],
+    }[preset];
+    const filtered = rows.filter((r) => allowed.includes(r.id));
+    rows.splice(0, rows.length, ...filtered);
+    for (const row of rows) {
+      if (row.id === "genres" && preset !== "audio")
+        row.content = <DiscoverHighlights format={preset} />;
+      if (row.id === "library" && (preset === "ebook" || preset === "audio")) {
+        row.title = preset === "audio" ? "Recent audiobooks" : "Recent ebooks";
+        row.content = <RecentLibrary format={preset} />;
+      }
+      if (
+        preset === "ebook" &&
+        (row.id === "trending" || row.id === "new-releases")
+      )
+        row.content = (
+          <ProviderShelf shelf={row.id} medium="ebook" canEdit={canEdit} />
+        );
+    }
+    if ((preset === "audio" || preset === "ebook") && account.data?.enabled)
+      rows.push({
+        id: "series-gaps",
+        title: "Missing from your series",
+        content: <SeriesContinuation canEdit={canEdit} format={preset} />,
+      });
+  }
+  const order = (preferences?.order || []).flatMap((id) =>
     id === "personal"
       ? (sources.lists.data || []).map((l) => `personal:${l.id}`)
       : [id],
   );
   if (
+    custom &&
     order.length &&
     !order.some((id) => ["genres", "shortcuts", "top-magazines"].includes(id))
   ) {
@@ -374,14 +512,27 @@ function Home({ canEdit }: { canEdit: boolean }) {
       "top-magazines",
     );
   }
-  const hidden = [
-    ...new Set([
-      ...(layout.data?.hidden || []),
-      ...(layout.data?.hidden?.includes("personal")
-        ? (sources.lists.data || []).map((l) => `personal:${l.id}`)
-        : []),
-    ]),
-  ];
+  if (
+    custom &&
+    order.length &&
+    !order.some((id) =>
+      ["mix", "featured-books", "featured-authors"].includes(id),
+    )
+  ) {
+    const start =
+      Math.max(
+        ...["genres", "shortcuts", "trending", "podcasts", "top-magazines"].map(
+          (id) => order.indexOf(id),
+        ),
+      ) + 1;
+    order.splice(
+      start,
+      0,
+      "mix",
+      ...(account.data?.enabled ? ["featured-books"] : []),
+      "featured-authors",
+    );
+  }
   const options = [
     ...rows.map((r) => ({
       id: r.id,
@@ -412,23 +563,57 @@ function Home({ canEdit }: { canEdit: boolean }) {
     return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
   });
   const visible = rows.filter((r) => !hidden.includes(r.id));
-  const modules = [
-    "genres",
-    "shortcuts",
-    "trending",
-    "podcasts",
-    "top-magazines",
-  ];
-  const lastModule = visible.reduce(
-    (last, r, i) => (modules.includes(r.id) ? i : last),
-    -1,
+  const initialShelves = new Set(
+    visible
+      .filter(
+        (row) =>
+          ![
+            "genres",
+            "shortcuts",
+            "podcasts",
+            "top-magazines",
+            "mix",
+            "featured-books",
+            "featured-authors",
+          ].includes(row.id),
+      )
+      .slice(0, 6)
+      .map((row) => row.id),
   );
+  function toggle(id: string) {
+    if (save.isPending) return;
+    const previous = hidden.filter((key) => key !== "personal");
+    persist({
+      order: preferences?.order || [],
+      hidden: previous.includes(id)
+        ? previous.filter((key) => key !== id)
+        : [...previous, id],
+    });
+  }
+  // Let an automatic neighbour use the space left by a resized box.
+  const spans: number[] = [];
+  const widthOf = (id: string) =>
+    sizes[id]?.width ??
+    (["genres", "shortcuts", "podcasts", "top-magazines"].includes(id)
+      ? undefined
+      : 6);
+  let remaining = 6;
+  visible.forEach(({ id }, i) => {
+    const fixed = widthOf(id);
+    const next = widthOf(visible[i + 1]?.id);
+    const span =
+      fixed ?? (remaining < 6 ? remaining : next === 6 ? 6 : 6 - (next ?? 3));
+    if (span > remaining) remaining = 6;
+    spans.push(span);
+    remaining -= span;
+    if (remaining < 2) remaining = 6;
+  });
   function move(from: number, to: number) {
     if (save.isPending || from === to || !visible[from] || !visible[to]) return;
     const updated = visible.map((r) => r.id);
     updated.splice(to, 0, ...updated.splice(from, 1));
     let pos = 0;
-    save.mutate({
+    persist({
       hidden,
       order: [
         ...rows.map((r) => (hidden.includes(r.id) ? r.id : updated[pos++])),
@@ -450,6 +635,41 @@ function Home({ canEdit }: { canEdit: boolean }) {
         }
       />
       <DiscoverSearch />
+      <SectionSearch slotId="discover-sections">
+        <div
+          className="preset-options"
+          data-custom={custom}
+          role="group"
+          aria-label="Discover presets"
+        >
+          {(Object.keys(presetLabels) as Preset[])
+            .filter((key) => key !== "podcast" || podcasts)
+            .map((key) => (
+              <button
+                key={key}
+                type="button"
+                disabled={save.isPending}
+                aria-pressed={preset === key}
+                onClick={() => select(key)}
+              >
+                {presetLabels[key]}
+              </button>
+            ))}
+        </div>
+        {!layout.isPending &&
+          rows.map((row) => (
+            <label key={row.id}>
+              <span>{row.title}</span>
+              <input
+                type="checkbox"
+                role="switch"
+                disabled={save.isPending}
+                checked={!hidden.includes(row.id)}
+                onChange={() => toggle(row.id)}
+              />
+            </label>
+          ))}
+      </SectionSearch>
       {!customizing && <Notice error={save.error} />}
       {customizing &&
         (sources.collections.isFetching || sources.lists.isFetching) && (
@@ -459,21 +679,22 @@ function Home({ canEdit }: { canEdit: boolean }) {
       {!layout.isPending && (
         <div className="discover-board">
           {visible.map((row, index) => {
-            const panel = modules.includes(row.id);
-            const half = (i: number) =>
-              modules.includes(visible[i]?.id) && visible[i]?.id !== "trending";
-            let start = index;
-            while (start > 0 && half(start - 1)) start--;
-            const wide =
-              !half(index) || (!half(index + 1) && (index - start) % 2 === 0);
+            const size = sizes[row.id];
             return (
               <div
                 key={row.id}
                 data-shelf={row.id}
-                style={{ order: index > lastModule ? 1 : 0 }}
-                className={
-                  (panel ? "discover-module" : "") + (wide ? " board-wide" : "")
+                style={
+                  {
+                    "--span": spans[index],
+                    "--box-height": size?.height
+                      ? size.height + "px"
+                      : undefined,
+                  } as React.CSSProperties
                 }
+                className="discover-module"
+                data-card-layout={size?.layout || "Default"}
+                data-fixed-height={!!size?.height}
                 onDragOver={(e) => {
                   if (
                     e.dataTransfer.types.includes(
@@ -489,31 +710,35 @@ function Home({ canEdit }: { canEdit: boolean }) {
                   if (source) move(Number(source), index);
                 }}
               >
-                {panel && (
-                  <ModuleControls
+                <ModuleControls
+                  title={row.title}
+                  index={index}
+                  count={visible.length}
+                  busy={save.isPending}
+                  move={(to) => move(index, to)}
+                />
+                <div className="module-body" data-title={row.title}>
+                  <DeferredShelf
                     title={row.title}
-                    index={index}
-                    count={visible.length}
-                    busy={save.isPending}
-                    move={(to) => move(index, to)}
-                  />
-                )}
-                <DeferredShelf title={row.title} immediate={panel || index < 6}>
-                  {row.content}
-                </DeferredShelf>
+                    immediate={
+                      index < 8 ||
+                      initialShelves.has(row.id) ||
+                      row.id === "library"
+                    }
+                  >
+                    {row.content}
+                  </DeferredShelf>
+                </div>
+                <ModuleResize
+                  title={row.title}
+                  busy={save.isPending}
+                  hide={() => toggle(row.id)}
+                  size={size}
+                  resize={(value, commit) => resize(row.id, value, commit)}
+                />
               </div>
             );
           })}
-          <div
-            className="board-wide"
-            style={{ order: 0, gridColumn: "1 / -1" }}
-          >
-            <MixedShelf hidden={hidden} />
-            {account.data?.enabled && !hidden.includes("trending") && (
-              <DiscoverHero />
-            )}
-            <DiscoverHighlights authorsOnly />
-          </div>
         </div>
       )}
       {rows.length > 0 && rows.every((r) => hidden.includes(r.id)) && (
@@ -522,9 +747,11 @@ function Home({ canEdit }: { canEdit: boolean }) {
           or add a collection.
         </p>
       )}
-      <Link className="back-link" to="/discover?view=yours">
-        Browse all your lists →
-      </Link>
+      {(custom || preset === "mixed" || preset === "ebook") && (
+        <Link className="back-link" to="/discover?view=yours">
+          Browse all your lists →
+        </Link>
+      )}
       {customizing &&
         home.isSuccess &&
         !layout.isPending &&
@@ -1051,7 +1278,9 @@ function YourLists({ canEdit }: { canEdit: boolean }) {
 function ProviderShelf({
   shelf,
   full = false,
+  medium,
 }: {
+  medium?: "ebook";
   shelf: "trending" | "new-releases";
   canEdit: boolean;
   full?: boolean;
@@ -1093,6 +1322,7 @@ function ProviderShelf({
             items: full ? query.data.items : query.data.items?.slice(0, 100),
           }}
           grid={full}
+          medium={medium}
           viewAll={
             !full && !query.hasNextPage
               ? `/discover?view=browse&shelf=${shelf}`
@@ -1100,14 +1330,6 @@ function ProviderShelf({
           }
           controls={
             <div className="button-row">
-              {!full && (
-                <Link
-                  className="shelf-action"
-                  to={`/discover?view=browse&shelf=${shelf}`}
-                >
-                  View all
-                </Link>
-              )}
               {!full && (
                 <ShelfPagination
                   page={1}
@@ -1126,6 +1348,14 @@ function ProviderShelf({
             </div>
           }
         />
+      )}
+      {!full && query.data && (
+        <Link
+          className="discover-more"
+          to={`/discover?view=browse&shelf=${shelf}`}
+        >
+          View all <ArrowRight size={16} aria-hidden="true" />
+        </Link>
       )}
       {full && <InfiniteScroll query={query} />}
       {(query.error || query.data?.status === "unavailable") && (

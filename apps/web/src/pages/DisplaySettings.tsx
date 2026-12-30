@@ -1,8 +1,11 @@
 import { useNavigate } from "react-router-dom";
+import { ChevronUp, ChevronDown } from "lucide-react";
 import LayoutChoice from "../components/LayoutChoice";
 import { ThemePicker } from "../themes";
 import {
   layoutAreas,
+  menuDefaults,
+  menuOptions,
   saveDisplayPreferences,
   setTheme,
   useDisplayPreferences,
@@ -74,21 +77,7 @@ export default function DisplaySettings() {
           </div>
         ))}
       </fieldset>
-      <div className="display-opening">
-        <label className="check-label">
-          <input
-            type="checkbox"
-            checked={display.expandedSidebar}
-            onChange={(event) =>
-              saveDisplayPreferences({
-                ...display,
-                expandedSidebar: event.target.checked,
-              })
-            }
-          />
-          Show labels in the desktop sidebar
-        </label>
-      </div>
+      <SideMenuSettings />
       <div className="display-opening">
         <label className="check-label">
           <input
@@ -115,5 +104,103 @@ export default function DisplaySettings() {
         </button>
       </div>
     </div>
+  );
+}
+
+function SideMenuSettings() {
+  const display = useDisplayPreferences();
+  const save = (patch: Partial<typeof menuDefaults>) =>
+    saveDisplayPreferences({ ...display, ...patch });
+  const move = (from: number, to: number) => {
+    const order = [...display.menuOrder];
+    order.splice(to, 0, ...order.splice(from, 1));
+    save({ menuOrder: order });
+  };
+  const labels = {
+    menuStyle: "Style",
+    menuSide: "Screen side",
+    menuAlign: "Icon alignment",
+    menuIcons: "Icon position",
+  };
+  return (
+    <fieldset className="side-options">
+      <legend>Side menu</legend>
+      <p className="muted">
+        Desktop changes appear immediately. Shortcut order also applies to the
+        bottom bar on this device.
+      </p>
+      {(Object.keys(menuOptions) as (keyof typeof menuOptions)[]).map((key) => {
+        const icons = key === "menuIcons";
+        return (
+          <div
+            className="side-choice"
+            key={key}
+            role="group"
+            aria-label={labels[key]}
+          >
+            <strong>{labels[key]}</strong>
+            <div>
+              {icons && (
+                <button
+                  type="button"
+                  aria-pressed={!display.expandedSidebar}
+                  onClick={() => save({ expandedSidebar: false })}
+                >
+                  Icons only
+                </button>
+              )}
+              {menuOptions[key].map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={
+                    (!icons || display.expandedSidebar) &&
+                    display[key] === value
+                  }
+                  onClick={() =>
+                    save({
+                      [key]: value,
+                      ...(icons ? { expandedSidebar: true } : {}),
+                    })
+                  }
+                >
+                  {value}
+                  {icons ? " label" : ""}
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      <div className="side-choice">
+        <strong>Shortcut order</strong>
+        <ol>
+          {display.menuOrder.map((name, i) => (
+            <li key={name}>
+              <span>{name}</span>
+              <button
+                type="button"
+                aria-label={"Move " + name + " up"}
+                disabled={i === 0}
+                onClick={() => move(i, i - 1)}
+              >
+                <ChevronUp size={17} />
+              </button>
+              <button
+                type="button"
+                aria-label={"Move " + name + " down"}
+                disabled={i === display.menuOrder.length - 1}
+                onClick={() => move(i, i + 1)}
+              >
+                <ChevronDown size={17} />
+              </button>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <button type="button" onClick={() => save(menuDefaults)}>
+        Reset side menu
+      </button>
+    </fieldset>
   );
 }

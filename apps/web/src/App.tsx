@@ -1,4 +1,5 @@
 import ProfilePicture from "./components/ProfilePicture";
+import "./side-menu.css";
 import { PodcastAccess, usePodcastAccess } from "./podcastAccess";
 import { SearchScope } from "./components/SearchScope";
 import NavigationContinuity from "./components/NavigationContinuity";
@@ -378,7 +379,8 @@ function Shell({ auth }: { auth: Auth }) {
     : null;
   const discoverHome =
     location.pathname === "/discover" &&
-    !["view", "list", "shelf"].some((name) =>
+    (!section || section === "home") &&
+    !["list", "shelf"].some((name) =>
       new URLSearchParams(location.search).has(name),
     );
   const area = showArea(
@@ -435,7 +437,14 @@ function Shell({ auth }: { auth: Auth }) {
     );
   return (
     <AudioPlayerProvider>
-      <div className="app-shell" data-expanded-sidebar={expanded}>
+      <div
+        className="app-shell"
+        data-expanded-sidebar={expanded}
+        data-menu-style={display.menuStyle}
+        data-menu-side={display.menuSide}
+        data-menu-align={display.menuAlign}
+        data-menu-icons={display.menuIcons}
+      >
         {!online && (
           <div role="status" className="offline-banner">
             <WifiOff size={15} aria-hidden="true" />
@@ -478,7 +487,7 @@ function Shell({ auth }: { auth: Auth }) {
               saveDisplayPreferences({ ...display, expandedSidebar: !expanded })
             }
           >
-            {expanded ? (
+            {expanded !== (display.menuSide === "Right") ? (
               <ChevronsLeft size={18} />
             ) : (
               <ChevronsRight size={18} />
@@ -492,38 +501,49 @@ function Shell({ auth }: { auth: Auth }) {
                 setMobileMenu(false);
             }}
           >
-            <NavLink to="/discover" data-label="Discover">
-              <Compass size={19} />
-              Discover
-            </NavLink>
-            <NavLink to="/library" end data-label="Library">
-              <BookOpen size={19} />
-              Library
-            </NavLink>
-            <NavLink to="/favourites" data-label="Favourites">
-              <Heart size={19} />
-              Favourites
-            </NavLink>
-            <NavLink
-              to="/requests"
-              aria-label="Downloads"
-              data-label="Downloads"
-              title={`${waitingLabel} active ${waitingLabel === "1" ? "request" : "requests"}`}
-            >
-              <span className="downloads-icon">
-                <Download size={19} />
-                {waiting > 0 && (
-                  <span
-                    className="nav-count"
-                    data-wide={waitingLabel.length > 2}
+            {display.menuOrder.map((label) => {
+              if (label !== "Downloads") {
+                const Icon = {
+                  Discover: Compass,
+                  Library: BookOpen,
+                  Favourites: Heart,
+                }[label];
+                return (
+                  <NavLink
+                    key={label}
+                    to={"/" + label.toLowerCase()}
+                    end={label === "Library"}
+                    data-label={label}
                   >
-                    {waiting > 999 ? "999+" : waitingLabel}
-                    <span className="sr-only"> active requests</span>
+                    <Icon size={19} />
+                    {label}
+                  </NavLink>
+                );
+              }
+              return (
+                <NavLink
+                  key={label}
+                  to="/requests"
+                  aria-label="Downloads"
+                  data-label="Downloads"
+                  title={`${waitingLabel} active ${waitingLabel === "1" ? "request" : "requests"}`}
+                >
+                  <span className="downloads-icon">
+                    <Download size={19} />
+                    {waiting > 0 && (
+                      <span
+                        className="nav-count"
+                        data-wide={waitingLabel.length > 2}
+                      >
+                        {waiting > 999 ? "999+" : waitingLabel}
+                        <span className="sr-only"> active requests</span>
+                      </span>
+                    )}
                   </span>
-                )}
-              </span>
-              Downloads
-            </NavLink>
+                  Downloads
+                </NavLink>
+              );
+            })}
             <NavLink
               to="/settings"
               data-label="Settings"
@@ -577,7 +597,11 @@ function Shell({ auth }: { auth: Auth }) {
                 location.pathname === "/requests" ||
                 location.pathname === "/settings") && (
                 <LayoutMenu
-                  key={location.pathname + location.search}
+                  key={
+                    discoverHome
+                      ? "discover-home"
+                      : location.pathname + location.search
+                  }
                   area={area}
                   shelves={discoverHome}
                 />

@@ -3,9 +3,15 @@ import { createPortal } from "react-dom";
 import { Search } from "lucide-react";
 
 /** Keep search behaviour with the page, but give every page the same slot. */
-export default function SectionSearch({ children }: { children: ReactNode }) {
+export default function SectionSearch({
+  children,
+  slotId = "section-search",
+}: {
+  children: ReactNode;
+  slotId?: string;
+}) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  useLayoutEffect(() => setSlot(document.getElementById("section-search")), []);
+  useLayoutEffect(() => setSlot(document.getElementById(slotId)), [slotId]);
   return slot ? createPortal(children, slot) : null;
 }
 

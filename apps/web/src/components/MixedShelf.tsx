@@ -11,17 +11,19 @@ import BookLink from "./BookLink";
 import BookCover from "./BookCover";
 import "../magazines.css";
 
-export function useMediaGenres(podcasts = true) {
+export function useMediaGenres(podcasts = true, includeMagazines = true) {
   const access = usePodcastAccess() && podcasts;
   const discovery = useDiscovery("", access);
   const directory = useQuery({
     queryKey: ["magazines", "discovery"],
+    enabled: includeMagazines,
     queryFn: () => plainRequest<string[]>("/magazines/discovery"),
     staleTime: 21600000,
     retry: false,
   });
   const categories = useQuery({
     queryKey: ["magazines", "categories"],
+    enabled: includeMagazines,
     queryFn: () =>
       plainRequest<Record<string, string[]>>("/magazines/categories"),
     staleTime: 3600000,

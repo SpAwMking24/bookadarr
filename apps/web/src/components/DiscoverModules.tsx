@@ -4,6 +4,7 @@ import {
   ChevronUp,
   ChevronDown,
   GripVertical,
+  ArrowRight,
   Library,
   ListMusic,
   Trophy,
@@ -64,9 +65,6 @@ export function RankedShows() {
     <section aria-label="Podcasts">
       <div className="nn-section-head">
         <h2>Podcasts</h2>
-        <Link className="shelf-action" to="/discover?view=podcasts">
-          View all
-        </Link>
       </div>
       <div className="chart-shows">
         {shows.slice(0, 6).map((show, i) => (
@@ -94,6 +92,9 @@ export function RankedShows() {
       {open.isError && (
         <p role="alert">Could not open this podcast. Try again.</p>
       )}
+      <Link className="discover-more" to="/discover?view=podcasts">
+        View all <ArrowRight size={16} aria-hidden="true" />
+      </Link>
     </section>
   );
 }
@@ -112,9 +113,6 @@ export function TopMagazines() {
     <section aria-label="Top magazines">
       <div className="nn-section-head">
         <h2>Top magazines · UK</h2>
-        <Link className="shelf-action" to="/discover?view=magazines">
-          View all
-        </Link>
       </div>
       <div className="chart-issues">
         {issues.map((issue) => (
@@ -135,6 +133,9 @@ export function TopMagazines() {
       {!issues.length && (
         <p>{chart.isPending ? "Loading…" : "No chart available right now."}</p>
       )}
+      <Link className="discover-more" to="/discover?view=magazines">
+        View all <ArrowRight size={16} aria-hidden="true" />
+      </Link>
     </section>
   );
 }

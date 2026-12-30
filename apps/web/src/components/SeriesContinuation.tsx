@@ -52,11 +52,13 @@ function emptyCopy(shelf: SeriesGapShelf, medium: Medium) {
 
 export default function SeriesContinuation({
   canEdit = false,
+  format,
 }: {
   canEdit?: boolean;
+  format?: "ebook" | "audio";
 }) {
   const client = useQueryClient();
-  const [medium, setMedium] = useState<Medium>("any");
+  const [medium, setMedium] = useState<Medium>(format || "any");
   const marked = useRef(new Set<string>());
   const query = usePagedQuery({
     queryKey: ["series-gaps", medium],
@@ -126,21 +128,23 @@ export default function SeriesContinuation({
               : ""}
           </p>
         </div>
-        <div className="shelf-controls">
-          <label>
-            Find missing
-            <select
-              value={medium}
-              onChange={(event) => {
-                setMedium(event.target.value as Medium);
-              }}
-            >
-              <option value="any">Books in either format</option>
-              <option value="ebook">Ebooks</option>
-              <option value="audio">Audiobooks</option>
-            </select>
-          </label>
-        </div>
+        {!format && (
+          <div className="shelf-controls">
+            <label>
+              Find missing
+              <select
+                value={medium}
+                onChange={(event) => {
+                  setMedium(event.target.value as Medium);
+                }}
+              >
+                <option value="any">Books in either format</option>
+                <option value="ebook">Ebooks</option>
+                <option value="audio">Audiobooks</option>
+              </select>
+            </label>
+          </div>
+        )}
       </div>
       <Notice error={query.error || dismiss.error} />
       {query.isPending && <Loading />}

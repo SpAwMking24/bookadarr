@@ -1,13 +1,36 @@
 import { useSyncExternalStore } from "react";
 import { isTheme, palettes, paletteStyle, type Theme } from "./themes";
 
-type DisplayPreferences = {
+export const shortcuts = [
+  "Discover",
+  "Library",
+  "Favourites",
+  "Downloads",
+] as const;
+export type Shortcut = (typeof shortcuts)[number];
+export const menuOptions = {
+  menuStyle: ["Classic", "Floating", "Minimal"],
+  menuSide: ["Left", "Right"],
+  menuAlign: ["Top", "Centre", "Bottom"],
+  menuIcons: ["Before", "Above", "After"],
+} as const;
+type MenuPreferences = {
+  [K in keyof typeof menuOptions]: (typeof menuOptions)[K][number];
+} & { menuOrder: Shortcut[]; expandedSidebar: boolean };
+export const menuDefaults: MenuPreferences = {
+  menuStyle: "Classic",
+  menuSide: "Left",
+  menuAlign: "Centre",
+  menuIcons: "Before",
+  menuOrder: [...shortcuts],
+  expandedSidebar: false,
+};
+type DisplayPreferences = MenuPreferences & {
   defaultShape: "square" | "portrait";
   audioShape: "square" | "portrait";
   ebookShape: "square" | "portrait";
   coverStyle: CoverStyle;
   openingAnimation: boolean;
-  expandedSidebar: boolean;
   areas: Partial<Record<LayoutArea, AreaLayout>>;
 };
 export type CoverStyle = "flat" | "3d" | "angled";
@@ -29,7 +52,7 @@ const displayDefaults: DisplayPreferences = {
   ebookShape: "portrait",
   coverStyle: "3d",
   openingAnimation: true,
-  expandedSidebar: false,
+  ...menuDefaults,
   areas: {},
 };
 const key = "book-search:display:v1";
@@ -40,6 +63,16 @@ function read() {
     snapshot = { ...displayDefaults };
     if (saved.openingAnimation === false) snapshot.openingAnimation = false;
     snapshot.expandedSidebar = saved.expandedSidebar === true;
+    for (const k of Object.keys(menuOptions) as (keyof typeof menuOptions)[]) {
+      if ((menuOptions[k] as readonly string[]).includes(saved[k]))
+        Object.assign(snapshot, { [k]: saved[k] });
+    }
+    if (Array.isArray(saved.menuOrder)) {
+      const valid = saved.menuOrder.filter((v: Shortcut) =>
+        shortcuts.includes(v),
+      );
+      snapshot.menuOrder = [...new Set<Shortcut>([...valid, ...shortcuts])];
+    }
     for (const { id } of layoutAreas) {
       const area = saved.areas?.[id];
       if (

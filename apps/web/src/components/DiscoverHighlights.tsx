@@ -8,7 +8,7 @@ import { browseCache } from "../queryPolicies";
 import { coverImage } from "../coverImages";
 import { useCollections } from "./DiscoveryCollections";
 import { useMediaGenres } from "./MixedShelf";
-import { Newspaper, Podcast } from "lucide-react";
+import { ArrowRight, ArrowUp, Newspaper, Podcast } from "lucide-react";
 
 import { GENRES, GenreStack } from "./GenreStack";
 export { GENRES } from "./GenreStack";
@@ -159,8 +159,16 @@ function MediaStack({ name, podcast }: { name: string; podcast: boolean }) {
 }
 
 /** Featured authors and genre tiles across formats. */
-export default function DiscoverHighlights({ authorsOnly = false } = {}) {
-  const { magazines, shows } = useMediaGenres();
+export default function DiscoverHighlights({
+  authorsOnly = false,
+  format,
+}: { authorsOnly?: boolean; format?: "ebook" | "magazine" | "podcast" } = {}) {
+  const allowShows = !authorsOnly && (!format || format === "podcast");
+  const allowMags = !authorsOnly && (!format || format === "magazine");
+  const genres = useMediaGenres(allowShows, allowMags);
+  const magazines = allowMags ? genres.magazines : [];
+  const shows = allowShows ? genres.shows : [];
+  const books = !format || format === "ebook";
   const [expanded, setExpanded] = useState(false);
   const media = [
     ...magazines.map((name) => ({
@@ -178,10 +186,13 @@ export default function DiscoverHighlights({ authorsOnly = false } = {}) {
   ];
   const extra = expanded
     ? media
-    : media.filter((_, i) => i === 0 || i === magazines.length);
+    : format
+      ? media.slice(0, 4)
+      : media.filter((_, i) => i === 0 || i === magazines.length);
   const trending = useQuery({
     queryKey: ["discover-hero"],
     ...browseCache,
+    enabled: books,
     staleTime: 300_000,
     retry: false,
     queryFn: async ({ signal }) =>
@@ -195,7 +206,7 @@ export default function DiscoverHighlights({ authorsOnly = false } = {}) {
 
   const items = trending.data?.items || [];
   // More authors than one row holds; the row shows as many as the screen fits.
-  const authors = useTrendingAuthors(2).authors.slice(0, 40);
+  const authors = useTrendingAuthors(authorsOnly ? 2 : 0).authors.slice(0, 40);
 
   const collections = useCollections({ limit: 100 });
   // Two or three covers that really belong to the genre, rotated daily so the
@@ -225,9 +236,6 @@ export default function DiscoverHighlights({ authorsOnly = false } = {}) {
         <section className="nn-section" aria-label="Featured authors">
           <div className="nn-section-head">
             <h2>Authors</h2>
-            <Link className="shelf-action" to="/discover?view=authors">
-              View all
-            </Link>
           </div>
           <div className="nn-authors">
             {authors.map((author) => (
@@ -245,19 +253,15 @@ export default function DiscoverHighlights({ authorsOnly = false } = {}) {
               </Link>
             ))}
           </div>
+          <Link className="discover-more" to="/discover?view=authors">
+            View all <ArrowRight size={16} aria-hidden="true" />
+          </Link>
         </section>
       )}
       {!authorsOnly && (
         <section className="nn-section" aria-label="Browse genres">
           <div className="nn-section-head">
             <h2>Genres</h2>
-            <button
-              className="shelf-action"
-              aria-expanded={expanded}
-              onClick={() => setExpanded(!expanded)}
-            >
-              {expanded ? "Show less" : "View all"}
-            </button>
           </div>
           <div className="nn-genres">
             {extra.map(({ type, name, Icon, to }, idx) => (
@@ -277,23 +281,53 @@ export default function DiscoverHighlights({ authorsOnly = false } = {}) {
                 <MediaStack name={name} podcast={type === "Podcasts"} />
               </Link>
             ))}
-            {GENRES.slice(0, expanded ? undefined : 4 - extra.length).map(
-              (genre, idx) => {
-                const covers = coversForGenre(genre.slug, idx);
-                return (
-                  <Link
-                    key={genre.slug}
-                    className="nn-genre-tile"
-                    style={{ background: genre.bg }}
-                    to={`/discover?view=browse&genre=${encodeURIComponent(genre.slug)}`}
-                  >
-                    <span className="nn-genre-label">{genre.label}</span>
-                    <GenreStack covers={covers} />
-                  </Link>
-                );
-              },
-            )}
+            {books &&
+              GENRES.slice(0, expanded ? undefined : 4 - extra.length).map(
+                (genre, idx) => {
+                  const covers = coversForGenre(genre.slug, idx);
+                  return (
+                    <Link
+                      key={genre.slug}
+                      className="nn-genre-tile"
+                      style={{ background: genre.bg }}
+                      to={`/discover?view=browse&genre=${encodeURIComponent(genre.slug)}`}
+                    >
+                      <span className="nn-genre-label">{genre.label}</span>
+                      <GenreStack covers={covers} />
+                    </Link>
+                  );
+                },
+              )}
           </div>
+          {books || media.length > 4 ? (
+            <button
+              type="button"
+              className="discover-more"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? (
+                <>
+                  Show less <ArrowUp size={16} aria-hidden="true" />
+                </>
+              ) : (
+                <>
+                  View all <ArrowRight size={16} aria-hidden="true" />
+                </>
+              )}
+            </button>
+          ) : (
+            <Link
+              className="discover-more"
+              to={
+                format === "podcast"
+                  ? "/discover?view=podcasts"
+                  : "/discover?view=magazines"
+              }
+            >
+              View all <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          )}
         </section>
       )}
     </div>

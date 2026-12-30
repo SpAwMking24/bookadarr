@@ -10,8 +10,9 @@ type Medium = "any" | "ebook" | "audio";
 
 export default function RecentLibrary({
   hideEmpty = false,
-}: { hideEmpty?: boolean } = {}) {
-  const [medium, setMedium] = useState<Medium>("any");
+  format,
+}: { hideEmpty?: boolean; format?: "ebook" | "audio" } = {}) {
+  const [medium, setMedium] = useState<Medium>(format || "any");
   const query = usePagedQuery({
     queryKey: ["discovery", "library", medium],
     queryFn: async (page, signal) =>
@@ -44,32 +45,43 @@ export default function RecentLibrary({
       )}
       <DiscoveryShelf
         shelf={
-          query.data || {
-            title: "Recent library additions",
-            attribution: "Your library",
-            status: "unavailable",
-            page: 1,
-            has_more: false,
-            stale: false,
-            items: [],
-          }
+          query.data
+            ? {
+                ...query.data,
+                title: format
+                  ? format === "audio"
+                    ? "Recent audiobooks"
+                    : "Recent ebooks"
+                  : query.data.title,
+              }
+            : {
+                title: "Recent library additions",
+                attribution: "Your library",
+                status: "unavailable",
+                page: 1,
+                has_more: false,
+                stale: false,
+                items: [],
+              }
         }
         medium={medium}
         controls={
           <div className="shelf-controls">
-            <label className="shelf-filter">
-              <span className="sr-only">Show library additions</span>
-              <select
-                value={medium}
-                onChange={(event) => {
-                  setMedium(event.target.value as Medium);
-                }}
-              >
-                <option value="any">Ebooks and audiobooks</option>
-                <option value="ebook">Ebooks</option>
-                <option value="audio">Audiobooks</option>
-              </select>
-            </label>
+            {!format && (
+              <label className="shelf-filter">
+                <span className="sr-only">Show library additions</span>
+                <select
+                  value={medium}
+                  onChange={(event) => {
+                    setMedium(event.target.value as Medium);
+                  }}
+                >
+                  <option value="any">Ebooks and audiobooks</option>
+                  <option value="ebook">Ebooks</option>
+                  <option value="audio">Audiobooks</option>
+                </select>
+              </label>
+            )}
             <ShelfPagination
               page={1}
               hasMore={query.hasNextPage}

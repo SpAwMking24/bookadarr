@@ -2,6 +2,14 @@
 
 ## 1.1.5 · unreleased
 
+- Switch Discover between Mixed, Books only, Audiobooks only, Magazines only and Podcasts only. Custom restores your account layout.
+
+- Every Discover shelf has its own layout, size, move and hide controls. Manage all sections from the top-right menu.
+
+- Resize Discover boxes by dragging a corner or choosing a preset. Sizes are remembered on this device.
+
+- Settings → General lets you style the desktop side menu, move it left or right, position icons and reorder shortcuts on desktop and mobile.
+
 - Discover opens with movable genre, list and series tiles, trending books, podcasts and UK magazine bestsellers. The layout stacks on phones.
 
 - Library shelves use the same colourful cover tiles as Discover, with a swipeable row on smaller screens.

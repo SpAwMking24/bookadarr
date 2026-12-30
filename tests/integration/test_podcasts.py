@@ -14,6 +14,21 @@ from app.domain import podcast_charts, podcasts
 pytestmark = pytest.mark.integration
 
 
+async def test_short_or_cancelled_episode_leaves_no_server_copy(tmp_path):
+    from app.api.podcasts import keep_episode
+
+    async def chunks():
+        yield b"short"
+
+    target = tmp_path / "episode.mp3"
+    assert [chunk async for chunk in keep_episode(chunks(), target, 20)] == [b"short"]
+    assert not list(tmp_path.iterdir())
+    stream = keep_episode(chunks(), target, 5)
+    assert await anext(stream) == b"short"
+    await stream.aclose()
+    assert not list(tmp_path.iterdir())
+
+
 async def test_podcast_grant_and_revoke_in_open_session(client, admin):
     credentials = {"username": "listener", "password": "a long test password"}
     created = await client.post(
@@ -58,7 +73,7 @@ def feed(*episodes):
     return f"<rss><channel><title>Harbour Notes</title>{items}</channel></rss>".encode()
 
 
-async def test_follow_resume_and_refresh(client, admin, database, monkeypatch):
+async def test_follow_resume_and_refresh(client, admin, database, monkeypatch, tmp_path):
     body = {"value": feed(("old", 90), ("recent", 2))}
 
     async def fetch(url, etag=None, modified=None):
@@ -84,6 +99,25 @@ async def test_follow_resume_and_refresh(client, admin, database, monkeypatch):
     assert [row["title"] for row in home["fresh"]] == ["recent"]
 
     episode = f"/api/podcasts/episodes/{home['fresh'][0]['id']}"
+    from app.domain import media_folders
+
+    monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
+    media_folders.write({"podcast": str(tmp_path)})
+
+    async def stream(*args):
+        async def chunks():
+            yield b"sample"
+
+        return httpx.Response(200, content=b"sample"), chunks()
+
+    monkeypatch.setattr(podcasts, "open_audio", stream)
+    assert (await client.get(f"{episode}/audio")).content == b"sample"
+    assert not list(tmp_path.glob("*.mp3"))
+    assert (
+        await client.get(f"{episode}/audio", headers={"X-Bookadarr-Save": "offline"})
+    ).content == b"sample"
+    assert next(tmp_path.glob("*.mp3")).read_bytes() == b"sample"
+    assert (await client.get(f"{episode}/audio", headers={"Range": "bytes=1-3"})).content == b"amp"
     saved = await client.put(f"{episode}/progress", json={"seconds": 75, "fraction": 0.2})
     assert saved.status_code == 204
     book = (await client.get(episode)).json()

@@ -98,12 +98,24 @@ async function putStream(
   signal?: AbortSignal,
   onSize?: (size: number) => void,
 ): Promise<number> {
-  const response = await fetch(path, { credentials: "same-origin", signal });
+  const response = await fetch(path, {
+    credentials: "same-origin",
+    signal,
+    headers: path.startsWith("/api/podcasts/episodes/")
+      ? { "X-Bookadarr-Save": "offline" }
+      : undefined,
+  });
   if (!response.ok || !response.body)
-    throw new ApiError("Could not download this file for offline use.", response.status);
+    throw new ApiError(
+      "Could not download this file for offline use.",
+      response.status,
+    );
   const [forCache, forCount] = response.body.tee();
   const headers = new Headers();
-  headers.set("Content-Type", response.headers.get("Content-Type") || "application/octet-stream");
+  headers.set(
+    "Content-Type",
+    response.headers.get("Content-Type") || "application/octet-stream",
+  );
   const length = response.headers.get("Content-Length");
   if (length) headers.set("Content-Length", length);
   if (length) onSize?.(Number(length));
@@ -169,11 +181,14 @@ export async function saveOffline(
   signal?: AbortSignal,
   episode?: Episode,
 ): Promise<void> {
-  if (!offlineSupported()) throw new Error("This browser cannot save books offline.");
+  if (!offlineSupported())
+    throw new Error("This browser cannot save books offline.");
   const cache = await caches.open(OFFLINE_CACHE);
   if (navigator.storage?.persist) void navigator.storage.persist();
   // The service worker keeps the latest session so saved books open without a connection.
-  await fetch("/api/auth/me", { credentials: "same-origin" }).catch(() => undefined);
+  await fetch("/api/auth/me", { credentials: "same-origin" }).catch(
+    () => undefined,
+  );
   let title = "";
   let authors: string[] = [];
   let cover: string | null = null;
@@ -187,14 +202,18 @@ export async function saveOffline(
       cover = book.cover_url;
       total = book.size || 0;
       await putJson(cache, `/api/reader/assets/${assetId}`, book);
-      if (book.work_id) await putJson(cache, `/api/reader/works/${book.work_id}/ebook`, book);
+      if (book.work_id)
+        await putJson(cache, `/api/reader/works/${book.work_id}/ebook`, book);
       await putCover(cache, cover);
       bytes = await putStream(
         cache,
         `/api/reader/assets/${assetId}/file`,
         (n) => {
           const current = progress[assetId];
-          setProgress({ assetId, done: (current?.done || 0) + n, total }, assetId);
+          setProgress(
+            { assetId, done: (current?.done || 0) + n, total },
+            assetId,
+          );
         },
         signal,
       );
@@ -210,7 +229,10 @@ export async function saveOffline(
         `${path}/audio`,
         (n) => {
           const current = progress[assetId];
-          setProgress({ assetId, done: (current?.done || 0) + n, total }, assetId);
+          setProgress(
+            { assetId, done: (current?.done || 0) + n, total },
+            assetId,
+          );
         },
         signal,
         (size) => (total = size),
@@ -223,7 +245,8 @@ export async function saveOffline(
       cover = book.cover_url;
       total = book.tracks.reduce((sum, track) => sum + (track.size || 0), 0);
       await putJson(cache, `/api/listen/assets/${assetId}`, book);
-      if (book.work_id) await putJson(cache, `/api/listen/works/${book.work_id}/audio`, book);
+      if (book.work_id)
+        await putJson(cache, `/api/listen/works/${book.work_id}/audio`, book);
       await putCover(cache, cover);
       for (const track of book.tracks) {
         bytes += await putStream(
@@ -231,7 +254,10 @@ export async function saveOffline(
           `/api/listen/assets/${assetId}/tracks/${track.index}`,
           (n) => {
             const current = progress[assetId];
-            setProgress({ assetId, done: (current?.done || 0) + n, total }, assetId);
+            setProgress(
+              { assetId, done: (current?.done || 0) + n, total },
+              assetId,
+            );
           },
           signal,
         );
@@ -249,7 +275,10 @@ export async function saveOffline(
       savedAt: new Date().toISOString(),
       ...(episode && { episode: { ...episode, artwork_url: cover } }),
     };
-    writeIndex([entry, ...readIndex().filter((item) => item.assetId !== assetId)]);
+    writeIndex([
+      entry,
+      ...readIndex().filter((item) => item.assetId !== assetId),
+    ]);
   } catch (error) {
     await removeFiles(medium, assetId, cache).catch(() => undefined);
     throw error;
@@ -271,7 +300,8 @@ async function removeFiles(medium: Medium, assetId: string, cache?: Cache) {
         : `/api/listen/assets/${assetId}`;
   for (const request of await store.keys()) {
     const path = new URL(request.url).pathname;
-    if (path === prefix || path.startsWith(`${prefix}/`)) await store.delete(request);
+    if (path === prefix || path.startsWith(`${prefix}/`))
+      await store.delete(request);
   }
 }
 
@@ -287,7 +317,8 @@ export async function removeOffline(assetId: string): Promise<void> {
           : `/api/listen/works/${item.workId}/audio`,
       );
     if (item.coverUrl)
-      for (const address of coverAddresses(item.coverUrl)) await store.delete(address);
+      for (const address of coverAddresses(item.coverUrl))
+        await store.delete(address);
   }
   writeIndex(readIndex().filter((entry) => entry.assetId !== assetId));
   forgetPosition(assetId);

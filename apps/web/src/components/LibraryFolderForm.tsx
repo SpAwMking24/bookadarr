@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   FolderOpen,
   Headphones,
+  Newspaper,
+  Podcast,
   LoaderCircle,
 } from "lucide-react";
 import { useState } from "react";
@@ -12,11 +14,12 @@ import { Loading, Notice } from "../components";
 import {
   selectLibraryDestination,
   useLibraryFolderSettings,
+  useMediaFolders,
 } from "../pages/libraryFolderSettings";
 import BookDialog from "./BookDialog";
 import MountedFolderBrowser from "./MountedFolderBrowser";
 
-type Medium = "ebook" | "audio";
+type Medium = "ebook" | "audio" | "magazine" | "podcast";
 type Result = {
   libraries: { name: string; path: string }[];
   verifications_started: number;
@@ -30,6 +33,18 @@ const fields = [
     label: "Audiobooks folder",
     Icon: Headphones,
     name: "audiobooks",
+  },
+  {
+    medium: "magazine",
+    label: "Magazines folder",
+    Icon: Newspaper,
+    name: "magazines",
+  },
+  {
+    medium: "podcast",
+    label: "Podcasts folder",
+    Icon: Podcast,
+    name: "podcasts",
   },
 ] as const;
 
@@ -58,6 +73,7 @@ async function saveFolders(body: Partial<Record<Medium, string>>) {
 export default function LibraryFolderForm() {
   const cache = useQueryClient();
   const saved = useLibraryFolderSettings();
+  const media = useMediaFolders();
   const [draft, setDraft] = useState<Partial<Record<Medium, string>>>({});
   const [browsing, setBrowsing] = useState<Medium | null>(null);
   const volumes = useQuery({
@@ -79,6 +95,8 @@ export default function LibraryFolderForm() {
     },
   });
   const current = (medium: Medium) => {
+    if (medium === "magazine" || medium === "podcast")
+      return media.data?.[medium] || "";
     const destination = selectLibraryDestination(
       saved.data?.destinations || [],
       saved.data?.defaults.effective?.[`${medium}_destination_id`],
@@ -87,6 +105,7 @@ export default function LibraryFolderForm() {
     return destination?.local_path || destination?.backend_path || "";
   };
   const suggested = (medium: Medium) => {
+    if (medium === "magazine" || medium === "podcast") return "";
     if (!volumes.data?.root) return "";
     const pattern =
       medium === "audio"
@@ -107,7 +126,11 @@ export default function LibraryFolderForm() {
       const body: Partial<Record<Medium, string>> = {};
       for (const { medium } of fields) {
         const path = value(medium).trim();
-        if (path) body[medium] = path;
+        if (medium === "magazine" || medium === "podcast") {
+          if (path !== current(medium) || (unchanged && path))
+            body[medium] = path;
+        } else if (path && (unchanged || path !== current(medium)))
+          body[medium] = path;
       }
       return saveFolders(body);
     },
@@ -116,7 +139,8 @@ export default function LibraryFolderForm() {
       await cache.invalidateQueries();
     },
   });
-  if (saved.isPending || volumes.isPending) return <Loading />;
+  if (saved.isPending || volumes.isPending || media.isPending)
+    return <Loading />;
   const unchanged = fields.every(
     ({ medium }) => value(medium).trim() === current(medium),
   );
@@ -129,7 +153,9 @@ export default function LibraryFolderForm() {
         save.mutate();
       }}
     >
-      <Notice error={saved.error || volumes.error || save.error} />
+      <Notice
+        error={saved.error || media.error || volumes.error || save.error}
+      />
       {!volumes.data?.root && !volumes.error && (
         <p className="notice">
           No shared folder found. Add your books folder under{" "}
@@ -150,7 +176,11 @@ export default function LibraryFolderForm() {
             <input
               id={`folder-${medium}`}
               value={value(medium)}
-              placeholder={`/data/${name}`}
+              placeholder={
+                medium === "magazine"
+                  ? "/data/magazines/shared"
+                  : `/data/${name}`
+              }
               spellCheck={false}
               autoCapitalize="none"
               maxLength={1024}
@@ -171,12 +201,13 @@ export default function LibraryFolderForm() {
         </div>
       ))}
       <p className="muted">
-        Missing folders are created for you. Books already inside are added to
-        your library, and nothing is moved or renamed.
+        Missing folders are created on save. Existing files stay where they are.
+        Leave Podcasts blank for device-only offline saves. A folder also keeps
+        a server copy of supported episodes.
       </p>
       {save.data && unchanged && (
         <p className="notice success" role="status">
-          Folders saved. Bookadarr is reading the books inside now.
+          Folders saved.
           {save.data.disabled_connections.length
             ? ` Turned off ${save.data.disabled_connections.join(", ")}.`
             : ""}
@@ -187,7 +218,15 @@ export default function LibraryFolderForm() {
           type="submit"
           className={unchanged ? undefined : "primary"}
           disabled={
-            save.isPending || !(value("ebook").trim() || value("audio").trim())
+            save.isPending ||
+            !!media.error ||
+            !!saved.error ||
+            !fields.some(
+              ({ medium }) =>
+                value(medium).trim() ||
+                ((medium === "magazine" || medium === "podcast") &&
+                  current(medium)),
+            )
           }
         >
           {save.isPending && (
@@ -198,7 +237,7 @@ export default function LibraryFolderForm() {
       </div>
       {browsing && (
         <BookDialog
-          title={`Choose your ${browsing === "ebook" ? "ebooks" : "audiobooks"} folder`}
+          title={`Choose your ${fields.find((f) => f.medium === browsing)?.name} folder`}
           close={() => setBrowsing(null)}
           className="download-folder-dialog"
         >

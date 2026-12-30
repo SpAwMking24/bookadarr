@@ -58,6 +58,10 @@ test("illustrations, custom icons, settings search and setup review", async ({
           { enabled: true, medium: "audio", local_path: "/data/audiobooks" },
         ]
       : [];
+    if (path === "/api/integrations/library-folders")
+      json = configured
+        ? { magazine: "/data/magazines/shared", podcast: "/data/podcasts" }
+        : {};
     if (path === "/api/setup/readiness")
       json = {
         destinations: destinations.map((d) => ({
@@ -219,6 +223,17 @@ test("illustrations, custom icons, settings search and setup review", async ({
       await page.locator(".onboarding-card").waitFor();
       await page.waitForTimeout(650);
       await expect(page.locator(".onboarding-card")).toBeVisible();
+      if (i < 2) {
+        await expect(page.locator("#folder-magazine")).toHaveValue(
+          i ? "/data/magazines/shared" : "",
+        );
+        await expect(page.locator("#folder-podcast")).toHaveValue(
+          i ? "/data/podcasts" : "",
+        );
+        await expect(
+          page.locator(".library-folder-field .success"),
+        ).toHaveCount(i ? 4 : 0);
+      }
       if (i === 4)
         await page.locator(".source-connection > summary").nth(1).click();
       await page.screenshot({ path: out + "/" + name + ".png" });

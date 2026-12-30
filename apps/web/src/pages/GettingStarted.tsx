@@ -6,6 +6,7 @@ import { api, result, type Auth } from "../api/client";
 import type { components } from "../api/schema";
 import { Loading, Notice } from "../components";
 import { settingsSections } from "./SettingsSections";
+import { useMediaFolders, type MediaPaths } from "./libraryFolderSettings";
 
 const LibraryFolderForm = lazy(() => import("../components/LibraryFolderForm"));
 const ReadingAccounts = lazy(() => import("./ReadingAccounts"));
@@ -27,7 +28,7 @@ const stepText: Record<string, string> = {
   preferences: "Choose the formats you prefer.",
 };
 
-function setupChecks(data: Readiness) {
+function setupChecks(data: Readiness, media?: MediaPaths) {
   const folders = data.destinations.filter(
     (item) => item.enabled && item.configured && item.publication_available,
   );
@@ -38,16 +39,19 @@ function setupChecks(data: Readiness) {
   const working = clients.filter(
     (item) => item.status === "connected" && item.mappings_current,
   );
+  const names = [
+    ...folders.map((item) =>
+      item.medium === "audio" ? "Audiobooks" : "Ebooks",
+    ),
+    media?.magazine && "Magazines",
+    media?.podcast && "Podcasts",
+  ].filter(Boolean);
   return [
     {
       id: "folders",
       title: "Library folders",
-      done: folders.length > 0,
-      note: folders.length
-        ? folders
-            .map((item) => (item.medium === "audio" ? "Audiobooks" : "Ebooks"))
-            .join(" and ")
-        : "Needed to import books",
+      done: names.length > 0,
+      note: names.length ? names.join(", ") : "Needed to import books",
     },
     {
       id: "downloaders",
@@ -71,6 +75,7 @@ function setupChecks(data: Readiness) {
 }
 export default function GettingStarted({ role }: { role: string }) {
   const admin = role === "admin";
+  const media = useMediaFolders(admin);
   const cache = useQueryClient();
   const navigate = useNavigate();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -90,7 +95,7 @@ export default function GettingStarted({ role }: { role: string }) {
           {
             id: "folders",
             title: "Library folders",
-            text: "Tell Bookadarr where your books live. One folder for ebooks, one for audiobooks.",
+            text: "Choose a separate folder for each format you use.",
             content: <LibraryFolderForm />,
           },
         ]
@@ -121,7 +126,7 @@ export default function GettingStarted({ role }: { role: string }) {
     ? ["folders", "downloaders", "sources", "catalog", "reading", "finish"]
     : ["catalog", "preferences", "reading", "finish"];
   steps.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-  const checks = readiness.data ? setupChecks(readiness.data) : [];
+  const checks = readiness.data ? setupChecks(readiness.data, media.data) : [];
   const ready = (step: string) =>
     checks.some((check) => check.id === step && check.done);
   const firstMissing = checks.findIndex((check) => !check.done);

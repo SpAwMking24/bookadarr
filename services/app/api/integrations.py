@@ -295,7 +295,7 @@ async def sync_status(integration_id: UUID, operation_id: UUID, admin: Admin, db
 
 
 class LocalFoldersView(BaseModel):
-    integration_id: UUID
+    integration_id: UUID | None
     libraries: list[dict]
     destinations_moved: int
     verifications_started: int
@@ -394,6 +394,18 @@ def folder_libraries(media):
 class LibraryFoldersInput(BaseModel):
     ebook: str | None = Field(default=None, max_length=1024)
     audio: str | None = Field(default=None, max_length=1024)
+    magazine: str | None = Field(default=None, max_length=1024)
+    podcast: str | None = Field(default=None, max_length=1024)
+
+
+@router.get("/library-folders", include_in_schema=False)
+def media_folder_settings(admin: Admin):
+    from app.domain import media_folders
+
+    paths = media_folders.read()
+    if not paths.get("magazine") and media_folders.DEFAULT_MAGAZINES.is_dir():
+        paths["magazine"] = str(media_folders.DEFAULT_MAGAZINES)
+    return paths
 
 
 def prepare_folder(path, roots):
@@ -411,6 +423,8 @@ def prepare_folder(path, roots):
             "Add it to volumes in your compose file, then restart.",
         )
     try:
+        if folder.resolve() != folder:
+            raise HTTPException(422, "Select a mounted folder, not a symbolic link.")
         folder.mkdir(parents=True, exist_ok=True)
         # A symlink could point outside the shared folders.
         inside = folder.resolve(strict=True).is_relative_to(root)
@@ -429,30 +443,62 @@ def prepare_folder(path, roots):
 
 @router.post("/library-folders", response_model=LocalFoldersView, include_in_schema=False)
 async def choose_library_folders(body: LibraryFoldersInput, admin: Admin, db: Database):
-    """Choose where ebooks and audiobooks live. Works on a new install, with no library server."""
+    """Keep shared media paths separate from the book scan and import destinations."""
     import asyncio
+    from pathlib import Path
 
     from pydantic import ValidationError
 
     from app.adapters.local_library import LOCAL_URL, encode_token
     from app.api.library_folders import FolderInput, choose
+    from app.domain import media_folders
     from app.domain.download_folders import browse_roots
     from app.importing.destination_view import view
     from app.importing.storage import storage_settings
 
     settings = await storage_settings(db)
     chosen = {}
-    for medium in ("ebook", "audio"):
+    for medium in ("ebook", "audio", "magazine", "podcast"):
         if value := (getattr(body, medium) or "").strip():
             try:
                 chosen[medium] = FolderInput.worker_folder(value)
             except (ValueError, ValidationError) as error:
                 raise HTTPException(422, "Use a full folder path, such as /data/ebooks") from error
-    if not chosen:
-        raise HTTPException(422, "Choose a folder for ebooks, audiobooks or both")
+    changes = {m: chosen.pop(m, "") for m in ("magazine", "podcast") if m in body.model_fields_set}
+    if not chosen and not changes:
+        raise HTTPException(422, "Choose at least one library folder")
+    paths = media_folders.read()
+    for medium, path in changes.items():
+        if path:
+            paths[medium] = path
+        else:
+            paths.pop(medium, None)
+    magazine = Path(paths.get("magazine", media_folders.DEFAULT_MAGAZINES))
+    podcast = Path(paths["podcast"]) if paths.get("podcast") else None
+    if podcast and (magazine.is_relative_to(podcast) or podcast.is_relative_to(magazine)):
+        raise HTTPException(422, "Choose separate magazine and podcast folders.")
+    for path in filter(None, changes.values()):
+        for source in (Path("/data/downloads"), *settings.import_sources.values()):
+            if Path(path).is_relative_to(source) or source.is_relative_to(path):
+                raise HTTPException(422, "Choose a library folder separate from downloads.")
+    for book in [*settings.import_destinations.values(), *chosen.values()]:
+        for extra in (magazine, podcast):
+            if extra and (extra.is_relative_to(book) or Path(book).is_relative_to(extra)):
+                raise HTTPException(
+                    422, "Keep magazines and podcasts outside scanned book folders."
+                )
     volumes = await asyncio.to_thread(browse_roots, settings, include_libraries=True)
-    for path in set(chosen.values()):
+    for path in set(chosen.values()) | set(filter(None, changes.values())):
         await asyncio.to_thread(prepare_folder, path, volumes)
+    if not chosen:
+        await asyncio.to_thread(media_folders.write, paths)
+        return LocalFoldersView(
+            integration_id=None,
+            libraries=[],
+            destinations_moved=0,
+            verifications_started=0,
+            disabled_connections=[],
+        )
     rows = (
         await db.scalars(
             select(ImportDestination).where(
@@ -529,7 +575,10 @@ async def choose_library_folders(body: LibraryFoldersInput, admin: Admin, db: Da
             db,
         )
     # Verify the folders with any connected download client and read the books already there.
-    return await use_local_folders(admin, db)
+    result = await use_local_folders(admin, db)
+    if changes:
+        await asyncio.to_thread(media_folders.write, paths)
+    return result
 
 
 async def local_connection(db):

@@ -35,3 +35,18 @@ export function useLibraryFolderSettings() {
     },
   });
 }
+export type MediaPaths = { magazine?: string; podcast?: string };
+export function useMediaFolders(enabled = true) {
+  return useQuery({
+    queryKey: ["media-folders"],
+    enabled,
+    queryFn: async (): Promise<MediaPaths> => {
+      const response = await fetch("/api/integrations/library-folders", {
+        cache: "no-store",
+      });
+      if (!response.ok)
+        throw new Error("Could not load magazine and podcast folders.");
+      return response.json();
+    },
+  });
+}

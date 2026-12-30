@@ -79,7 +79,7 @@ export default function Connections({
             <p className="eyebrow">CONNECTED LIBRARIES</p>
             <h1>Connections</h1>
             <p className="muted">
-              Choose where your ebooks and audiobooks live.
+              Choose folders for ebooks, audiobooks, magazines and podcasts.
             </p>
             <Link to="/settings#downloaders">Downloaders</Link>
           </div>

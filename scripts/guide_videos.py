@@ -9,7 +9,7 @@ ART = DOCS / "images/guide"
 TOURS = {
     "setup": [
         (1, "Create the first administrator account."),
-        (2, "Check the suggested ebook and audiobook folders."),
+        (2, "Choose folders for the formats you use."),
         (3, "Save the folders. Check the paths before importing."),
         (4, "Add a download client using its address on your network."),
         (5, "Check the connection and shared download folder."),

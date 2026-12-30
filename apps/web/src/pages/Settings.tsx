@@ -18,7 +18,8 @@ const keywords: Record<string, string> = {
   reading: "shelves lists goodreads sync",
   "reading-apps": "kindle send email smtp opds feed",
   notifications: "alerts channels webhooks",
-  libraries: "library folders storage destinations import",
+  libraries:
+    "library folders storage destinations import ebooks audiobooks magazines mags podcasts",
   catalog: "catalogue book details providers google books",
   naming: "folder names file format templates",
   sources: "indexers prowlarr mam audiobookbay soulseek",

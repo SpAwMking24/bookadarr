@@ -50,7 +50,7 @@ Administrators can select **Search download sources** for the typed text or **Fi
 
 The dedicated shelf is shared with **every signed-in account**, including viewers. It does not inherit ebook folder grants. Do not place private or restricted files here. No existing book folders are scanned.
 
-The container path is `/data/magazines/shared/<Publication>/<Issue>.pdf`. With the default Compose mount, create a folder such as `./data/magazines/shared/Local Journal/`, put your PDFs inside it, then refresh Magazines. One level of publication folders is supported. Hidden files and symbolic links are ignored. Use real directories, or mount storage directly. The app needs write access for downloads and read access for existing issues. Keep this folder outside scanned ebook libraries.
+The default container path is `/data/magazines/shared/<Publication>/<Issue>.pdf`. Change the shelf in **Settings → Libraries → Magazines folder**. With the default Compose mount, create a folder such as `./data/magazines/shared/Local Journal/`, put your PDFs inside it, then refresh Magazines. One level of publication folders is supported. Hidden files and symbolic links are ignored. Use real directories, or mount storage directly. The app needs write access for downloads and read access for existing issues. Keep this folder outside scanned ebook libraries.
 
 Use the original filenames for matching: `HackSpace/Issue 81.pdf` or `NASA Spinoff/2026.pdf`. Files are not automatically renamed or removed. Back up the shared directory alongside your library.
 

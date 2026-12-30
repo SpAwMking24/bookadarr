@@ -1,18 +1,24 @@
 """Find, follow and play podcasts."""
 
+import asyncio
+import logging
+import os
+import shutil
 from collections import Counter
 from datetime import UTC, datetime, timedelta
+from tempfile import NamedTemporaryFile
 from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.api.dependencies import CurrentUser, Database
 from app.db.models import Podcast, PodcastEpisode, PodcastFollow, PodcastProgress
+from app.domain import media_folders
 from app.domain import podcast_charts as charts
 from app.domain import podcasts as feeds
 
@@ -237,13 +243,53 @@ async def episode(episode_id: UUID, user: CurrentUser, db: Database):
     }
 
 
+async def keep_episode(chunks, path, expected):
+    """Keep only complete, explicitly saved episodes. Device saves survive disk errors."""
+    temp = None
+    try:
+        try:
+            if shutil.disk_usage(path.parent).free > expected + 256 * 1024**2:
+                temp = NamedTemporaryFile(dir=path.parent)
+        except OSError:
+            logging.warning("Podcast folder unavailable; saving on device only")
+        size = 0
+        async for part in chunks:
+            size += len(part)
+            if temp and size <= expected:
+                try:
+                    await asyncio.to_thread(temp.write, part)
+                except OSError:
+                    temp.close()
+                    temp = None
+                    logging.warning("Podcast folder write failed; saving on device only")
+            yield part
+        if temp and size == expected:
+            try:
+                temp.flush()
+                os.link(temp.name, path)
+            except FileExistsError:
+                pass
+            except OSError:
+                logging.warning("Cannot publish saved podcast episode")
+    finally:
+        if temp:
+            temp.close()
+
+
 @router.get("/episodes/{episode_id}/audio")
 async def audio(episode_id: UUID, request: Request, user: CurrentUser, db: Database):
     found, _, _ = await _load_episode(db, user, episode_id)
     url, fallback = found.audio_url, TYPES.get(found.audio_format, "audio/mpeg")
     key = (user.id, episode_id)
+    extension = found.audio_format if found.audio_format in TYPES else "mp3"
+    folder = media_folders.root("podcast")
+    path = folder / f"{episode_id}.{extension}" if folder else None
     # Listening can take hours, so do not hold a database connection for it.
     await db.close()
+    if path and not path.is_symlink() and path.is_file() and path.stat().st_size:
+        return FileResponse(
+            path, media_type=fallback, headers={"Cache-Control": "private, no-store"}
+        )
     try:
         response, chunks = await feeds.open_audio(key, url, request.headers.get("range"))
     except feeds.FeedError as error:
@@ -254,6 +300,16 @@ async def audio(episode_id: UUID, request: Request, user: CurrentUser, db: Datab
         for name in ("content-length", "content-range", "accept-ranges")
         if name in response.headers
     }
+    length = headers.get("content-length", "")
+    if (
+        path
+        and request.headers.get("x-bookadarr-save") == "offline"
+        and response.status_code == 200
+        and "range" not in request.headers
+        and length.isdecimal()
+        and 0 < int(length) <= 1024**3
+    ):
+        chunks = keep_episode(chunks, path, int(length))
     return StreamingResponse(
         chunks,
         status_code=response.status_code,

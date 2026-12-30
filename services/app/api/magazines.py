@@ -25,13 +25,14 @@ from sqlalchemy import func, select
 from app.api.dependencies import Admin, CurrentUser, Database
 from app.config import get_settings
 from app.db.models import MagazineSubscription
+from app.domain import media_folders
 from app.domain.magazine_cache import snapshot
 from app.domain.operations import transaction_lock
 from app.importing.magazine_pdf import READABLE, write_pdf
 from app.jobs.queue import enqueue
 
 router = APIRouter(prefix="/magazines", tags=["magazines"], include_in_schema=False)
-ROOT = Path("/data/magazines/shared")
+ROOT = media_folders.DEFAULT_MAGAZINES
 ARCHIVES = {
     "HackSpace": "https://magazine.raspberrypi.com/hackspace/issues",
     "NASA Spinoff": "https://spinoff.nasa.gov/spinoff/archives",
@@ -273,13 +274,12 @@ def archive(name, *, fresh_only=False):
         return fresh
 
 
-def shelf():
-    if ROOT.is_symlink() or ROOT.parent.is_symlink():
-        raise HTTPException(409, "Use a mounted folder rather than a symbolic link.")
-    if not ROOT.is_dir():
+def shelf(root=None):
+    root = root or media_folders.root("magazine", ROOT)
+    if not root.is_dir():
         return {}
     files = {}
-    for folder in ROOT.iterdir():
+    for folder in root.iterdir():
         if folder.is_symlink() or folder.name.startswith(".") or not folder.is_dir():
             continue
         for path in folder.iterdir():
@@ -290,7 +290,7 @@ def shelf():
                 or not path.is_file()
             ):
                 continue
-            files[key(path.relative_to(ROOT))] = path
+            files[key(path.relative_to(root))] = path
     return files
 
 
@@ -615,8 +615,9 @@ def save_issue(name, issue, *, copy_pdf=None):
     if not _transfer.acquire(blocking=False):
         raise HTTPException(409, "A magazine is already downloading. Try again when it finishes.")
     try:
-        folder = ROOT / name
-        if uid in shelf():
+        root = media_folders.root("magazine", ROOT)
+        folder = root / name
+        if uid in shelf(root):
             return
         if folder.is_symlink():
             raise HTTPException(409, "Choose a real publication folder.")
@@ -643,7 +644,7 @@ def save_issue(name, issue, *, copy_pdf=None):
         ) from exc
     except OSError as exc:
         raise HTTPException(
-            503, "Check permissions and free space in /data/magazines/shared."
+            503, "Check permissions and free space in your magazines folder."
         ) from exc
     finally:
         _transfer.release()

@@ -19,6 +19,7 @@ type StatusTarget = {
   attempt_state?: string | null;
   client_state?: string | null;
   selection_status?: string | null;
+  retry_at?: string | null;
   next_action?: string | null;
   needs_review?: boolean;
   import_state?: string | null;
@@ -65,6 +66,7 @@ export function automaticStatus(request: StatusRequest, target: StatusTarget) {
     downloading(target)
   )
     return undefined;
+  if (target.retry_at) return "Queued";
   if (["running", "searching"].includes(target.selection_status || ""))
     return "Searching";
   if (

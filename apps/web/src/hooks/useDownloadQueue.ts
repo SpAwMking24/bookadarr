@@ -12,8 +12,12 @@ const shown: Partial<Record<RequestFilter, MagazineDownload["state"][]>> = {
   attention: ["failed"],
 };
 
-export const issueGroup = (state: MagazineDownload["state"]) =>
-  state === "downloading" ? "downloading" : "waiting";
+export const issueGroup = ({ state, retry_at }: MagazineDownload) =>
+  state === "downloading"
+    ? "downloading"
+    : state === "failed" && !retry_at
+      ? "review"
+      : "waiting";
 
 // The sidebar owns polling. Downloads subscribes to the same cached snapshot.
 export function useDownloadQueue(
@@ -60,11 +64,14 @@ export function useDownloadQueue(
   const issues =
     status === "open"
       ? all
-      : all.filter((item) => shown[status]?.includes(item.state));
+      : all.filter((item) =>
+          status === "attention"
+            ? issueGroup(item) === "review"
+            : shown[status]?.includes(item.state),
+        );
   const countFor = (key: QueueGroup | "active") =>
     (counts?.[key] ?? 0) +
-    all.filter((item) => key === "active" || issueGroup(item.state) === key)
-      .length;
+    all.filter((item) => key === "active" || issueGroup(item) === key).length;
   return {
     issues,
     countFor,

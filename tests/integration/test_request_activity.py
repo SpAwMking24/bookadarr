@@ -336,6 +336,53 @@ async def test_queue_batches_latest_selection_per_slot(client, admin, catalog, d
     assert counts["review"] == 0 and counts["waiting"] == 1
 
 
+async def test_queue_distinguishes_scheduled_retry_from_exhausted_search(
+    client, admin, catalog, database
+):
+    from app.db.models import Operation
+    from app.domain.quick_add import KIND, MATCH_RULES, RETRY_LIMIT
+
+    saved = (await request(client, body(catalog, "audio")))["request"]
+    async with database() as db, db.begin():
+        quick = Operation(
+            owner_id=UUID(admin["id"]),
+            kind=KIND,
+            status="held",
+            idempotency_key="queue-retry",
+            payload={
+                "intent_id": saved["id"],
+                "slots": {"audio": {"failed": True}},
+                "match_rules": MATCH_RULES,
+                "retries": 1,
+            },
+        )
+        db.add(quick)
+        await db.flush()
+        uid = quick.id
+    async with database() as db, db.begin():
+        db.add(
+            Operation(
+                owner_id=UUID(admin["id"]),
+                kind="acquisition.auto-select",
+                status="held",
+                idempotency_key="queue-held",
+                payload={"command": {"intent_id": saved["id"], "slot": "audio"}},
+            )
+        )
+    for group in ("waiting", "review"):
+        counts = (await client.get("/api/requests/counts?preview=true")).json()
+        assert counts[group] == counts["active"] == 1
+        assert counts["waiting"] + counts["review"] == 1
+        assert counts["preview"][0]["group"] == group
+        page = (await client.get("/api/requests", params={"status": "open", "queue": group})).json()
+        assert [item["id"] for item in page["items"]] == [saved["id"]]
+        assert bool(page["items"][0]["targets"][0]["retry_at"]) == (group == "waiting")
+        if group == "waiting":
+            async with database() as db, db.begin():
+                quick = await db.get(Operation, uid)
+                quick.payload = {**quick.payload, "retries": RETRY_LIMIT}
+
+
 async def test_request_counts_are_scoped_and_include_pending_work(client, admin, catalog):
     saved = (await request(client, body(catalog, "audio")))["request"]
     counts = (await client.get("/api/requests/counts")).json()

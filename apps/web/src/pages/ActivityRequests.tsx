@@ -114,6 +114,13 @@ function expectedStatus(request: Request) {
 }
 
 const clearColumns = { book: "", format: "", date: "", state: "" };
+function queueLabel(key: string) {
+  if (key === "active") return "All";
+  if (key === "waiting") return "Queued";
+  if (key === "review") return "Needs attention";
+  return key[0].toUpperCase() + key.slice(1);
+}
+
 const groups = [
   "downloading",
   "searching",
@@ -135,18 +142,40 @@ function localDay(value?: string | null) {
 }
 
 function rowState(request: Request, target: Target) {
-  if (request.can_decide) return "Pending";
-  if (target.attempt_state === "held" && target.client_state === "stalledDL")
+  if (request.can_decide || request.approval_status === "pending")
+    return "Pending";
+  if (
+    (target.attempt_state === "held" && target.client_state === "stalledDL") ||
+    (target.attempt_state === "downloading" &&
+      [
+        "stalledDL",
+        "pausedDL",
+        "stoppedDL",
+        "error",
+        "missingFiles",
+        "Paused",
+      ].includes(target.client_state ?? ""))
+  )
     return "Stalled";
-  if (target.needs_review) return "Needs review";
+  if (target.needs_review || target.import_state === "held")
+    return "Needs attention";
+  if (target.selection_status === "waiting" || target.retry_at) return "Queued";
+  if (
+    target.state === "paused" ||
+    target.selection_status === "held" ||
+    target.selection_status === "failed"
+  )
+    return "Needs attention";
+  if (["queued", "preflight"].includes(target.attempt_state ?? ""))
+    return "Queued";
   const stage = processingLabel(target);
   if (stage) return stage;
   if (downloading(target))
     return target.client_state === "stalledDL" ? "Stalled" : "Downloading";
   const automatic = automaticStatus(request, target);
   if (automatic) return automatic;
-  if (request.can_open_book && target.next_action === "search")
-    return "Manual selection";
+  if (target.state === "wanted" || target.state === "awaiting-inventory")
+    return "Queued";
   return statusLabel(request, target);
 }
 
@@ -211,13 +240,9 @@ export default function ActivityRequests({
     "Queued",
     "Searching",
     "Downloading",
-    "Waiting for source",
-    "Download not started",
-    "Manual selection",
     "Stalled",
     "Inspecting",
     "Importing",
-    "Needs review",
     "Pending",
   ]);
   if (columns.state) states.add(columns.state);
@@ -230,7 +255,7 @@ export default function ActivityRequests({
   }
   const magazines = issues.filter(
     (item) =>
-      (!group || issueGroup(item.state) === group) &&
+      (!group || issueGroup(item) === group) &&
       searchWords.every((word) =>
         (item.publication + " " + item.title).toLowerCase().includes(word),
       ) &&
@@ -347,9 +372,9 @@ export default function ActivityRequests({
         >
           {(["active", ...groups] as const).map((key) => {
             const value = countFor(key);
-            const label =
-              key === "active" ? "All" : key[0].toUpperCase() + key.slice(1);
+            const label = queueLabel(key);
             const pressed = (group ?? "active") === key;
+            if (key === "review" && !value && !pressed) return null;
             return (
               <button
                 type="button"
@@ -498,9 +523,7 @@ export default function ActivityRequests({
                       <td className="request-added">
                         {shortDate(item.created_at)}
                       </td>
-                      <td>
-                        {item.group[0].toUpperCase() + item.group.slice(1)}
-                      </td>
+                      <td>{queueLabel(item.group)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -877,14 +900,16 @@ function RequestCard({
             ? Math.max(0, Math.min(1, target.progress))
             : null;
         const label = statusLabel(request, target);
-        const automatic = automaticStatus(request, target);
+        const state = rowState(request, target);
         const inFlight =
           target.state !== "satisfied" &&
           !plan.primary &&
           !request.can_decide &&
+          state !== "Queued" &&
+          state !== "Needs attention" &&
           downloading(target);
         const stage = processingLabel(target);
-        const stalled = !stage && target.client_state === "stalledDL";
+        const stalled = !stage && state === "Stalled";
         const transferLabel = stage || (stalled ? "Stalled" : "Downloading");
         // Incomplete torrents can be a few pieces short even at 99.99%.
         const percent =
@@ -913,7 +938,7 @@ function RequestCard({
           <Fragment key={target.slot}>
             <tr
               className="request-ledger-row"
-              data-state={rowState(request, target)}
+              data-state={state}
               data-expanded={isExpanded || undefined}
             >
               <td>
@@ -984,27 +1009,27 @@ function RequestCard({
                       </span>
                     </button>
                   ) : (
-                    !plan.primary &&
                     !request.can_decide &&
-                    (automatic || label) && (
+                    state && (
                       <span
                         className="muted"
                         title={plainSource(target.message || "") || undefined}
                       >
-                        <span>{automatic || label}</span>
-                        {target.state === "wanted" &&
-                          !target.attempt_id &&
-                          target.retry_at && (
-                            <RetryCountdown
-                              at={target.retry_at}
-                              reason={target.retry_reason}
-                            />
-                          )}
-                        {automatic === "Queued" && !target.retry_at && (
-                          <small style={{ display: "block" }}>
-                            Waiting for a search slot
-                          </small>
+                        <span>{state}</span>
+                        {state === "Queued" && target.retry_at && (
+                          <RetryCountdown
+                            at={target.retry_at}
+                            reason={target.retry_reason}
+                          />
                         )}
+                        {state === "Queued" &&
+                          !target.retry_at &&
+                          !target.attempt_id &&
+                          automaticStatus(request, target) && (
+                            <small style={{ display: "block" }}>
+                              Waiting for a search slot
+                            </small>
+                          )}
                       </span>
                     )
                   )}
@@ -1049,14 +1074,6 @@ function RequestCard({
                             busy={busy}
                             primary
                           />
-                          {target.state === "wanted" &&
-                            !target.attempt_id &&
-                            target.retry_at && (
-                              <RetryCountdown
-                                at={target.retry_at}
-                                reason={target.retry_reason}
-                              />
-                            )}
                         </div>
                       )
                     )}

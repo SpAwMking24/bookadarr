@@ -47,7 +47,35 @@ test("filters show matching previews before slow detail responses", async ({
     }
     if (url.pathname === "/api/requests") {
       if (url.searchParams.has("queue")) await pending;
-      json = { items: [], total: 0, offset: 0 };
+      const items = preview
+        .filter((p) => p.group === url.searchParams.get("queue"))
+        .map((p) => ({
+          id: p.id,
+          work_id: p.id,
+          work_title: p.title,
+          created_at: p.created_at,
+          can_open_book: true,
+          approval_status: "approved",
+          specification: { mode: "audio" },
+          reasons: [
+            {
+              active: true,
+              label: "Your request",
+              kind: "manual",
+              approval_status: "approved",
+            },
+          ],
+          targets: [
+            {
+              slot: "audio",
+              state: "wanted",
+              selection_status: "held",
+              next_action: "search",
+              retry_at: p.group === "waiting" ? "2030-01-01T00:00:00Z" : null,
+            },
+          ],
+        }));
+      json = { items, total: items.length, offset: 0 };
     }
     await route.fulfill({ json });
   });
@@ -66,19 +94,26 @@ test("filters show matching previews before slow detail responses", async ({
   await updated;
   const matches = page.getByLabel("Matching downloads");
   try {
-    await tabs.getByRole("button", { name: "Waiting 1" }).click();
+    await expect(tabs.getByRole("button", { name: /Waiting/ })).toHaveCount(0);
+    await tabs.getByRole("button", { name: "Queued 1" }).click();
+    await expect(matches).toContainText("Queued");
     await expect(matches).toHaveText(/First sample/, { timeout: 1000 });
     await expect(matches).not.toContainText("Second sample");
-    await tabs.getByRole("button", { name: "Review 1" }).click();
+    await tabs.getByRole("button", { name: "Needs attention 1" }).click();
+    await expect(matches).toContainText("Needs attention");
     await expect(matches).toContainText("Second sample", { timeout: 1000 });
     await expect(matches).not.toContainText("First sample");
   } finally {
     release();
   }
   await expect(matches).toHaveCount(0);
-  await expect(
-    page.getByText("No downloads match these filters."),
-  ).toBeVisible();
+  const row = page.locator(".request-ledger-row");
+  await expect(row).toContainText("Needs attention");
+  await expect(row).toContainText("Manual selection");
+  await tabs.getByRole("button", { name: "Queued 1" }).click();
+  await expect(row).toContainText("First sample");
+  await expect(row).toContainText("Queued");
+  await expect(row).not.toContainText("Manual selection");
 });
 
 test("queue counters filter all pages and restore the right cover for each issue", async ({
@@ -102,7 +137,8 @@ test("queue counters filter all pages and restore the right cover for each issue
       genre: i === 4 ? "Technology" : "Sport",
       cover: i === 1 ? editions[1].cover : null,
       date: "2026-12-29T12:00:00Z",
-      state: i === 0 ? "downloading" : "queued",
+      state: i === 0 ? "downloading" : i === 1 ? "failed" : "queued",
+      retry_at: i === 1 ? "2030-01-01T00:00:00Z" : null,
       progress: i === 0 ? 0.64 : null,
     }),
   );
@@ -211,7 +247,10 @@ test("queue counters filter all pages and restore the right cover for each issue
     "7 active requests",
   );
   expect(selection).toBe("downloading");
-  await groups.getByRole("button", { name: "Waiting 4" }).click();
+  await expect(
+    groups.getByRole("button", { name: /Needs attention/ }),
+  ).toHaveCount(0);
+  await groups.getByRole("button", { name: "Queued 4" }).click();
   await expect(rows).toHaveCount(4);
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(rows).toHaveCount(7);

@@ -380,7 +380,7 @@ def _attempt_exists(*extra, wanted_target: bool = False):
     return or_(member, direct)
 
 
-def _selection_review():
+def _selection_review(*, queue=False, automatic=(), exhausted=()):
     """Latest held selection for an unfulfilled slot belongs in Requests → Review."""
     # Rank once rather than scanning operation history for every wanted slot.
     intent = Operation.payload["command"]["intent_id"].astext
@@ -402,9 +402,23 @@ def _selection_review():
         .cte("ranked_selections")
         .prefix_with("MATERIALIZED")
     )
-    held = select(latest.c.owner_id, latest.c.intent, latest.c.slot).where(
-        latest.c.position == 1, latest.c.status == "held"
+    key = tuple_(
+        AcquisitionIntent.owner_id, cast(AcquisitionIntent.id, String), AcquisitionTarget.slot
     )
+    latest_slots = select(latest.c.owner_id, latest.c.intent, latest.c.slot).where(
+        latest.c.position == 1
+    )
+    blocked = key.in_(
+        latest_slots.where(latest.c.status.in_(["held", "failed"] if queue else ["held"]))
+    )
+    if exhausted:
+        blocked = or_(
+            blocked,
+            and_(
+                AcquisitionTarget.id.in_(exhausted),
+                ~key.in_(latest_slots.where(latest.c.status.in_(["queued", "running"]))),
+            ),
+        )
     prepared = (
         select(AcquisitionSelection.id)
         .where(
@@ -419,12 +433,9 @@ def _selection_review():
         .where(
             AcquisitionTarget.intent_id == AcquisitionIntent.id,
             AcquisitionTarget.state == "wanted",
-            tuple_(
-                AcquisitionIntent.owner_id,
-                cast(AcquisitionIntent.id, String),
-                AcquisitionTarget.slot,
-            ).in_(held),
+            blocked,
             ~prepared,
+            AcquisitionTarget.id.not_in(automatic) if automatic else True,
         )
         .correlate(AcquisitionIntent)
         .exists()
@@ -805,6 +816,20 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
     recovering = await db.scalar(
         select(DownloadRecovery.id).where(DownloadRecovery.attempt_id == attempt.id).limit(1)
     )
+    if attempt.state == "held" and target.client_state != "stalledDL":
+        from app.domain.download_recovery import OPEN
+
+        replacing = recovering and await db.scalar(
+            select(DownloadRecovery.id).where(
+                DownloadRecovery.selection_id == selection_id, DownloadRecovery.state.in_(OPEN)
+            )
+        )
+        if replacing or repair or attempt.next_check_at:
+            target.selection_status = "waiting"
+            target.next_action = "none"
+            target.retry_at = attempt.next_check_at
+        else:
+            target.selection_status = "held"
     target.can_cancel = owns and not attempt.external_may_exist and attempt.state != "cancelled"
     target.can_recheck = (
         owns
@@ -1101,7 +1126,7 @@ async def view(db, user, intent, *, related=None):
                         .order_by(Operation.created_at.desc())
                         .limit(1)
                     )
-                    if quick and quick.status in {"queued", "running", "held"}:
+                    if quick and quick.status in {"queued", "running", "held", "failed"}:
                         target.message = quick.message
                         if quick.status in {"queued", "running"}:
                             target.selection_status = quick.status
@@ -1109,6 +1134,9 @@ async def view(db, user, intent, *, related=None):
                             from app.domain.request_presentation import search_retry
 
                             await search_retry(db, target, quick.payload.get("search_id"))
+                        elif quick.payload.get("waiting_for_release"):
+                            target.selection_status = "waiting"
+                            target.next_action = "none"
                         elif (
                             (quick.payload.get("slots", {}).get(target.slot) or {}).get("failed")
                             and not quick.payload.get("recovery_retirement")
@@ -1117,11 +1145,11 @@ async def view(db, user, intent, *, related=None):
                             .get("specification", {})
                             .get("upgrade_from")
                         ):
-                            from app.domain.quick_add import RETRY_DELAYS, RETRY_LIMIT
+                            from app.domain.quick_add import RETRY_DELAYS
 
                             retries = int(quick.payload.get("retries") or 0)
                             partial = quick.payload.get("partial_until")
-                            if partial or retries < RETRY_LIMIT:
+                            if _quick_retry(quick.status, quick.payload, target.slot):
                                 target.retry_at = (
                                     datetime.fromisoformat(partial)
                                     if partial
@@ -1129,6 +1157,8 @@ async def view(db, user, intent, *, related=None):
                                     + RETRY_DELAYS[min(retries, len(RETRY_DELAYS) - 1)]
                                 )
                                 target.retry_reason = "rate_limit" if partial else "no_match"
+                            else:
+                                target.selection_status = "held"
                     selected = await db.scalar(
                         select(Operation)
                         .where(
@@ -1140,7 +1170,18 @@ async def view(db, user, intent, *, related=None):
                         .order_by(Operation.created_at.desc(), Operation.id.desc())
                         .limit(1)
                     )
-                    if selected and (not quick or selected.created_at >= quick.created_at):
+                    if (
+                        selected
+                        and (not quick or selected.created_at >= quick.created_at)
+                        and not (
+                            quick
+                            and selected.status in {"held", "failed"}
+                            and (
+                                quick.status in {"queued", "running"}
+                                or quick.payload.get("waiting_for_release")
+                            )
+                        )
+                    ):
                         from app.domain.release_download_status import selection_feedback
 
                         target.selection_status = selected.status
@@ -1172,8 +1213,11 @@ async def view(db, user, intent, *, related=None):
         ]
     for target in targets:
         saved = saved_targets.get(target.slot)
-        if saved and saved.quota_waiting and target.state != "satisfied":
+        if saved and saved.state == "paused" and target.state != "satisfied":
             target.state, target.message, target.next_action = "paused", saved.message, "none"
+            if saved.quota_waiting:
+                target.retry_at = saved.quota_retry_at
+                target.selection_status = "waiting"
         await _decorate_target(db, user, intent, target, row=saved)
     from app.domain.request_presentation import list_progress, series_cover, series_progress
 
@@ -1452,6 +1496,126 @@ async def request_counts(user: CurrentUser, db: Database, preview: bool = False)
     return snapshot
 
 
+def _quick_retry(status, payload, slot):
+    from app.domain.quick_add import MATCH_RULES, RETRY_LIMIT
+
+    if status in {"queued", "running"}:
+        return True
+    return (
+        status in {"failed", "held"}
+        and (payload.get("slots", {}).get(slot) or {}).get("failed")
+        and not payload.get("recovery_retirement")
+        and not payload.get("command", {}).get("specification", {}).get("upgrade_from")
+        and (
+            payload.get("partial_until")
+            or int(payload.get("retries") or 0) < RETRY_LIMIT
+            or payload.get("match_rules") != MATCH_RULES
+        )
+    )
+
+
+async def _automatic_targets(db, user):
+    """Batch controller checks by format, without projecting individual request cards."""
+    from app.db.models import ListAcquisitionBook as Book
+    from app.db.models import ListAcquisitionPolicy as Policy
+    from app.domain.download_recovery import OPEN
+
+    Target, Intent, Reason = AcquisitionTarget, AcquisitionIntent, AcquisitionReason
+    scope = True if has(user, MANAGE_REQUESTS) else Intent.owner_id == user.id
+    targets = (
+        select(Target.id)
+        .join(Intent, Intent.id == Target.intent_id)
+        .where(scope, Target.state == "wanted")
+    )
+    automatic = set(
+        await db.scalars(
+            targets.join(Book, Book.intent_id == Intent.id)
+            .join(Policy, Policy.id == Book.policy_id)
+            .join(Reason, Reason.intent_id == Intent.id)
+            .where(
+                Reason.active,
+                Reason.approval_status == "approved",
+                Reason.kind == "list",
+                Reason.reference
+                == func.concat("policy:", Policy.list_id, ":", Policy.id, ":", Policy.generation),
+                Book.generation == Policy.generation,
+                Book.next_check_at.is_not(None),
+                Book.state.in_(["wanted", "searching", "selecting"]),
+                Policy.active,
+                Policy.owner_id == Intent.owner_id,
+                Policy.configuration["mode"].astext == "automatic",
+            )
+        )
+    )
+    automatic.update(
+        await db.scalars(
+            targets.join(AcquisitionSelection, AcquisitionSelection.target_id == Target.id)
+            .join(DownloadRecovery, DownloadRecovery.selection_id == AcquisitionSelection.id)
+            .where(DownloadRecovery.state.in_(OPEN))
+        )
+    )
+    key = Operation.payload["intent_id"].astext
+    quick = (
+        select(
+            Operation.owner_id,
+            key.label("intent"),
+            Operation.status,
+            Operation.payload,
+            Operation.created_at,
+        )
+        .where(Operation.kind == "acquisition.quick-add")
+        .distinct(Operation.owner_id, key)
+        .order_by(Operation.owner_id, key, Operation.created_at.desc(), Operation.id.desc())
+        .subquery()
+    )
+    exhausted = set()
+    for tid, slot, status, payload in await db.execute(
+        targets.add_columns(Target.slot, quick.c.status, quick.c.payload).join(
+            quick,
+            and_(quick.c.owner_id == Intent.owner_id, quick.c.intent == cast(Intent.id, String)),
+        )
+    ):
+        if payload.get("waiting_for_release") or _quick_retry(status, payload, slot):
+            automatic.add(tid)
+        elif (
+            status in {"held", "failed"}
+            and (payload.get("slots", {}).get(slot) or {}).get("failed")
+            and not payload.get("recovery_retirement")
+        ):
+            exhausted.add(tid)
+    series = {}
+    for tid, uid, slot, owner, parent in await db.execute(
+        targets.add_columns(Intent.id, Target.slot, Intent.owner_id, Reason.reference)
+        .join(Reason, Reason.intent_id == Intent.id)
+        .where(Reason.kind == "series", Reason.active, Reason.approval_status == "approved")
+    ):
+        series.setdefault((owner, parent, str(uid)), {})[slot] = tid
+    if series:
+        parent_id = Operation.payload["parent_id"].astext
+        for owner, parent, status, books in await db.execute(
+            select(
+                Operation.owner_id, parent_id, Operation.status, Operation.payload["books"]
+            ).where(
+                Operation.kind == "series.acquire",
+                Operation.status.in_(["queued", "running"]),
+                Operation.payload["enabled"].astext == "true",
+                tuple_(Operation.owner_id, parent_id).in_({(o, p) for o, p, _ in series}),
+            )
+        ):
+            for book in (books or {}).values():
+                slots = series.get((owner, parent, book.get("request_id")), {})
+                for slot, tid in slots.items():
+                    progress = book.get("progress", {}).get(slot, {})
+                    if not progress.get("selection_id") and (
+                        progress.get("search_id")
+                        or progress.get("next_at")
+                        or status == "queued"
+                        or book.get("state") == "wanted"
+                    ):
+                        automatic.add(tid)
+    return automatic, exhausted - automatic
+
+
 async def _queue_members(user, db, *, newest=False):
     # Compilation of the nested transfer/import predicates dwarfs execution
     # for interactive queue reads. This setting expires with the read transaction.
@@ -1459,8 +1623,16 @@ async def _queue_members(user, db, *, newest=False):
     # Count requests once, independently of pagination, without projecting every card.
     pending = exists(_active_reasons(AcquisitionReason.approval_status == "pending"))
     partial = _partial_collection_review()
+    automatic, exhausted = await _automatic_targets(db, user)
     review = or_(
-        _attempt_exists(_review_clause(), wanted_target=True), _selection_review(), partial
+        _attempt_exists(_review_clause(), wanted_target=True),
+        _selection_review(queue=True, automatic=automatic, exhausted=exhausted),
+        partial,
+        exists().where(
+            AcquisitionTarget.intent_id == AcquisitionIntent.id,
+            AcquisitionTarget.state == "paused",
+            ~AcquisitionTarget.quota_waiting,
+        ),
     )
     stopped = ("stalledDL", "pausedDL", "stoppedDL", "error", "missingFiles", "Paused")
     client_state = func.coalesce(DownloadAttempt.observation["state"].astext, "")
@@ -1486,7 +1658,17 @@ async def _queue_members(user, db, *, newest=False):
         current(DownloadAttempt.state == "downloading", client_state.in_(stopped)), monitored_stall
     )
     importing = current(DownloadAttempt.state == "complete", ~_review_clause())
-    held = current(DownloadAttempt.state == "held")
+    held = current(
+        DownloadAttempt.state == "held",
+        DownloadAttempt.next_check_at.is_(None),
+        ~exists().where(
+            DownloadRecovery.selection_id == AcquisitionSelection.id,
+            DownloadRecovery.state.in_(["queued", "searching", "selecting"]),
+        ),
+        ~exists().where(
+            DownloadRepair.attempt_id == DownloadAttempt.id, DownloadRepair.state == "pending"
+        ),
+    )
     unfinished = exists(
         select(AcquisitionTarget.id).where(
             AcquisitionTarget.intent_id == AcquisitionIntent.id,

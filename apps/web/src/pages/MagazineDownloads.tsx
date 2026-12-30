@@ -7,6 +7,7 @@ import { plainRequest } from "../api/readingApps";
 import BookDialog from "../components/BookDialog";
 import RetryCountdown from "../components/RetryCountdown";
 import { magazineText } from "../magazineText";
+import { issueGroup } from "../hooks/useDownloadQueue";
 
 export type MagazineDownload = {
   cover?: string | null;
@@ -28,12 +29,7 @@ export function magazineStatus(item: MagazineDownload) {
       ? "Downloading"
       : `${Math.round(item.progress * 100)}%`;
   }
-  const message = item.message ?? "";
-  if (item.state === "queued" || /busy|paused|already running/i.test(message))
-    return "Queued";
-  if (/no longer available|did not respond|match|found/i.test(message))
-    return "Waiting for source";
-  return "Download not started";
+  return issueGroup(item) === "review" ? "Needs attention" : "Queued";
 }
 
 type Edition = { label: string; cover: string };

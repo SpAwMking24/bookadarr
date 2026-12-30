@@ -54,7 +54,9 @@ async def downloads(inputs, writer, integration):
             for key, value in frozen["descriptor"].items()
             if key in {"infohash_v1", "infohash_v2"} and value
         }
-        tag = "book-search:" + str(attempt["id"])
+        from app.domain.download_race import tag as copy_tag
+
+        tag = copy_tag(attempt["id"], (attempt.get("receipt") or {}).get("winner", 0))
         relevant = [state for state in states if tag in state.tags or identities & state.identities]
         evidence = {
             "integration_id": integration["id"],

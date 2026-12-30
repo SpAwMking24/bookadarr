@@ -4577,6 +4577,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/organization/destinations/renew-list-approvals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Renew List Approvals
+     * @description Explicitly accept newer verification of the same routes for my active lists.
+     */
+    post: operations["renew_list_approvals_api_organization_destinations_renew_list_approvals_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/organization/destinations/{destination_id}/automatic-import": {
     parameters: {
       query?: never;
@@ -12631,6 +12651,12 @@ export interface components {
        * @default false
        */
       approve_reports: boolean;
+      /**
+       * Parallel Copies
+       * @default 5
+       * @enum {integer}
+       */
+      parallel_copies: 1 | 5 | 10;
     };
     /** RecoveryPathMapping */
     RecoveryPathMapping: {
@@ -24983,6 +25009,28 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  renew_list_approvals_api_organization_destinations_renew_list_approvals_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            [key: string]: number;
+          };
         };
       };
     };

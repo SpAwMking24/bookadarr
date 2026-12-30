@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
@@ -96,6 +97,82 @@ async def save_setup_preference(db, destination, admin, enabled):
     policy.enabled = False
     policy.approved_by = admin.id
     policy.configuration = {"requested_enabled": enabled}
+
+
+@router.post("/renew-list-approvals")
+async def renew_list_approvals(admin: Admin, db: Database) -> dict[str, int]:
+    """Explicitly accept newer verification of the same routes for my active lists."""
+    from app.db.models import ListAcquisitionPolicy
+    from app.domain import list_automation, list_policies
+    from app.domain.list_requests import owner_context
+
+    if get_settings().recovery_mode:
+        raise HTTPException(409, "Approvals are paused during recovery")
+    counts = {"renewed": 0, "unchanged": 0, "review": 0}
+    lists = await db.scalars(
+        select(ListAcquisitionPolicy.list_id)
+        .where(
+            ListAcquisitionPolicy.owner_id == admin.id,
+            ListAcquisitionPolicy.active.is_(True),
+            ListAcquisitionPolicy.list_id.is_not(None),
+            ListAcquisitionPolicy.configuration["mode"].astext == "automatic",
+        )
+        .order_by(ListAcquisitionPolicy.list_id)
+    )
+    for list_id in lists:
+        try:
+            async with db.begin_nested():
+                _, owner = await owner_context(db, admin.id, list_id)
+                policy = await list_policies.current_policy(db, list_id)
+                if (
+                    not policy
+                    or not policy.active
+                    or policy.owner_id != admin.id
+                    or policy.configuration["mode"] != "automatic"
+                ):
+                    continue
+                old = policy.configuration
+                current = await list_policies.configuration(
+                    db, owner, list_id, list_automation.configuration_input(old)
+                )
+                if old == current:
+                    counts["unchanged"] += 1
+                    continue
+                approvals = current["approvals"]
+                if (
+                    not approvals
+                    or old.get("approvals", {}).keys() != approvals.keys()
+                    or {**old, "approvals": approvals} != current
+                    or any(
+                        {
+                            **old["approvals"][medium],
+                            "policy_generation": value["policy_generation"],
+                        }
+                        != value
+                        or old["approvals"][medium]["policy_generation"]
+                        > value["policy_generation"]
+                        for medium, value in approvals.items()
+                    )
+                ):
+                    counts["review"] += 1
+                    continue
+                policy.configuration = current
+                policy.revision += 1
+                policy.next_check_at = datetime.now(UTC)
+                policy.message = "Library routes verified. Checking existing requests."
+                db.add(
+                    AuditEvent(
+                        actor_id=admin.id,
+                        action="list.routes.renewed",
+                        entity_id=policy.id,
+                        detail={"revision": policy.revision, "generation": policy.generation},
+                    )
+                )
+                counts["renewed"] += 1
+        except HTTPException:
+            counts["review"] += 1
+    await db.commit()
+    return counts
 
 
 @router.get("/{destination_id}/automatic-import", response_model=PolicyView)

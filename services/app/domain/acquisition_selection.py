@@ -183,7 +183,9 @@ def version_evidence(version):
     )
 
 
-async def prepare(db, user, body, key, *, automatic_evidence=None, recovery_selection_id=None):
+async def prepare(
+    db, user, body, key, *, automatic_evidence=None, recovery_selection_id=None, preview_only=False
+):
     if get_settings().recovery_mode:
         raise HTTPException(409, "Acquisition preparation is paused for recovery")
     command = body.model_dump(mode="json")
@@ -426,6 +428,8 @@ async def prepare(db, user, body, key, *, automatic_evidence=None, recovery_sele
             ),
         },
     )
+    if preview_only:
+        return selection
     db.add(selection)
     reservation.state = "selected"
     target.message = "Release selected; download has not started"

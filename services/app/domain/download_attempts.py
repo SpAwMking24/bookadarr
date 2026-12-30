@@ -79,7 +79,9 @@ def nzb_release(selection):
 
 
 def attempt_tag(attempt):
-    return "book-search:" + str(attempt.id)
+    from app.domain.download_race import tag
+
+    return tag(attempt.id, (getattr(attempt, "receipt", None) or {}).get("winner", 0))
 
 
 def inspection_path(selection):
@@ -309,6 +311,12 @@ async def start(
     downloader = await db.get(Integration, selection.downloader_id)
     endpoint_key = fingerprint({"url": downloader.base_url.rstrip("/")})
     claimed = identities(selection)
+    for option in selection.frozen.get("race_options", []):
+        from app.domain.download_race import digests
+
+        if not automatic or additional or downloader.kind != "qbittorrent":
+            raise HTTPException(409, "Parallel copies require one automatic request")
+        claimed.update(digests(option["frozen"]["descriptor"]))
     if not claimed:
         raise HTTPException(409, "Download identity is required before dispatch")
     # Endpoint-scoped claims also catch two saved connections to the same URL.
@@ -974,6 +982,13 @@ async def run(identifier, *, held_only=False):
                     save_path=frozen["downloader"]["save_path"],
                     category=frozen["downloader"]["category"],
                 )
+            winner = None
+            if kind == "qbittorrent" and frozen.get("race_options"):
+                from app.domain import download_race
+
+                winner, observed = await download_race.poll(
+                    client, attempt, selection, observed, token, launch=not repair_id
+                )
             if observed and frozen.get("selected_paths"):
                 if kind != "qbittorrent":
                     raise AdapterError(
@@ -1027,6 +1042,8 @@ async def run(identifier, *, held_only=False):
                         "Updated connections verified against the existing transfer; "
                         "no download was added",
                     )
+                if winner is not None:
+                    await download_race.elect(db, attempt, current, winner)
                 needs_import = await finish_observation(db, attempt, current, observed)
                 if attempt.state == "complete":
                     # Capacity is last in the lock order, after request evaluation

@@ -197,6 +197,27 @@ function Editor({
       <fieldset className="policy-section" disabled={save.isPending}>
         <legend>Replacement rules</legend>
         <div className="policy-fields">
+          <label>
+            Copies to try at once
+            <select
+              value={value.parallel_copies ?? 5}
+              onChange={(event) =>
+                setValue({
+                  ...value,
+                  parallel_copies: Number(event.target.value) as 1 | 5 | 10,
+                })
+              }
+            >
+              <option value={1}>One at a time</option>
+              <option value={5}>Up to 5</option>
+              <option value={10}>Up to 10</option>
+            </select>
+            <small>
+              For automatic book downloads from public sources. The first
+              verified copy wins. Other transfers stop, but files are kept. More
+              copies use more data and disk space.
+            </small>
+          </label>
           <label className="check-label">
             <input
               type="checkbox"

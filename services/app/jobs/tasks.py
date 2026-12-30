@@ -319,6 +319,13 @@ async def schedule_inventory(timestamp: int) -> None:
             record.next_sync_at = datetime.now(UTC) + timedelta(minutes=30)
 
 
+@tasks.task(name="acquisition.stop-copies", queue="acquisition", retry=3)
+async def stop_copies(attempt_id: str) -> None:
+    from app.domain.download_race import stop_others
+
+    await stop_others(UUID(attempt_id))
+
+
 @tasks.task(name="acquisition.download", queue="acquisition", retry=3)
 async def download_attempt(attempt_id: str) -> None:
     from app.domain.download_attempts import run

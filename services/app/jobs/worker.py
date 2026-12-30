@@ -73,6 +73,7 @@ async def recover_stalled_jobs() -> None:
                 "metadata.resolve-import",
                 "acquisition.evaluate",
                 "acquisition.download",
+                "acquisition.stop-copies",
                 "acquisition.recover-download",
                 "acquisition.resumed-transfers",
                 "acquisition.reject-download",

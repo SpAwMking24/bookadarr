@@ -74,6 +74,8 @@ async def join(db, user, selections, available, key):
             409, "Several saved transfers match this route; review their identities"
         )
     attempt, prior = matching[0]
+    if prior[0].frozen.get("race_options"):
+        raise HTTPException(409, "Wait for the first verified copy before sharing this download")
     await db.refresh(attempt, with_for_update=True)
     if attempt.state not in STATES:
         raise HTTPException(409, "Reconcile the existing transfer before attaching another book")

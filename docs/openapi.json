@@ -14913,6 +14913,32 @@
         }
       }
     },
+    "/api/organization/destinations/renew-list-approvals": {
+      "post": {
+        "tags": [
+          "organization"
+        ],
+        "summary": "Renew List Approvals",
+        "description": "Explicitly accept newer verification of the same routes for my active lists.",
+        "operationId": "renew_list_approvals_api_organization_destinations_renew_list_approvals_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object",
+                  "title": "Response Renew List Approvals Api Organization Destinations Renew List Approvals Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/organization/destinations/{destination_id}/automatic-import": {
       "get": {
         "tags": [
@@ -36553,6 +36579,16 @@
             "type": "boolean",
             "title": "Approve Reports",
             "default": false
+          },
+          "parallel_copies": {
+            "type": "integer",
+            "enum": [
+              1,
+              5,
+              10
+            ],
+            "title": "Parallel Copies",
+            "default": 5
           }
         },
         "additionalProperties": false,

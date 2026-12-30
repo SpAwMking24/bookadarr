@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "../fixtures";
 
+test.use({ serviceWorkers: "block" });
+
 async function mockSettings(page: Page, role = "admin") {
   const requests: string[] = [];
   let recovery = {
@@ -107,6 +109,9 @@ test("recovery is grouped with clients, keeps collapsed drafts, and saves source
   await group.focus();
   await page.keyboard.press("Enter");
   const form = page.getByRole("form", { name: "Download recovery settings" });
+  const copies = form.getByLabel("Copies to try at once");
+  await expect(copies).toHaveValue("5");
+  await copies.selectOption("10");
   await expect(
     form.getByLabel("Maximum attempts", { exact: false }),
   ).toHaveCount(0);
@@ -128,6 +133,7 @@ test("recovery is grouped with clients, keeps collapsed drafts, and saves source
     "Recovery settings saved",
   );
   expect(fixture.recovery()).toMatchObject({
+    parallel_copies: 10,
     sources: {
       "prowlarr:12": { cleanup: "pause" },
       mam: { stall_hours: null },
@@ -144,8 +150,9 @@ test("recovery is grouped with clients, keeps collapsed drafts, and saves source
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(
-    page.locator('.page-tabs a[aria-current="page"]'),
+    page.getByRole("heading", { name: "Download clients", exact: true }),
   ).toBeInViewport();
+  await expect(copies).toHaveValue("10");
   await page.screenshot({
     path: testInfo.outputPath("recovery-mobile.png"),
     fullPage: true,

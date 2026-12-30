@@ -242,6 +242,11 @@ async def admit(db, attempt, selection, observation):
         db.add(row)
         await db.flush()
     downloads, imports = download_cost(selection.frozen, observation)
+    for option in selection.frozen.get("race_options", []):
+        extra, future = download_cost(option["frozen"], observation)
+        downloads = combine(downloads, extra)
+        for mount, amount in future.items():
+            imports[mount] = max(imports.get(mount, 0), amount)
     if row.observed_mounts and row.observed_mounts != observation["roots"]:
         raise CapacityWait("Storage mount identity changed; review the saved route")
     # Historical submissions still need accounting, even when already over capacity.

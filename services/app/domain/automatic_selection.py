@@ -911,6 +911,20 @@ async def run(identifier):
             operation.message = selection_feedback(operation)[0]
             return
         row, preview = possible[0][1], possible[0][2]
+        from app.domain import download_race
+
+        width = await download_race.width(db, body, payload, possible)
+        if width > 1:
+            primary_route = await matching_route(db, body, preview.protocol)
+            if (
+                not primary_route
+                or getattr(primary_route["downloader"], "kind", None) != "qbittorrent"
+            ):
+                width = 1
+        if width > 1:
+            extra = download_race.next_candidate(possible, payload, width)
+            if extra:
+                row, preview = extra[1], extra[2]
         payload.pop("retry_at", None)
         payload.pop("retry_reason", None)
         route = await matching_route(db, body, preview.protocol)
@@ -969,6 +983,10 @@ async def run(identifier):
             await transaction_lock(db, f"auto-select:{identifier}")
             operation = await db.get(Operation, identifier, populate_existing=True)
             if operation.status in TERMINAL or operation.payload.get("token") != token:
+                return
+            if width > 1 and row.id != possible[0][1].id:
+                operation.payload = {**operation.payload, "race_closed": True}
+                await reject_candidate(db, operation, row.id, ["Alternate copy unavailable"])
                 return
             retry = (
                 isinstance(error, TimeoutError)
@@ -1223,6 +1241,7 @@ async def run(identifier):
                 primary_formats = EBOOKS if rule["medium"] == "ebook" else AUDIO
                 payload.setdefault("verified", {})[str(row.id)] = {
                     "artifact_id": str(artifact.id),
+                    "public_copy": getattr(descriptor, "private", True) is False and not coverage,
                     "coverage": coverage,
                     **(
                         {"target_formats": pack_coverage.target_formats(coverage)}
@@ -1251,7 +1270,10 @@ async def run(identifier):
                 remaining = eligible_candidates(
                     await candidates(db, operation, work, profile, rule, version), payload
                 )
-                if remaining and remaining[0][1].id != row.id:
+                if remaining and (
+                    remaining[0][1].id != row.id
+                    or (width > 1 and download_race.next_candidate(remaining, payload, width))
+                ):
                     operation.status, operation.message = (
                         "queued",
                         "Inspected release evidence changed the ranking; "
@@ -1302,80 +1324,95 @@ async def run(identifier):
                         return
                     soulseek_batch = batch
                 async with db.begin_nested():
+                    selection_input = SelectionInput(
+                        intent_id=body.intent_id,
+                        search_id=body.search_id,
+                        slot=body.slot,
+                        artifact_id=artifact_id,
+                        downloader_id=route["downloader"].id,
+                        downloader_generation=route["generation"],
+                        destination_id=route["destination_id"],
+                        destination_revision=route["destination_revision"],
+                        confirmed_work_id=work.id,
+                        profile_id=profile.id,
+                        profile_generation=profile.generation,
+                        profile_effective_revision=profile.base_effective_revision
+                        or profile.effective_revision,
+                    )
+                    evidence = {
+                        "operation_id": str(identifier),
+                        "search_id": str(body.search_id),
+                        "result_id": str(row.id),
+                        "inspections": len(payload["inspected"]),
+                        "reported_seeders": fresh.seeders,
+                        **(
+                            {"chosen_by_user": True}
+                            if operation.payload["command"].get("chosen_by_user")
+                            else {}
+                        ),
+                        **(
+                            {
+                                "source_popularity": {
+                                    "origin": fresh.source
+                                    + (":" + fresh.indexer_id if fresh.indexer_id else ""),
+                                    "metric": "completed_downloads"
+                                    if fresh.source == "mam"
+                                    else None,
+                                    "value": source_popularity(fresh),
+                                }
+                            }
+                            if "popularity" in profile.preferences.criteria
+                            else {}
+                        ),
+                        "source_observed_at": fresh.observed_at.isoformat(),
+                        "inspected_formats": payload["verified"][str(row.id)]["formats"],
+                        "coverage": coverage,
+                        "pack_catalog": operation.payload.get("pack_catalog") if coverage else None,
+                        "scope": (
+                            "Catalog and manifest corroborate a bounded series pack; "
+                            "only requested books are authorized for import"
+                        )
+                        if coverage
+                        else (
+                            "Fetched source page; single-book manifest; "
+                            "actual file identity checked after downloading"
+                        ),
+                        "dispatch_approval": operation.payload.get(route["approval_key"]),
+                        "list_authority": operation.payload.get("list_authority"),
+                        "series_authority": operation.payload.get("series_authority"),
+                        **(
+                            {
+                                "excluded_source_ids": operation.payload.get(
+                                    "excluded_source_ids", []
+                                )
+                            }
+                            if operation.payload.get("excluded_source_ids")
+                            else {}
+                        ),
+                    }
+                    options = await download_race.prepare_options(
+                        db,
+                        user,
+                        selection_input,
+                        evidence,
+                        remaining,
+                        payload,
+                        width,
+                        descriptor,
+                        route,
+                        child_key,
+                    )
                     selected = await prepare(
                         db,
                         user,
-                        SelectionInput(
-                            intent_id=body.intent_id,
-                            search_id=body.search_id,
-                            slot=body.slot,
-                            artifact_id=artifact_id,
-                            downloader_id=route["downloader"].id,
-                            downloader_generation=route["generation"],
-                            destination_id=route["destination_id"],
-                            destination_revision=route["destination_revision"],
-                            confirmed_work_id=work.id,
-                            profile_id=profile.id,
-                            profile_generation=profile.generation,
-                            profile_effective_revision=profile.base_effective_revision
-                            or profile.effective_revision,
-                        ),
+                        selection_input,
                         child_key,
                         recovery_selection_id=operation.payload.get("recovery_selection_id"),
-                        automatic_evidence={
-                            "operation_id": str(identifier),
-                            "search_id": str(body.search_id),
-                            "result_id": str(row.id),
-                            "inspections": len(payload["inspected"]),
-                            "reported_seeders": fresh.seeders,
-                            **(
-                                {"chosen_by_user": True}
-                                if operation.payload["command"].get("chosen_by_user")
-                                else {}
-                            ),
-                            **(
-                                {
-                                    "source_popularity": {
-                                        "origin": fresh.source
-                                        + (":" + fresh.indexer_id if fresh.indexer_id else ""),
-                                        "metric": "completed_downloads"
-                                        if fresh.source == "mam"
-                                        else None,
-                                        "value": source_popularity(fresh),
-                                    }
-                                }
-                                if "popularity" in profile.preferences.criteria
-                                else {}
-                            ),
-                            "source_observed_at": fresh.observed_at.isoformat(),
-                            "inspected_formats": payload["verified"][str(row.id)]["formats"],
-                            "coverage": coverage,
-                            "pack_catalog": operation.payload.get("pack_catalog")
-                            if coverage
-                            else None,
-                            "scope": (
-                                "Catalog and manifest corroborate a bounded series pack; "
-                                "only requested books are authorized for import"
-                            )
-                            if coverage
-                            else (
-                                "Fetched source page; single-book manifest; "
-                                "actual file identity checked after downloading"
-                            ),
-                            "dispatch_approval": operation.payload.get(route["approval_key"]),
-                            "list_authority": operation.payload.get("list_authority"),
-                            "series_authority": operation.payload.get("series_authority"),
-                            **(
-                                {
-                                    "excluded_source_ids": operation.payload.get(
-                                        "excluded_source_ids", []
-                                    )
-                                }
-                                if operation.payload.get("excluded_source_ids")
-                                else {}
-                            ),
-                        },
+                        automatic_evidence=evidence,
                     )
+                    if options:
+                        selected.frozen = {**selected.frozen, "race_options": options}
+                        await db.flush()
                     operation.payload = {**operation.payload, "selection_id": str(selected.id)}
                     if body.download_when_ready and coverage:
                         from app.domain.automatic_packs import defer

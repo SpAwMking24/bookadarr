@@ -53,6 +53,7 @@ class RecoveryConfiguration(BaseModel):
         default_factory=lambda: {"mam": RecoveryPolicy(stall_hours=None)}, max_length=100
     )
     approve_reports: bool = False
+    parallel_copies: Literal[1, 5, 10] = 5
 
 
 async def configuration(db):

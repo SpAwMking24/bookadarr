@@ -133,6 +133,7 @@ def optional_metric(value, *, maximum=None):
 
 
 class QbitState(DownloadState):
+    completed_at: int | None = None
     infohash_v1: str | None = None
     infohash_v2: str | None = None
     tags: set[str] = Field(default_factory=set)
@@ -252,6 +253,7 @@ def parse_state(row: dict, properties: dict, files: list) -> QbitState:
         )
         return QbitState(
             reported_complete=reported_complete,
+            completed_at=optional_metric(row.get("completion_on")) or None,
             external_id=key,
             state=row["state"],
             completed=(reported_complete and sum(f.size_bytes for f in parsed) == total),

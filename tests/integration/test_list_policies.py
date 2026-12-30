@@ -87,6 +87,25 @@ async def add(client, fixture, work=None):
     assert response.status_code == 204
 
 
+async def test_renew_only_same_verified_list_routes(client, database, policy_fixture):
+    from app.db.models import AutomaticImportPolicy
+
+    f = policy_fixture
+    await add(client, f)
+    original = await activate(client, f, await preview(client, f, include_work_ids=[f["work"]]))
+    async with database() as db, db.begin():
+        (await db.scalar(select(AutomaticImportPolicy))).generation += 1
+    url = "/api/organization/destinations/renew-list-approvals"
+    assert (await client.post(url)).json() == {"renewed": 1, "unchanged": 0, "review": 0}
+    assert (await client.post(url)).json()["unchanged"] == 1
+    async with database() as db, db.begin():
+        policy = await db.get(ListAcquisitionPolicy, UUID(original["id"]))
+        assert policy.generation == original["generation"]
+        assert policy.revision == original["revision"] + 1
+        policy.configuration = {**policy.configuration, "downloader_generation": 99}
+    assert (await client.post(url)).json()["review"] == 1
+
+
 async def tick(database, policy, *, worker=True, force_books=False):
     async with database() as db, db.begin():
         row = await db.get(ListAcquisitionPolicy, UUID(policy["id"]))

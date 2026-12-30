@@ -112,6 +112,13 @@ export default function Destinations({
   const [editing, setEditing] = useState<Medium | null>(null);
   const cache = useQueryClient();
   const [verificationProgress, setVerificationProgress] = useState("");
+  const renew = useMutation({
+    mutationFn: async () =>
+      result(
+        await api.POST("/api/organization/destinations/renew-list-approvals"),
+      ),
+    onSuccess: () => cache.invalidateQueries({ queryKey: ["list-policy"] }),
+  });
   const verification = useMutation({
     mutationFn: async (destination: Destination) => {
       const clients = result(await api.GET("/api/downloaders")).filter(
@@ -286,7 +293,8 @@ export default function Destinations({
                             destination.backend_path && (
                             <div>
                               <dt>
-                                Custom access path <span>used by Bookadarr</span>
+                                Custom access path{" "}
+                                <span>used by Bookadarr</span>
                               </dt>
                               <dd>
                                 <code>{destination.local_path}</code>
@@ -375,6 +383,28 @@ export default function Destinations({
             })}
           </div>
         )
+      )}
+      {readyClient && (
+        <div>
+          <p className="muted">
+            After verifying folders, renew automatic downloads for your active
+            lists. Only unchanged settings qualify.
+          </p>
+          <button
+            type="button"
+            disabled={renew.isPending || verification.isPending}
+            onClick={() => renew.mutate()}
+          >
+            {renew.isPending ? "Checking lists…" : "Renew list approvals"}
+          </button>
+          <Notice error={renew.error} />
+          {renew.data && (
+            <p role="status">
+              Lists: {renew.data.renewed} renewed, {renew.data.unchanged}{" "}
+              already current, {renew.data.review} need review.
+            </p>
+          )}
+        </div>
       )}
       {editing && (
         <FolderPicker
@@ -884,9 +914,9 @@ function FolderPicker({
                             folders
                           </button>
                           <p className="library-mapping-help">
-                            Select the existing folder visible to Bookadarr. This
-                            does not move your library or change its path in{" "}
-                            {libraryApp(selectedFolder?.server_kind)}.
+                            Select the existing folder visible to Bookadarr.
+                            This does not move your library or change its path
+                            in {libraryApp(selectedFolder?.server_kind)}.
                           </p>
                         </div>
                       )}
@@ -962,8 +992,8 @@ function FolderPicker({
                   {bookdrop ? "review intake" : "final library destination"} for{" "}
                   {medium === "audio" ? "audiobooks" : "ebooks"} from all
                   sources. Download clients use their own download folders.
-                  Bookadarr checks each connected client's file access here; this
-                  does not change your client defaults.
+                  Bookadarr checks each connected client's file access here;
+                  this does not change your client defaults.
                 </p>
                 {!options.data.downloaders.length && (
                   <p className="notice">
@@ -1043,8 +1073,8 @@ function FolderPicker({
                     <div>
                       <strong>{progress}</strong>
                       <p>
-                        Keep this window open while Bookadarr verifies access and
-                        safe imports.
+                        Keep this window open while Bookadarr verifies access
+                        and safe imports.
                       </p>
                     </div>
                   </div>

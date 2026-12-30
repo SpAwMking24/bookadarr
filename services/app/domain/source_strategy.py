@@ -14,13 +14,15 @@ def roots(source_order: list[str]) -> list[str]:
     return ordered
 
 
-def search_order(source_order: list[str], connected: set[str]) -> list[str]:
+def search_order(source_order: list[str], connected: set[str], medium="all") -> list[str]:
     """Priority roots that are connected, then any other connected source."""
     ordered = [root for root in roots(source_order) if root in connected]
     for key in sorted(connected):
         root = key.split(":", 1)[0]
         if root not in ordered:
             ordered.append(root)
+    if medium == "audio":
+        ordered.sort(key=lambda root: {"audiobookbay": 0, "mam": 1, "prowlarr": 1}.get(root, 2))
     return ordered
 
 

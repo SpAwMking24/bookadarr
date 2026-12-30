@@ -134,6 +134,8 @@ async def test_quick_add_banner_retires_only_after_confirmed_requested_inventory
     url = f"/api/requests/quick-add/latest/{catalog['work']}"
     async with database() as db, db.begin():
         operation = await db.get(Operation, identifier)
+        search = await db.get(Operation, UUID(operation.payload["search_id"]))
+        assert search.payload["medium"] == "audio"
         operation.status = "completed"
         operation.message = "Automatic download queued"
     # The existing ebook cannot satisfy an audio or both-formats request.

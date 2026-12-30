@@ -31,7 +31,7 @@ from app.db.models import (
     Version,
 )
 from app.db.session import session_factory
-from app.domain import automatic_dispatch, pack_coverage
+from app.domain import automatic_dispatch, pack_coverage, source_queries
 from app.domain.acquisition import evaluate
 from app.domain.acquisition_selection import SelectionInput, prepare, reservation_for_release
 from app.domain.automatic_eligibility import (
@@ -582,6 +582,12 @@ async def candidates(db, operation, work, profile, rule, version):
         verified = operation.payload.get("verified", {}).get(str(row.id))
         if verified:
             release = type(release).model_validate(verified["release"])
+        if (
+            rule["medium"] == "audio"
+            and not operation.payload["command"].get("chosen_by_user")
+            and source_queries.ebook_only(release)
+        ):
+            continue
         problems = eligibility(
             release,
             operation.payload["work"],

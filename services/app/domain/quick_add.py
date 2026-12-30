@@ -206,7 +206,8 @@ async def start_search(db, user, operation, intent, pending, held, payload, *, s
         )
         if row.key in SOURCE_NAMES
     }
-    order = source_strategy.search_order(profile.preferences.source_order, connected)
+    medium = route_spec.mode if route_spec.mode in {"audio", "ebook"} else "all"
+    order = source_strategy.search_order(profile.preferences.source_order, connected, medium)
     if payload.get("partial_until"):
         allowed = set(payload["available_sources"])
         order = [key for key in order if key in allowed]
@@ -232,9 +233,7 @@ async def start_search(db, user, operation, intent, pending, held, payload, *, s
         db,
         user,
         intent.work_id,
-        book_sources.SearchInput(
-            request_id=intent.id, medium=spec.mode if spec.mode in {"audio", "ebook"} else "all"
-        ),
+        book_sources.SearchInput(request_id=intent.id, medium=medium),
         f"quick-search:{operation.id}:{order[0] if only else 'all'}",
         only_sources=only,
     )
@@ -445,13 +444,15 @@ async def run(identifier):
                     )
                     plan["index"] = index + 1
                     nxt = order[plan["index"]]
+                    remaining = [k for k, v in payload["slots"].items() if not v.get("done")]
+                    medium = remaining[0] if len(remaining) == 1 else "all"
                     search = await book_sources.start(
                         db,
                         user,
                         intent.work_id,
                         book_sources.SearchInput(
                             request_id=intent.id,
-                            medium=spec.mode if spec.mode in {"audio", "ebook"} else "all",
+                            medium=medium if medium in {"audio", "ebook"} else "all",
                         ),
                         f"quick-search:{operation.id}:{nxt}",
                         only_sources=[nxt],

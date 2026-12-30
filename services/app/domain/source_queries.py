@@ -11,9 +11,19 @@ from app.domain.catalog_titles import identity_authors, optional_subtitle_base, 
 from app.domain.visibility import visible_origin_work
 from app.domain.work_graph import family_ids
 from app.importing.match_evidence import catalog_identifiers
+from app.importing.naming import AUDIO, EBOOK
 
 MAX_SERIES_QUERIES = 3
 MAX_CATALOG_SOURCES = 50
+
+
+def ebook_only(release):
+    formats = {f.lower().lstrip(".") for f in getattr(release, "formats", [])}
+    if formats & (AUDIO | {"aax", "aa"}):
+        return False
+    return getattr(release, "medium", None) == "ebook" or bool(
+        formats and formats <= (EBOOK | {"azw", "fb2", "lit", "djvu"})
+    )
 
 
 def normalized_query(value):
@@ -94,7 +104,7 @@ def slskd_relevant(releases, work, medium="all"):
         release_medium = getattr(release, "medium", None)
         if medium == "ebook" and release_medium == "audio":
             continue
-        if medium == "audio" and release_medium == "ebook":
+        if medium == "audio" and ebook_only(release):
             continue
 
         paths = [str(getattr(release, "directory", "") or "")]

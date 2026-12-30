@@ -28,7 +28,7 @@ from app.db.models import (
     WorkMetadataSource,
 )
 from app.db.session import session_factory
-from app.domain import series_preparation, source_queries
+from app.domain import series_preparation, source_queries, source_strategy
 from app.domain.audiobookbay_network import abb_call
 from app.domain.operations import transaction_lock
 from app.domain.prowlarr_network import prowlarr_call
@@ -313,7 +313,8 @@ async def start(db, user, work_id, body, key, *, pack_origin=None, only_sources=
 
 async def enqueue_sources(db, operation):
     payload = deepcopy(operation.payload)
-    for source in sorted(payload["sources"].keys() & SOURCE_NAMES.keys()):
+    roots = payload["sources"].keys() & SOURCE_NAMES.keys()
+    for source in source_strategy.search_order([], roots, payload.get("medium")):
         job = await enqueue(db, "sources.search", operation_id=str(operation.id), source=source)
         payload["workers"][source] = {"job_id": job, "attempts": 0}
         if operation.job_id is None:
@@ -465,6 +466,7 @@ async def update_unit(identifier, source, token, unit, changes, hits=None, gener
                 {
                     (release.source, release.indexer_id, release.source_id): (release, reference)
                     for release, reference in hits
+                    if payload.get("medium") != "audio" or not source_queries.ebook_only(release)
                 }.values()
             )
             changes = {**changes, "count": len(hits)}
@@ -521,6 +523,35 @@ async def fail_worker(identifier, source, token, message):
         refresh_status(operation, payload)
 
 
+def indexer_priority(categories):
+    cats = set(categories or ())
+    if 3030 in cats:
+        return 0 if not cats.intersection({7000, 7020}) else 1
+    return 2 if 3000 in cats else 3
+
+
+def eligible_indexers(indexers, medium):
+    audio = medium == "audio"
+    categories = {3000, 3030} if audio else {3000, 3030, 7000, 7020}
+    eligible = [
+        i
+        for i in indexers
+        if i.enabled
+        and i.supports_search
+        and not i.excluded
+        and (not i.categories or categories.intersection(i.categories))
+    ]
+    if audio:
+        eligible.sort(key=lambda i: indexer_priority(i.categories))
+    return eligible
+
+
+def ebook_page(source, page):
+    if source == "prowlarr":
+        return bool(page.hits) and all(source_queries.ebook_only(h.release) for h in page.hits)
+    return bool(page.items) and all(source_queries.ebook_only(r) for r in page.items)
+
+
 async def search_with_fallback(identifier, source, token, unit, state, payload, fetch, empty):
     """Checkpoint bounded query relaxation, including across rate-limit retries.
 
@@ -551,8 +582,12 @@ async def search_with_fallback(identifier, source, token, unit, state, payload, 
             raise HTTPException(409, "Search is no longer current")
         probe = offset and len(queries) > 1 and not state.get("query_selected")
         result = await fetch(query, 0 if probe else offset)
-        if state.get("query_selected") or not empty(result[0]) or index == len(queries) - 1:
-            if probe and not empty(result[0]):
+        page = result[0]
+        missed = empty(page)
+        if payload.get("medium") == "audio" and source != "slskd" and not missed:
+            missed = ebook_page(source, page)
+        if state.get("query_selected") or not missed or index == len(queries) - 1:
+            if probe and not missed:
                 if not await update_unit(identifier, source, token, unit, {"query_selected": True}):
                     raise HTTPException(409, "Search is no longer current")
                 result = await fetch(query, offset)
@@ -770,14 +805,7 @@ async def run(identifier, source):
                 indexers, generation = await prowlarr_call(
                     owner_id, "indexers", expected_generation=generation
                 )
-                eligible = [
-                    i
-                    for i in indexers
-                    if i.enabled
-                    and i.supports_search
-                    and not i.excluded
-                    and (not i.categories or bool(set(i.categories) & {3000, 3030, 7000, 7020}))
-                ]
+                eligible = eligible_indexers(indexers, payload.get("medium"))
                 async with session_factory()() as db, db.begin():
                     await transaction_lock(db, f"source-search:{identifier}")
                     operation, changed = await checked(db, identifier)
@@ -797,6 +825,7 @@ async def run(identifier, source):
                                 "name": indexer.name,
                                 "generation": generation,
                                 "indexer_id": indexer.id,
+                                "audio_priority": indexer_priority(indexer.categories),
                                 "paging": indexer.supports_pagination,
                                 "count": 0,
                                 "message": "Waiting to search",
@@ -811,7 +840,10 @@ async def run(identifier, source):
                     payload = current
             deferred = {}
             found = any(s.get("count") for s in payload["sources"].values())
-            for unit, state in payload["sources"].items():
+            units = list(payload["sources"].items())
+            if payload.get("medium") == "audio":
+                units.sort(key=lambda item: item[1].get("audio_priority", 3))
+            for unit, state in units:
                 if not unit.startswith("prowlarr:") or state["state"] in {"completed", "failed"}:
                     continue
                 try:
@@ -855,7 +887,10 @@ async def run(identifier, source):
                         fetch_indexer,
                         lambda batch: not batch.hits and not batch.returned_count,
                     )
-                    found = found or bool(batch.hits)
+                    hits = batch.hits
+                    if payload.get("medium") == "audio":
+                        hits = [h for h in hits if not source_queries.ebook_only(h.release)]
+                    found = found or bool(hits)
                     await update_unit(
                         identifier,
                         source,
@@ -863,7 +898,7 @@ async def run(identifier, source):
                         unit,
                         {
                             "state": "completed",
-                            "count": len(batch.hits),
+                            "count": len(hits),
                             "has_more": batch.returned_count >= 50 and state["paging"],
                             "message": (
                                 "Results received; empty responses can also "
@@ -871,7 +906,7 @@ async def run(identifier, source):
                             ),
                             "observed_at": datetime.now(UTC).isoformat(),
                         },
-                        [(h.release, h.reference) for h in batch.hits],
+                        [(h.release, h.reference) for h in hits],
                         generation,
                     )
                 except AdapterError as error:

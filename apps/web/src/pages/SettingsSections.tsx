@@ -7,6 +7,7 @@ import {
   FileText,
   Library,
   ListChecks,
+  Palette,
   PenLine,
   RefreshCw,
   Search,
@@ -38,6 +39,7 @@ export const settingsMenu = [
     title: "Your account",
     items: [
       { id: "display", icon: SlidersHorizontal },
+      { id: "appearance", icon: Palette },
       { id: "reading", icon: BookOpen },
       { id: "reading-apps", icon: Smartphone },
       { id: "notifications", icon: Bell },
@@ -74,6 +76,7 @@ export function settingsSections(role: string, permissions: string[] = []) {
   const manageUsers = admin || permissions.includes("manage_users");
   return [
     { id: "display", title: "General", content: <Display /> },
+    { id: "appearance", title: "Appearance", content: <Display appearance /> },
     {
       id: "catalog",
       title: "Metadata",

@@ -1,13 +1,16 @@
 # Bookadarr updates
 
-Open **Settings → Updates** on desktop or mobile. The desktop build label also opens
-this page. Numbered builds check successful main-branch container publications;
+Open **Settings → Updates** on desktop or mobile. On desktop, select the version
+beside the logo (below it in the narrow sidebar). The first number is the version;
+the second is the installed development build. A highlighted badge with an upward
+arrow means an update is available. Selecting it only opens the Updates page.
+Numbered builds check successful main-branch container publications;
 stable versions check stable releases. The app checks hourly while open. **Check now**
 shares a 30-second cooldown across sessions. Neither action installs anything.
 
 ## Optional TrueNAS host updater for main builds
 
-Install the first build with these controls using the usual server update procedure.
+In **Settings → Updates**, open **Connect TrueNAS for in-app updates** to download the helper that ships with the running image. Complete the host setup once, then select **Check connection**. If a job already exists, check that job rather than adding another.
 Back up the database and configuration before enabling updates. This helper is for
 the amd64 TrueNAS Docker installation named `ix-bookadarr-bookadarr-1` running
 `ghcr.io/spawmking24/bookadarr:main`. Do not run another auto-updater against this
@@ -26,6 +29,8 @@ container. Stable tags and other deployments use their existing container manage
    checks the build and revision labels, retains the previous image as
    `rollback-N` (N is the old build number), and targets Bookadarr alone. Other
    sessions may be interrupted. Review the cron output if installation fails.
+
+Leave Updates open during the restart. The page reconnects, compares the running build with the number you approved and refreshes when they match. An accepted request alone is not confirmation of an upgrade.
 
 The heartbeat expires after 150 seconds. Requests older than three minutes are
 discarded before pulling. The host trusts the official registry and the app to

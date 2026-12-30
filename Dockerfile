@@ -29,6 +29,7 @@ COPY alembic.ini ./
 COPY docs/notices/ ./docs/notices/
 COPY LICENSE ./
 COPY --from=web /build/dist ./apps/web/dist/
+COPY deploy/bookadarr-update.sh ./apps/web/dist/assets/bookadarr-update.sh
 # The verifier is a temporary build mount, not part of the image.
 RUN --mount=type=bind,source=scripts/verify_runtime.py,target=/tmp/verify_runtime.py,ro \
     python -I /tmp/verify_runtime.py /app

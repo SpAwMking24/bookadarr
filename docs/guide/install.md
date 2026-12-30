@@ -3,7 +3,7 @@
 For a fresh Linux or macOS install, download the [repository archive](https://github.com/SpAwMking24/bookadarr/archive/refs/heads/main.zip) and unpack it. From its root, as the non-root user who owns the data, run the following instead of the manual instructions. You need Python 3 and Docker Compose. Replace the URL with your browser address. Use `--image latest` for stable instead of the numbered preview.
 
 ```sh
-python3 scripts/new_install.py ../bookadarr-home --url http://localhost:8000 --image build-115 &&
+python3 scripts/new_install.py ../bookadarr-home --url http://localhost:8000 --image build-117 &&
 cd ../bookadarr-home &&
 docker compose config --quiet && docker compose up -d
 ```

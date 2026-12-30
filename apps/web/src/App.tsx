@@ -470,14 +470,17 @@ function Shell({ auth }: { auth: Auth }) {
           >
             {mobileMenu ? "Close menu" : "Menu"}
           </button>
-          <NavLink to="/" className="brand" aria-label="Bookadarr home">
-            <img
-              src="/assets/bookadarr-mark.png?v=4"
-              width="40"
-              height="40"
-              alt=""
-            />
-          </NavLink>
+          <div className="brand-row">
+            <NavLink to="/" className="brand" aria-label="Bookadarr home">
+              <img
+                src="/assets/bookadarr-mark.png?v=4"
+                width="40"
+                height="40"
+                alt=""
+              />
+            </NavLink>
+            <ApplicationRelease />
+          </div>
           <button
             type="button"
             className="sidebar-toggle"
@@ -552,7 +555,6 @@ function Shell({ auth }: { auth: Auth }) {
             </NavLink>
           </nav>
           <ThemeToggle />
-          <ApplicationRelease />
         </aside>
         <div className="workspace">
           <header className="topbar">

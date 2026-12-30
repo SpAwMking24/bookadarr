@@ -1,7 +1,7 @@
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ChevronUp, ChevronDown } from "lucide-react";
 import LayoutChoice from "../components/LayoutChoice";
-import { ThemePicker } from "../themes";
+import { ThemePicker, palettes } from "../themes";
 import ThemeStudio from "../components/ThemeStudio";
 import {
   layoutAreas,
@@ -11,6 +11,7 @@ import {
   setTheme,
   useDisplayPreferences,
   useTheme,
+  useDesign,
   type CoverStyle,
 } from "../displayPreferences";
 
@@ -20,91 +21,156 @@ const coverStyles: { id: CoverStyle; label: string; note: string }[] = [
   { id: "angled", label: "3D angled", note: "Turned so spine and cover show" },
 ];
 
-export default function DisplaySettings() {
+const panels = ["Themes", "Custom", "Layout", "Sidebar"];
+export default function DisplaySettings({
+  appearance = false,
+}: {
+  appearance?: boolean;
+}) {
   const navigate = useNavigate();
   const display = useDisplayPreferences();
   const theme = useTheme();
+  useDesign();
+  const selected = new URLSearchParams(useLocation().search).get("panel") || "";
+  const panel = panels.find((p) => p.toLowerCase() === selected) || "Themes";
   return (
-    <div className="display-settings">
-      <fieldset className="theme-setting">
-        <legend>Theme</legend>
-        <ThemePicker value={theme} onChange={setTheme} />
-        <ThemeStudio />
-      </fieldset>
-      {window.BookadarrAndroid && (
-        <fieldset className="theme-setting">
-          <legend>Server</legend>
-          <button
-            type="button"
-            onClick={() => window.BookadarrAndroid?.changeServer()}
+    <div className="display-settings" data-appearance={appearance}>
+      {appearance ? (
+        <>
+          <div
+            role="navigation"
+            className="appearance-switch"
+            aria-label="Appearance sections"
           >
-            Change server address
-          </button>
-        </fieldset>
-      )}
-      <fieldset className="cover-style-setting">
-        <legend>Book cover appearance</legend>
-        <p className="muted">Choose how covers look throughout Bookadarr.</p>
-        <div className="cover-style-options">
-          {coverStyles.map((option) => (
-            <label key={option.id} className="cover-style-option">
+            {panels.map((name) => (
+              <Link
+                key={name}
+                aria-current={panel === name ? "page" : undefined}
+                to={
+                  name === "Themes"
+                    ? "/settings#appearance"
+                    : "/settings?panel=" + name.toLowerCase() + "#appearance"
+                }
+              >
+                {name}
+              </Link>
+            ))}
+          </div>
+          {panel === "Themes" && (
+            <>
+              <fieldset className="theme-setting">
+                <legend>Classic themes</legend>
+                <div className="active-skin">
+                  Active: <strong>{palettes[theme].label}</strong>
+                </div>
+                <ThemePicker value={theme} onChange={setTheme} />
+              </fieldset>
+              <ThemeStudio />
+            </>
+          )}
+          <div hidden={panel !== "Custom"}>
+            <ThemeStudio custom />
+          </div>
+          {panel === "Layout" && (
+            <>
+              <fieldset className="cover-style-setting">
+                <legend>Book cover appearance</legend>
+                <p className="muted">
+                  Choose how covers look throughout Bookadarr.
+                </p>
+                <div className="cover-style-options">
+                  {coverStyles.map((option) => (
+                    <label key={option.id} className="cover-style-option">
+                      <input
+                        type="radio"
+                        name="cover-style"
+                        value={option.id}
+                        checked={display.coverStyle === option.id}
+                        onChange={() =>
+                          saveDisplayPreferences({
+                            ...display,
+                            coverStyle: option.id,
+                          })
+                        }
+                      />
+                      <span className={`cover-style-demo demo-${option.id}`}>
+                        <i />
+                      </span>
+                      <b>{option.label}</b>
+                      <small>{option.note}</small>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset className="page-layouts">
+                <legend>Page layouts</legend>
+                <p className="muted">
+                  Set a layout for each page on this device.
+                </p>
+                {layoutAreas.map((area) => (
+                  <div key={area.id} className="page-layout-row">
+                    <strong>{area.label}</strong>
+                    <LayoutChoice area={area.id} />
+                  </div>
+                ))}
+              </fieldset>
+            </>
+          )}
+          {panel === "Sidebar" && (
+            <>
+              <SideMenuSettings />
+              <Link
+                className="appearance-link"
+                to="/settings?panel=custom#appearance"
+              >
+                Change individual icons in Custom
+              </Link>
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          {window.BookadarrAndroid && (
+            <fieldset className="theme-setting">
+              <legend>Server</legend>
+              <button
+                type="button"
+                onClick={() => window.BookadarrAndroid?.changeServer()}
+              >
+                Change server address
+              </button>
+            </fieldset>
+          )}
+          <div className="display-opening">
+            <label className="check-label">
               <input
-                type="radio"
-                name="cover-style"
-                value={option.id}
-                checked={display.coverStyle === option.id}
-                onChange={() =>
+                type="checkbox"
+                checked={display.openingAnimation}
+                onChange={(event) =>
                   saveDisplayPreferences({
                     ...display,
-                    coverStyle: option.id,
+                    openingAnimation: event.target.checked,
                   })
                 }
               />
-              <span className={`cover-style-demo demo-${option.id}`}>
-                <i />
-              </span>
-              <b>{option.label}</b>
-              <small>{option.note}</small>
+              Animated logo when Bookadarr opens
             </label>
-          ))}
-        </div>
-      </fieldset>
-      <fieldset className="page-layouts">
-        <legend>Page layouts</legend>
-        <p className="muted">Set a layout for each page on this device.</p>
-        {layoutAreas.map((area) => (
-          <div key={area.id} className="page-layout-row">
-            <strong>{area.label}</strong>
-            <LayoutChoice area={area.id} />
           </div>
-        ))}
-      </fieldset>
-      <SideMenuSettings />
-      <div className="display-opening">
-        <label className="check-label">
-          <input
-            type="checkbox"
-            checked={display.openingAnimation}
-            onChange={(event) =>
-              saveDisplayPreferences({
-                ...display,
-                openingAnimation: event.target.checked,
-              })
-            }
-          />
-          Animated logo when Bookadarr opens
-        </label>
-      </div>
-      <div className="display-onboarding">
-        <h3>Setup guide</h3>
-        <p className="muted">
-          Review folders, downloads and accounts without resetting your
-          settings.
-        </p>
-        <button type="button" onClick={() => navigate("/onboarding")}>
-          Open setup guide
-        </button>
-      </div>
+          <div className="display-onboarding">
+            <h3>Setup guide</h3>
+            <p className="muted">
+              Review folders, downloads and accounts without resetting your
+              settings.
+            </p>
+            <button type="button" onClick={() => navigate("/onboarding")}>
+              Open setup guide
+            </button>
+          </div>
+          <Link className="appearance-link" to="/settings#appearance">
+            Themes, layouts and sidebar settings →
+          </Link>
+        </>
+      )}
     </div>
   );
 }

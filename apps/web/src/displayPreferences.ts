@@ -166,7 +166,7 @@ function applyTheme(theme: Theme) {
   const scene = design(theme).scene;
   root.style.setProperty(
     "--scene",
-    scene < 0 ? "none" : "url(/themes/" + scene + ".webp)",
+    scene < 0 ? "none" : "url(/assets/themes/" + scene + ".webp)",
   );
   root.toggleAttribute("data-illustrated", scene >= 0);
   for (const [key, value] of Object.entries(paletteStyle(theme))) {

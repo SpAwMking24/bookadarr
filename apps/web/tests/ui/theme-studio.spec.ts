@@ -89,8 +89,8 @@ test("illustrations, custom icons, settings search and setup review", async ({
       json = { providers: [], languages: [] };
     if (path === "/api/application/release")
       json = {
-        installed_version: "1.1.4-dev.115+demo",
-        latest_version: "Build 115",
+        installed_version: "1.1.4-dev.117+demo",
+        latest_version: "Build 117",
         status: "checked",
         update_available: false,
         updater_ready: false,
@@ -99,9 +99,19 @@ test("illustrations, custom icons, settings search and setup review", async ({
     if (path === "/api/requests") json = { items: [], total: 0 };
     return route.fulfill({ json });
   });
+  const out = process.env.STUDIO_DIR;
   await page.goto("/settings#display");
+  await page.getByRole("heading", { name: "General", exact: true }).waitFor();
+  if (out) await page.screenshot({ path: out + "/15-general.png" });
+  await expect(page.locator(".scene-grid")).toHaveCount(0);
+  await page.getByRole("link", { name: "Appearance", exact: true }).click();
+  const tabs = page.getByRole("navigation", { name: "Appearance sections" });
   const grid = page.locator(".scene-grid");
   await expect(grid.locator("button")).toHaveCount(20);
+  await expect(grid.locator("img").first()).toHaveAttribute(
+    "src",
+    "/assets/themes/0.webp",
+  );
   await grid.getByText("Nature").click();
   await expect(page.locator("html")).toHaveAttribute("data-palette", "nature");
   await expect
@@ -113,12 +123,27 @@ test("illustrations, custom icons, settings search and setup review", async ({
         ),
     )
     .toBeTruthy();
-  const out = process.env.STUDIO_DIR;
+  const checkRow = async () =>
+    expect(
+      await tabs
+        .locator("a")
+        .evaluateAll(
+          (links) =>
+            new Set(links.map((a) => a.getBoundingClientRect().top)).size,
+        ),
+    ).toBe(1);
+  await checkRow();
   if (out) await page.screenshot({ path: out + "/themes.png" });
+  await tabs.getByText("Custom").click();
   await page.getByText("Edit colours & icons").click();
+  if (out) await page.screenshot({ path: out + "/custom.png", fullPage: true });
   await page.getByLabel("Library icon").selectOption("Coffee");
   await page.getByRole("button", { name: "Save theme" }).click();
   await page.reload();
+  await expect(tabs.getByText("Custom")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(
     page.locator('#main-navigation a[data-label="Library"] svg'),
   ).toHaveClass(/coffee/);
@@ -134,8 +159,25 @@ test("illustrations, custom icons, settings search and setup review", async ({
   await page.locator(".skin-file input").setInputFiles(file!);
   await expect(page.getByText(/Preview loaded/)).toBeVisible();
   await page.getByRole("button", { name: "Save theme" }).click();
+  if (out)
+    for (const name of ["Layout", "Sidebar"]) {
+      await tabs.getByText(name).click();
+      await page.screenshot({
+        path: out + "/" + name.toLowerCase() + ".png",
+        fullPage: true,
+      });
+    }
   await page.setViewportSize({ width: 390, height: 844 });
-  await grid.scrollIntoViewIfNeeded();
+  await checkRow();
+  for (const name of ["Layout", "Sidebar", "Themes"]) {
+    await tabs.getByText(name).click();
+    await expect(tabs.getByText(name)).toHaveAttribute("aria-current", "page");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
+  }
+  await expect(grid).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);

@@ -14,11 +14,11 @@
 
 Search for a title, choose ebook or audio, and Bookadarr finds a matching release, downloads it and adds it to your library. Read, listen or save a copy for a journey. Each person in the household has their own shelves and progress.
 
-## Development build 115
+## Development build 117
 
 Start with the [guided Compose installer](docs/guide/install.md) or [TrueNAS instructions](docs/guide/truenas.md). Existing installations can check their build in **Settings → Updates**. See the [settings guide](docs/guide/settings.md) for what is required, what runs automatically and what can wait.
 
-[Twenty illustrated themes and custom icons](docs/guide/appearance.md) join the seven existing styles. The [compact Downloads queue](docs/guide/reading.md) includes issue covers and clickable counts. These changes are in the numbered development builds, not the older stable release.
+Open [Settings → Appearance](docs/guide/appearance.md) for seven classic themes, twenty illustrated themes, custom icons, page layouts and sidebar controls. The [compact Downloads queue](docs/guide/reading.md) includes issue covers and clickable counts. These changes are in the numbered development builds, not the older stable release.
 
 ## What's new in 1.1.4
 

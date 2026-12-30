@@ -15,7 +15,8 @@ If you just want to read files you already own, set up your library folders and 
 
 | Page | When to open it |
 | --- | --- |
-| [General](appearance.md) | Themes, icons, layout, cover style or the opening animation. |
+| General | Review setup or change the opening animation. |
+| [Appearance](appearance.md) | Choose themes, edit colours and icons, set page layouts or arrange the sidebar. |
 | [Reading accounts](reading-accounts.md) | Sync a wish list or external shelves. |
 | [Reading apps & Kindle](reading-apps.md) | Send books to an external device. Skip this for the built-in reader. |
 | [Notifications](../NOTIFICATIONS.md) | Choose delivery channels and events. |

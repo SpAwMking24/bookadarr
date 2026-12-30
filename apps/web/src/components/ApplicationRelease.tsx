@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, result } from "../api/client";
@@ -197,11 +197,79 @@ function useRelease() {
   });
 }
 
+function ConnectUpdater({ verify }: { verify: () => Promise<boolean> }) {
+  const [state, setState] = useState("");
+  return (
+    <details className="connect-updater">
+      <summary>Connect TrueNAS for in-app updates</summary>
+      <p>
+        One-time setup for an administrator. If the updater was connected
+        before, check its scheduled job instead of adding another.
+      </p>
+      <ol>
+        <li>
+          Back up your database and configuration. Use the amd64 TrueNAS app{" "}
+          <code>ix-bookadarr-bookadarr-1</code> on the{" "}
+          <code>ghcr.io/spawmking24/bookadarr:main</code> image. Disable other
+          automatic updates for this container.
+        </li>
+        <li>
+          <a href="/assets/bookadarr-update.sh" download>
+            Download the updater
+          </a>{" "}
+          and review it. On TrueNAS, save it outside all app mounts in a private
+          root-owned folder as <code>/mnt/Data/admin/bookadarr-update.sh</code>{" "}
+          with root ownership and mode 0700. The host needs Bash, Docker, flock
+          and a reviewed local <code>nickfedor/watchtower</code> image.
+        </li>
+        <li>
+          In TrueNAS, open System Settings → Advanced → Cron Jobs. Schedule the
+          following as root every minute, then run it once:
+          <br />
+          <code>/bin/bash /mnt/Data/admin/bookadarr-update.sh</code>
+        </li>
+      </ol>
+      <button
+        disabled={state === "Checking…"}
+        onClick={async () => {
+          setState("Checking…");
+          try {
+            if (!(await verify()))
+              setState(
+                "Not connected yet. Check the job above and try again in a minute.",
+              );
+          } catch {
+            setState("Could not reach Bookadarr. Try again.");
+          }
+        }}
+      >
+        Check connection
+      </button>
+      <p role="status">{state}</p>
+    </details>
+  );
+}
+
 export function Updates({ admin }: { admin: boolean }) {
   const client = useQueryClient();
   const { data, isError, isFetching, refetch } = useRelease();
   const [confirm, setConfirm] = useState<string | null>(null);
   const [notes, setNotes] = useState(false);
+  const [requested, setRequested] = useState<string | null>(null);
+  const [completed] = useState(() =>
+    sessionStorage.getItem("bookadarr:updated"),
+  );
+  useEffect(() => {
+    sessionStorage.removeItem("bookadarr:updated");
+  }, []);
+  useEffect(() => {
+    if (!data || !requested || data.install_status === "pending") return;
+    const installed = /[-]dev\.(\d+)(?:\+|$)/.exec(data.installed_version);
+    if (installed && "Build " + installed[1] === requested) {
+      sessionStorage.setItem("bookadarr:updated", data.installed_version);
+      window.location.reload();
+    }
+  }, [data, requested]);
   const save = (next: Release) =>
     client.setQueryData(["application-release"], next);
   const check = useMutation({
@@ -211,7 +279,10 @@ export function Updates({ admin }: { admin: boolean }) {
   const install = useMutation({
     mutationFn: async (target: string) =>
       result(await api.POST("/api/application/update", { body: { target } })),
-    onSuccess: save,
+    onSuccess: (next, target) => {
+      setRequested(target);
+      save(next);
+    },
   });
   if (!data)
     return isError ? (
@@ -227,12 +298,19 @@ export function Updates({ admin }: { admin: boolean }) {
       <div>
         <small className="muted">Installed</small>
         <h3>{releaseLabel(data.installed_version)}</h3>
-        <small className="muted">{numbered ? "Main builds" : "Releases"}</small>
+        {numbered && admin && !pending && data.updater_ready && (
+          <small className="muted">Connected · Ready for in-app updates</small>
+        )}
+        {completed === data.installed_version && (
+          <p role="status">Update complete. Bookadarr is back online.</p>
+        )}
       </div>
       <div role="status" aria-live="polite">
         <strong>
           {pending
-            ? "Update requested. Waiting for Bookadarr to restart…"
+            ? isError
+              ? "Restarting Bookadarr. Reconnecting…"
+              : "Update requested. Waiting for Bookadarr to restart…"
             : isError || check.isError
               ? "Update check unavailable"
               : target
@@ -245,9 +323,21 @@ export function Updates({ admin }: { admin: boolean }) {
           </p>
         )}
         <p className="muted">
-          Checks automatically every hour while Bookadarr is open. Updates are
-          never installed automatically.
+          {pending
+            ? "Keep this page open. It will refresh when the new build is running."
+            : "Checks hourly while open. Installation needs administrator approval."}
         </p>
+        {requested &&
+          !pending &&
+          data.install_status === "idle" &&
+          !data.installed_version.includes(
+            "-dev." + requested.split(" ")[1] + "+",
+          ) && (
+            <p role="alert">
+              The requested build was not confirmed. Check the installed version
+              before trying again.
+            </p>
+          )}
         {data.install_status === "failed" && (
           <p role="alert">
             The host could not complete the update. Check the server log before
@@ -256,39 +346,31 @@ export function Updates({ admin }: { admin: boolean }) {
         )}
         {install.isError && <p role="alert">{install.error.message}</p>}
       </div>
-      <div className="update-actions">
-        <button
-          disabled={
-            pending || isFetching || check.isPending || install.isPending
-          }
-          onClick={() => {
-            setConfirm(null);
-            check.mutate();
-          }}
-        >
-          {check.isPending ? "Checking…" : "Check now"}
-        </button>
-        <button className="secondary" onClick={() => setNotes(true)}>
-          Release notes
-        </button>
-        {target && data.release_url && (
-          <a href={data.release_url} target="_blank" rel="noreferrer">
-            View {releaseLabel(target)}
-          </a>
-        )}
-      </div>
-      {admin && !pending && !data.updater_ready && numbered && (
-        <p className="muted">
-          In-app installation requires the{" "}
-          <a
-            href="https://github.com/SpAwMking24/bookadarr/blob/main/docs/updates.md"
-            target="_blank"
-            rel="noreferrer"
+      {!pending && (
+        <div className="update-actions">
+          <button
+            className={target ? "secondary" : undefined}
+            disabled={
+              pending || isFetching || check.isPending || install.isPending
+            }
+            onClick={() => {
+              setConfirm(null);
+              check.mutate();
+            }}
           >
-            host updater
-          </a>
-          . You can still check for updates here.
-        </p>
+            {check.isPending ? "Checking…" : "Check now"}
+          </button>
+          <button className="secondary" onClick={() => setNotes(true)}>
+            Release notes
+          </button>
+        </div>
+      )}
+      {admin && !pending && !data.updater_ready && numbered && (
+        <ConnectUpdater
+          verify={async () =>
+            !!(await refetch({ throwOnError: true })).data?.updater_ready
+          }
+        />
       )}
       {target && !pending && !admin && (
         <p>Ask a server administrator to install this update.</p>
@@ -345,78 +427,36 @@ export function Updates({ admin }: { admin: boolean }) {
 }
 
 export function ApplicationRelease() {
-  const [open, setOpen] = useState(false);
-  const { data, isError } = useRelease();
-  if (!data?.installed_version)
-    return (
-      <footer className="application-release">
-        <small>{isError ? "Version unavailable" : "Checking version…"}</small>
-      </footer>
-    );
-  const label = releaseLabel(data.installed_version);
-  if (data.installed_version.includes("-dev."))
-    return (
-      <footer
-        className="application-release"
-        role="group"
-        aria-label="Application version"
-      >
-        <Link
-          to="/settings#updates"
-          className="installed-version"
-          title={label + " · Check for updates"}
-        >
-          <span className="full-build">{label}</span>
-          <span className="short-build">{label.split(" · ").pop()}</span>
-        </Link>
-        {data.update_available ? (
-          <Link className="release-update" to="/settings#updates">
-            <span className="full-build">{data.latest_version} available</span>
-            <span className="short-build">Update</span>
-          </Link>
-        ) : (
-          <small>{footerStatus(data)}</small>
-        )}
-      </footer>
-    );
+  const { data } = useRelease();
+  if (!data?.installed_version) return null;
+  const build = /^v?(\d+\.\d+\.\d+)-dev\.(\d+)(?:\+.*)?$/.exec(
+    data.installed_version,
+  );
+  const version = build ? "v" + build[1] : versionLabel(data.installed_version);
+  const label = build ? version + " · " + build[2] : version;
+  const title =
+    label +
+    " · " +
+    (data.update_available
+      ? (data.latest_version || "Update") + " available · "
+      : "") +
+    "Open Updates";
   return (
-    <footer
-      className="application-release"
-      role="group"
-      aria-label="Application version"
+    <Link
+      className="release-chip"
+      data-available={!!data.update_available}
+      to="/settings#updates"
+      title={title}
+      aria-label={title}
     >
-      <button
-        type="button"
-        className="installed-version text-button"
-        aria-haspopup="dialog"
-        title="Show release notes"
-        onClick={() => setOpen(true)}
-      >
-        {label}
-      </button>
-      {data.update_available ? (
-        <button
-          type="button"
-          className="release-update text-button"
-          aria-haspopup="dialog"
-          title={`Version ${data.latest_version} is available`}
-          onClick={() => setOpen(true)}
-        >
-          Update
-        </button>
-      ) : (
-        <small>{footerStatus(data)}</small>
+      <span>{version}</span>
+      {build && <span className="release-number">{build[2]}</span>}
+      {data.update_available && (
+        <span className="release-arrow" aria-hidden="true">
+          ↑
+        </span>
       )}
-      {open && (
-        <ReleaseHistory
-          installed={data.installed_version}
-          latest={data.latest_version}
-          status={data.status}
-          updateAvailable={data.update_available}
-          close={() => setOpen(false)}
-        />
-      )}
-    </footer>
+    </Link>
   );
 }
 

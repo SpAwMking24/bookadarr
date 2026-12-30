@@ -1,6 +1,12 @@
 # Layouts and appearance
 
-Choose **Settings → General**. Pick one of seven plain themes or twenty illustrated styles. **Edit colours & icons** copies the active style into an editable preview. Select the artwork, four colours and each of the five navigation icons, then **Save theme**. Mobile navigation uses the same icons.
+Open **Settings → Appearance**. On a phone, tap Appearance in the settings list. Use **Themes** to choose from seven classic palettes and twenty illustrated styles. The active theme is marked above the gallery.
+
+![Theme gallery](../images/guide/themes.png)
+
+- **Custom:** edit colours, artwork and the five navigation icons, or exchange themes as JSON.
+- **Layout:** choose cover styles and the view for each page. [Preview Layout](../images/guide/layout.png).
+- **Sidebar:** change placement, labels and shortcut order. [Preview Sidebar](../images/guide/sidebar.png).
 
 [Watch Discover and read · 45 seconds](https://spawmking24.github.io/bookadarr/videos/discover.mp4)
 
@@ -32,18 +38,16 @@ In **Library**, **All books** keeps both formats together. Choose **Ebooks**, **
 
 Open **Settings** and choose **General** in the side menu. On a phone, Settings opens as a list; tap a page to open it and **Settings** at the top to go back.
 
-- **Theme:** choose a plain palette or an illustrated style. The ebook reader also has its own paper controls.
-- **Book cover appearance:** flat, 3D or 3D angled.
-- **Page layouts:** choose a list, small covers, covers or large covers for Discover, Library, Favourites, Authors and Search. Each page can also have its own cover style.
+- **Setup guide:** review folders, downloads and accounts without resetting your settings.
 - **Opening logo:** turn the short animation on or off.
 
 Layout and cover styles are saved on each device, so your phone and computer can look different.
 
 ## Create and share a theme
 
-![Illustrated theme choices and custom controls](../images/guide/themes.png)
+![Custom colours and navigation icons](../images/guide/custom.png)
 
-1. Pick a starting style. **Edit colours & icons** opens a preview of your colours and icons. The five selectors control Discover, Library, Favourites, Downloads and Settings. Keep each text and accent colour at least 4.5:1 against both background and panel.
+1. Pick a starting style in **Themes**, then open **Custom**. **Edit colours & icons** opens a preview of your colours and icons. The five selectors control Discover, Library, Favourites, Downloads and Settings. Keep each text and accent colour at least 4.5:1 against both background and panel.
 2. **Export theme** saves the active style. Bookadarr keeps one custom slot on this device, so export your previous design before replacing it.
 3. Use **Download template** for an editable [JSON example](https://raw.githubusercontent.com/SpAwMking24/bookadarr/main/docs/bookadarr-theme.json). Use six-digit hex colours. Scene numbers are zero-based in gallery order, from 0 (Anime) to 19 (Synthwave); use -1 to omit the artwork. Icon names match the dropdowns exactly. Light or dark mode is inferred from the colours.
 4. Choose **Import JSON**, review the draft, then **Save theme**. Files must be at most 16 KB. Imported files cannot load external artwork or execute scripts.

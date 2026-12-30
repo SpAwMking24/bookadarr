@@ -3459,6 +3459,27 @@ summary:focus-visible {
   }
 }
 
+.connect-updater {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--line-subtle);
+  padding: 16px 0;
+}
+.connect-updater summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+.connect-updater li {
+  margin-bottom: 12px;
+}
+.connect-updater ol {
+  padding-left: 20px;
+}
+.connect-updater code {
+  white-space: normal;
+}
 .software-updates {
   display: grid;
   justify-items: start;

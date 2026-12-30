@@ -1,6 +1,6 @@
 # Install on TrueNAS
 
-For the interface shown here, use `ghcr.io/spawmking24/bookadarr:build-115` to pin this build, or `:main` to follow development. Keep existing configuration, database and data mounts on upgrades. Do not run the fresh-install helper against an existing app. See [in-app updates](../updates.md) for the optional main-channel host helper.
+For the interface shown here, use `ghcr.io/spawmking24/bookadarr:build-117` to pin this build, or `:main` to follow development. Keep existing configuration, database and data mounts on upgrades. Do not run the fresh-install helper against an existing app. See [in-app updates](../updates.md) for the optional main-channel host helper.
 
 This works on TrueNAS versions that run apps with Docker Compose.
 

@@ -2,6 +2,10 @@
 
 ## 1.1.5 · unreleased
 
+- Build 117: Download the TrueNAS helper and check its connection in Updates. After a confirmed install, the page reconnects and verifies the running build before reporting success.
+
+- Build 117: Move Themes, Custom, Layout and Sidebar into Settings → Appearance. Serve illustrated previews from the packaged assets directory and verify all twenty images at build time. The compact version beside the logo opens Updates and highlights when a new release is available.
+
 - Build 116: Use Bookadarr throughout the Docker runtime, including package metadata, log exports and generated paths. On older deployments, explicitly set DB_USER and DB_NAME to match the existing database before updating if they were omitted. Check custom proxy headers and search limits against the Docker and source guides. Finish outstanding Deluge transfers before switching folder conventions. Browser theme, reader and playback preferences may need to be selected again.
 
 - Build 115: Twenty illustrated themes, a portable JSON template, editable sidebar icons and five visible mobile tabs. Setup reviews verified destinations, mapped clients and connected sources. Added fresh Compose preparation and refreshed the wiki, screenshots and product tours.

@@ -24,7 +24,7 @@ test("Side menu saves placement, labels and mobile shortcut order", async ({
     });
   });
   await page.setViewportSize({ width: 1300, height: 850 });
-  await page.goto("/settings#display");
+  await page.goto("/settings?panel=sidebar#appearance");
   const options = page.locator(".side-options");
   const click = async (name: string) =>
     options.getByRole("button", { name, exact: true }).click();

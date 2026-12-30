@@ -8,11 +8,11 @@ test("main builds: manual check and confirmed admin update", async ({
 }) => {
   let installs = 0;
   const release = {
-    installed_version: "1.1.4-dev.112+c57cf1622614",
+    installed_version: "1.1.4-dev.117+c57cf1622614",
     status: "checked",
-    latest_version: "Build 112",
+    latest_version: "Build 117",
     update_available: false,
-    updater_ready: true,
+    updater_ready: false,
     install_status: "idle",
   };
   await page.route("**/api/**", (route) => {
@@ -33,11 +33,11 @@ test("main builds: manual check and confirmed admin update", async ({
     if (path === "/api/setup/onboarding")
       return route.fulfill({ json: { status: "completed" } });
     if (path === "/api/application/check") {
-      release.latest_version = "Build 113";
+      release.latest_version = "Build 118";
       release.update_available = true;
     }
     if (path === "/api/application/update") {
-      expect(route.request().postDataJSON()).toEqual({ target: "Build 113" });
+      expect(route.request().postDataJSON()).toEqual({ target: "Build 118" });
       installs++;
       release.install_status = "pending";
     }
@@ -45,18 +45,52 @@ test("main builds: manual check and confirmed admin update", async ({
       json: path.startsWith("/api/application/") ? release : [],
     });
   });
-  await page.goto("/settings#updates");
+  await page.goto("/settings#display");
+  const chip = page.locator(".release-chip");
+  await expect(chip).toHaveAttribute("data-available", "false");
+  await page.getByRole("button", { name: "Expand sidebar" }).click();
+  await expect(chip).toHaveText("v1.1.4117");
+  if (process.env.STUDIO_DIR)
+    await page
+      .locator(".brand-row")
+      .screenshot({ path: process.env.STUDIO_DIR + "/version.png" });
+  await chip.click();
   await expect(
-    page.getByRole("heading", { name: "v1.1.4 · Build 112" }),
+    page.getByRole("heading", { name: "v1.1.4 · Build 117" }),
   ).toBeVisible();
+  await page.getByText("Connect TrueNAS for in-app updates").click();
+  await expect(page.getByText("Download the updater")).toHaveAttribute(
+    "href",
+    "/assets/bookadarr-update.sh",
+  );
+  release.updater_ready = true;
+  await page.getByRole("button", { name: "Check connection" }).click();
+  await expect(page.getByText(/Ready for in-app updates/)).toBeVisible();
+  if (process.env.STUDIO_DIR)
+    await page.screenshot({ path: process.env.STUDIO_DIR + "/25-updates.png" });
   await page.getByRole("button", { name: "Check now" }).click();
-  await page.getByRole("button", { name: "Install Build 113" }).click();
+  await expect(chip).toHaveAttribute("data-available", "true");
+  if (process.env.STUDIO_DIR)
+    await page
+      .locator(".brand-row")
+      .screenshot({ path: process.env.STUDIO_DIR + "/available.png" });
+  await page.getByRole("button", { name: "Install Build 118" }).click();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(installs).toBe(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Install Build 113" }).click();
+  await page.getByRole("button", { name: "Install Build 118" }).click();
   await page.getByRole("button", { name: "Install and restart" }).click();
   await expect(page.getByText(/Update requested/)).toBeVisible();
+  expect(installs).toBe(1);
+  release.installed_version = "1.1.4-dev.118+123456789abc";
+  release.install_status = "idle";
+  release.update_available = false;
+  await expect(page.getByText(/Update complete/)).toBeVisible({
+    timeout: 20000,
+  });
+  await expect(
+    page.getByRole("heading", { name: "v1.1.4 · Build 118" }),
+  ).toBeVisible();
   expect(installs).toBe(1);
 });
 
@@ -142,13 +176,22 @@ for (const state of ["update", "current", "offline", "unconfigured"]) {
     });
     await page.goto("/settings");
     await page.getByRole("button", { name: "Expand sidebar" }).click();
-    const footer = page.getByRole("group", {
-      name: "Application version",
-    });
-    await expect(footer).toBeVisible();
-    await expect(footer.getByText("v1.9.0", { exact: true })).toBeVisible();
+    const chip = page.locator(".release-chip");
+    await expect(chip).toHaveText(state === "update" ? "v1.9.0↑" : "v1.9.0");
+    await expect(chip).toHaveAttribute(
+      "data-available",
+      String(state === "update"),
+    );
+    const logo = await page.locator(".sidebar .brand").boundingBox();
+    const bounds = await chip.boundingBox();
+    expect(bounds!.x).toBeGreaterThanOrEqual(logo!.x + logo!.width);
+    expect(bounds!.y).toBeLessThan(logo!.y + logo!.height);
+    await chip.click();
+    await expect(page).toHaveURL(/settings#updates$/);
+    await page
+      .getByRole("button", { name: "Release notes", exact: true })
+      .click();
     if (state === "update") {
-      await footer.getByRole("button", { name: "Update", exact: true }).click();
       const notes = page.getByRole("dialog", { name: "Release notes" });
       await expect(notes.getByText("v1.10.0 is available.")).toBeVisible();
       await expect(
@@ -170,12 +213,7 @@ for (const state of ["update", "current", "offline", "unconfigured"]) {
       );
       await notes.getByRole("button", { name: "Close release notes" }).click();
       await expect(notes).toHaveCount(0);
-      const sidebar = await page.locator(".sidebar").boundingBox();
-      const bounds = await footer.boundingBox();
-      expect(bounds!.y).toBeGreaterThan(sidebar!.height - 150);
     } else if (state === "current") {
-      await expect(footer.getByText("Up to date")).toBeVisible();
-      await footer.getByRole("button", { name: "v1.9.0", exact: true }).click();
       const notes = page.getByRole("dialog", { name: "Release notes" });
       await expect(
         notes.getByText("This installation is up to date."),
@@ -186,19 +224,6 @@ for (const state of ["update", "current", "offline", "unconfigured"]) {
       await expect(notes.getByText("Current release notes.")).toBeVisible();
       await notes.getByRole("button", { name: "Close release notes" }).click();
     } else {
-      await expect(
-        footer.getByRole("button", { name: "Update", exact: true }),
-      ).toHaveCount(0);
-      await expect(
-        footer.getByText(
-          state === "current"
-            ? "Up to date"
-            : state === "offline"
-              ? "Update check unavailable"
-              : "Release tracking not configured",
-        ),
-      ).toBeVisible();
-      await footer.getByRole("button", { name: "v1.9.0", exact: true }).click();
       const notes = page.getByRole("dialog", { name: "Release notes" });
       await expect(
         notes.getByText(

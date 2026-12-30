@@ -12,8 +12,9 @@ import "../settings-refresh.css";
 import { settingsMenu, settingsSections } from "./SettingsSections";
 
 const keywords: Record<string, string> = {
-  display:
-    "theme layout appearance book covers animation setup guide sidebar icons colours colors template custom anime",
+  display: "startup animation setup guide server",
+  appearance:
+    "theme layout appearance book covers sidebar side menu icons colours colors template custom anime illustrated navigation",
   reading: "shelves lists goodreads sync",
   "reading-apps": "kindle send email smtp opds feed",
   notifications: "alerts channels webhooks",
@@ -31,7 +32,7 @@ const keywords: Record<string, string> = {
 };
 
 const hints: Record<string, string> = {
-  display: "Choose a theme, change sidebar icons or customise your shelves.",
+  display: "Manage startup and setup on this device.",
   catalog:
     "Book details and artwork work without a key. Extra services are optional.",
   reading: "Connect only the accounts you want to sync.",
@@ -87,7 +88,7 @@ export default function Settings({
     !!user && (!query || "profile picture avatar photo icon".includes(query));
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [location.hash]);
+  }, [location.hash, location.search]);
   if (location.hash === "#recovery" || location.hash === "#quotas") {
     const group = location.hash.slice(1);
     const search = new URLSearchParams(location.search);
@@ -192,7 +193,9 @@ export default function Settings({
               )}
           </header>
           <div className="settings-section-body">
-            <p className="muted">{hints[selected.id]}</p>
+            {hints[selected.id] && (
+              <p className="muted">{hints[selected.id]}</p>
+            )}
             <Suspense key={selected.id} fallback={<Loading />}>
               {selected.content}
             </Suspense>

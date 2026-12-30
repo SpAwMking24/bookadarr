@@ -23,7 +23,7 @@ TOURS = {
         (19, "Open Discover to browse your shelves."),
         (20, "Open the grid menu to choose formats and layout."),
         (21, "Choose shelves, change their order and save."),
-        (15, "Choose an illustrated theme in Settings, then General."),
+        ("themes", "Choose a theme in Settings, then Appearance."),
         ("issues", "Filter Downloads by title, format, date or status."),
         (11, "Open Library for books, magazines and podcasts."),
         (12, "Select a title to see its available formats."),
@@ -75,7 +75,7 @@ def render(name, frames):
                     "20",
                     "-annotate",
                     "+36+823",
-                    f"BOOKADARR    /    BUILD 115     •     {name.upper()}     "
+                    f"BOOKADARR    /    BUILD 117     •     {name.upper()}     "
                     f"{n + 1:02} / {len(frames):02}",
                     "-fill",
                     "white",

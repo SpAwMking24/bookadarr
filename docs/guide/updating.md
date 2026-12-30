@@ -2,7 +2,17 @@
 
 Open **Settings → Updates** to identify the installed build. **Check now** checks availability without restarting. The optional [TrueNAS helper](../updates.md) supports administrator-confirmed installation on the main channel. Pinned images need a tag change in the container manager. Back up the database and config first.
 
+On desktop, click the version beside the Bookadarr logo to open Updates. The number after the divider is your installed build. When an update is available, the badge changes colour and shows an up arrow. The examples use demo numbers.
+
+| Current | Update available |
+| --- | --- |
+| ![Current version beside the logo](../images/guide/version.png) | ![Highlighted version and arrow](../images/guide/available.png) |
+
 ![Updates and installed build](../images/guide/25-updates.png)
+
+1. If you see **Connect TrueNAS for in-app updates**, open it and complete the one-time host setup. Choose **Check connection**.
+2. When connected, choose **Install Build N**, then **Install and restart**. This interrupts active sessions.
+3. Keep the tab open. Bookadarr reconnects and confirms the running build. If the requested build does not appear, check the host job before retrying.
 
 ## Which version to use
 
@@ -11,7 +21,7 @@ Open **Settings → Updates** to identify the installed build. **Check now** che
 | `latest` | The newest release. Best for most people |
 | `v1.0.0` | One release that never changes |
 | `main` | Every change as it is made |
-| `build-115` | The numbered development build shown in this guide |
+| `build-117` | The numbered development build shown in this guide |
 
 ## Update by hand
 

@@ -514,7 +514,7 @@ test("documentation screenshots", async ({ page }) => {
       };
     else if (path === "/api/setup/onboarding") data = { status: "completed" };
     else if(path === "/api/requests/counts") data = {active:3,downloading:2,waiting:1};
-    else if(path === "/api/application/release") data={installed_version:"1.1.4-dev.115+demo",latest_version:"Build 115",status:"checked",update_available:false,updater_ready:false,install_status:"idle"};
+    else if(path === "/api/application/release") data={installed_version:"1.1.4-dev.117+demo",latest_version:"Build 117",status:"checked",update_available:false,updater_ready:false,install_status:"idle"};
     else if (path === "/api/library/libraries")
       data = [{ id: libraryId, name: "My books" }];
     else if (path === "/api/library/books")
@@ -671,6 +671,7 @@ test("documentation screenshots", async ({ page }) => {
     ["13-reader", "/read/demo-ebook"],
     ["14-player", "/listen/demo-audio"],
     ["15-general", "/settings#display"],
+    ["themes", "/settings#appearance"],
     ["16-podcasts", "/podcasts"],
     ["17-podcast-discover", "/discover?view=podcasts"],
     ["18-downloads", "/requests"],

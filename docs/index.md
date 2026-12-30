@@ -2,7 +2,7 @@
 
 ![Discover with recent library additions and genres](images/guide/19-discover.png)
 
-Bookadarr is a self-hosted home for ebooks, audiobooks, magazines and podcasts. These guides show **build 115** with sample data. Start with the [settings checklist](guide/settings.md), [illustrated themes](guide/appearance.md) or [update controls](updates.md).
+Bookadarr is a self-hosted home for ebooks, audiobooks, magazines and podcasts. These guides show **build 117** with sample data. Start with the [settings checklist](guide/settings.md), [illustrated themes](guide/appearance.md) or [update controls](updates.md).
 
 The screenshots and videos follow the `:main` image. The stable `:latest` release may look different. [Compare versions](guide/updating.md#which-version-to-use) or [download the Android app](https://github.com/SpAwMking24/bookadarr/releases/latest/download/bookadarr-android.apk).
 

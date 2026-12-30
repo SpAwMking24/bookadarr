@@ -23,7 +23,7 @@ test("Paper themes survive reload and fit mobile settings", async ({
           : [];
     return route.fulfill({ json: data });
   });
-  await page.goto("/settings#display");
+  await page.goto("/settings#appearance");
   const picker = page.locator(".display-settings .paper-picker");
   await expect(picker.getByRole("button")).toHaveCount(7);
   for (const label of ["Kindle", "Midnight", "E-Ink", "Sepia", "Sage"]) {

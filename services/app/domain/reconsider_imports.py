@@ -93,9 +93,21 @@ async def reconsider():
                     async with db.begin_nested():
                         await _plan(db, row, attempt, selection)
                 except (NoMatch, HTTPException, ValueError) as exc:
-                    logger.info(
-                        "Retained rejected inspection %s (%s)", identifier, type(exc).__name__
+                    # Rolling back the planner can expire the recovery's ORM attributes.
+                    await db.refresh(row, attribute_names=["evidence"])
+                    reason = (
+                        str(exc)
+                        if isinstance(exc, NoMatch)
+                        else (
+                            f"Import validation HTTP {exc.status_code}"
+                            if isinstance(exc, HTTPException)
+                            else "Invalid saved evidence"
+                        )
                     )
+                    row.evidence = {**row.evidence, "recheck_reason": reason}
+                    logger.info("Retained rejected inspection %s (%s)", identifier, reason)
+                else:
+                    logger.info("Reconsidered inspection %s: sent to importer", identifier)
         except Exception:
             logger.exception("Could not reconsider inspection %s", identifier)
 
@@ -113,7 +125,7 @@ async def _plan(db, row, attempt, selection):
             await download_recovery.configuration(db), selection
         ).enabled
     ):
-        raise NoMatch
+        raise NoMatch("Transfer, selection, membership or recovery policy ineligible")
     latest = await db.scalar(
         select(DownloadRecovery)
         .join(AcquisitionSelection, AcquisitionSelection.id == DownloadRecovery.selection_id)
@@ -136,7 +148,7 @@ async def _plan(db, row, attempt, selection):
             .limit(1)
         )
     ):
-        raise NoMatch
+        raise NoMatch("Recovery superseded, protected or another selection is active")
     await require_current(db, "selection", selection.id)
     await require_current(db, "selection", row.root_selection_id)
     receipt = await db.scalar(
@@ -151,7 +163,7 @@ async def _plan(db, row, attempt, selection):
         or not receipt.inspection_id
         or receipt.inspection_id != attempt.inspection_id
     ):
-        raise NoMatch
+        raise NoMatch("No unchanged held import receipt for this transfer")
     await transaction_lock(db, f"inspection-plan:{receipt.inspection_id}")
     inspection = await db.get(DownloadInspection, receipt.inspection_id)
     if (
@@ -164,11 +176,11 @@ async def _plan(db, row, attempt, selection):
             .limit(1)
         )
     ):
-        raise NoMatch
+        raise NoMatch("Inspection unavailable, already planned or manually grouped")
     _, approver, destination, current = await automatic.check_policy(db, receipt)
     owner, intent, requested = await download_reviews.requester_authority(db, selection)
     if destination.id != requested.id:
-        raise NoMatch
+        raise NoMatch("Destination changed")
     frozen = selection.frozen
     _, keys = release_blocklist.release_keys(frozen["release"], frozen["descriptor"])
     blocks = [
@@ -187,14 +199,14 @@ async def _plan(db, row, attempt, selection):
     if not blocks or any(
         not b.automatic or b.actor_id != owner.id or b.reason != row.reason for b in blocks
     ):
-        raise NoMatch
+        raise NoMatch("Original automatic block missing, changed or manually protected")
     latest.state, latest.message = "complete", "Existing download matched after rechecking"
     row.state, row.message = "reconsidered", "Rechecked saved files with updated matching rules"
     await db.flush()
     await acquisition.evaluate(db, owner, intent)
     target = await db.get(AcquisitionTarget, selection.target_id)
     if target.state != "wanted" or not target.reservation_id:
-        raise NoMatch
+        raise NoMatch("Request no longer wanted or lacks a reservation")
     reservation = await db.get(AcquisitionReservation, target.reservation_id)
     rule = frozen["requirements"]
     if (
@@ -202,7 +214,7 @@ async def _plan(db, row, attempt, selection):
         or reservation.destination_id not in {None, destination.library_id}
         or acquisition.intersect_rules(rule, reservation.requirements) != rule
     ):
-        raise NoMatch
+        raise NoMatch("Reservation or current request constraints differ")
     reservation.state = "committed"
     selection.reservation_id, selection.state, selection.message = (
         reservation.id,
@@ -217,7 +229,8 @@ async def _plan(db, row, attempt, selection):
     await db.flush()
     await automatic.plan_ready(db, receipt, selection, inspection, approver, destination, current)
     if receipt.state != "importing" or not receipt.import_run_id:
-        raise NoMatch
+        raise NoMatch("Import planner found no eligible edition or file group")
+    row.evidence = {k: v for k, v in row.evidence.items() if k != "recheck_reason"}
     for block in blocks:
         block.active = False
     attempt.message = receipt.message

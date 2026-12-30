@@ -39,7 +39,7 @@ from app.jobs.queue import enqueue
 
 KIND = "acquisition.quick-add"
 # Raise when release matching improves, so stalled requests are tried again once.
-MATCH_RULES = 5
+MATCH_RULES = 6
 WINDOW = timedelta(hours=1)
 # Other sources get this long to offer something better once a clear match is found.
 EARLY_PICK_GRACE = timedelta(seconds=45)

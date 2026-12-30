@@ -9,6 +9,61 @@ from app.importing.match_evidence import MatchEvidence
 
 
 @pytest.mark.parametrize(
+    "case",
+    [
+        "merged",
+        "unmerged",
+        "partial",
+        "other",
+        "edition",
+        "requested",
+        "listed",
+        "unknown",
+        "issues",
+    ],
+)
+async def test_merged_ebook_language(monkeypatch, case):
+    from app.importing import linked_download
+
+    work = SimpleNamespace(
+        id=uuid4(),
+        title="Sea of Greed",
+        authors=["Graham Brown", "Clive Cussler"],
+        language="eee",
+        metadata_fields={},
+    )
+    facts = MatchEvidence(
+        titles=["nighthawk" if case == "other" else "sea of greed"],
+        authors=[["clive cussler"] if case == "partial" else ["clive cussler", "graham brown"]],
+        languages=["und" if case == "unknown" else "en"],
+        issues=["identifier conflict"] if case == "issues" else [],
+    )
+    selection = SimpleNamespace(
+        owner_id=uuid4(),
+        frozen={
+            "origin_work_id": str(work.id if case == "unmerged" else uuid4()),
+            "requirements": {
+                "medium": "ebook",
+                "language": "fr" if case == "requested" else None,
+                "version_id": str(uuid4()) if case == "edition" else None,
+            },
+            "release": {
+                "title": work.title,
+                "authors": work.authors,
+                "language": "fr" if case == "listed" else None,
+            },
+        },
+    )
+    monkeypatch.setattr(linked_download, "group_evidence", lambda *args: facts)
+    monkeypatch.setattr(linked_download, "identity", AsyncMock(return_value={"series": []}))
+    result = await linked_download.file_match(
+        None, work, selection, SimpleNamespace(snapshot={}), SimpleNamespace(medium="ebook")
+    )
+    assert result.agrees is (case == "merged")
+    assert work.language == "eee"
+
+
+@pytest.mark.parametrize(
     "change",
     [None, "missing-title", "missing-author", "wrong-author", "wrong-title", "invalid", "rejected"],
 )

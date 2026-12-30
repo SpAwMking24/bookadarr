@@ -38,13 +38,17 @@ from tests.media_fixtures import epub
 pytestmark = pytest.mark.integration
 
 
-@pytest.mark.parametrize("case", ["valid", "wrong", "manual", "withdrawn", "changed", "missing"])
+@pytest.mark.parametrize(
+    "case", ["valid", "merged", "wrong", "manual", "withdrawn", "changed", "missing"]
+)
 async def test_reconsider_saved_inspection_once_per_revision(
     client, admin, database, ready_route, review_account, monkeypatch, case
 ):
     from app.db.models import AcquisitionReason, ReleaseBlock
     from app.domain import quick_add, reconsider_imports
     from app.importing import automatic
+
+    accepted = case in {"valid", "merged"}
 
     async def previous_matcher(*args):
         raise HTTPException(422, "Previous matcher could not identify this release")
@@ -77,6 +81,18 @@ async def test_reconsider_saved_inspection_once_per_revision(
                 reason.active = False
         if case == "valid":
             recovery.evidence = {k: v for k, v in recovery.evidence.items() if k != "match_rules"}
+        if case == "merged":
+            from app.db.models import Work
+
+            selection = await db.get(AcquisitionSelection, recovery.selection_id)
+            work = await db.get(Work, UUID(selection.frozen["origin_work_id"]))
+            work.language = "eee"
+            old_work = Work(
+                title=work.title, authors=work.authors, language="en", redirect_to=work.id
+            )
+            db.add(old_work)
+            await db.flush()
+            selection.frozen = {**selection.frozen, "origin_work_id": str(old_work.id)}
     source = ready_route["source"] / "selected.epub"
     if case == "changed":
         epub(source, title="Another title")
@@ -89,10 +105,11 @@ async def test_reconsider_saved_inspection_once_per_revision(
         recovery = await db.scalar(select(DownloadRecovery))
         assert recovery.evidence["match_rules"] == quick_add.MATCH_RULES
         assert len(list(await db.scalars(select(DownloadAttempt)))) == 1
-        assert recovery.state == ("reconsidered" if case == "valid" else "held")
-        assert (await db.scalar(select(ReleaseBlock))).active == (case != "valid")
-        assert len(list(await db.scalars(select(ImportEntry)))) == int(case == "valid")
-    if case == "valid":
+        assert recovery.state == ("reconsidered" if accepted else "held")
+        assert bool(recovery.evidence.get("recheck_reason")) is not accepted
+        assert (await db.scalar(select(ReleaseBlock))).active == (not accepted)
+        assert len(list(await db.scalars(select(ImportEntry)))) == int(accepted)
+    if accepted:
         await get_queue().run_worker_async(
             wait=False, concurrency=1, listen_notify=False, install_signal_handlers=False
         )

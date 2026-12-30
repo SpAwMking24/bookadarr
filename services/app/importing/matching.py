@@ -142,7 +142,12 @@ def candidate_evidence(facts, version, origin, work, needs_review, *, request_ma
         reasons.append("Embedded authors agree")
     else:
         conflicts.append("Embedded authors are missing or differ")
-    language = version.language or origin.language or work.language
+    observed = (
+        request_match.edition_language
+        if request_match and request_match.work_id == work.id and request_match.agrees
+        else None
+    )
+    language = version.language or observed or origin.language or work.language
     if (
         facts.languages
         and language

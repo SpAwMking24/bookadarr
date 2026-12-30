@@ -18,7 +18,7 @@ from app.domain.series_identity import (
     title_outside_series_note,
     title_outside_series_prefix,
 )
-from app.domain.title_matching import compatible_title
+from app.domain.title_matching import compatible_title, exact_title_key
 from app.domain.work_graph import canonical_work
 from app.importing.file_editions import attach_file_edition
 from app.importing.match_evidence import group_evidence, language_key
@@ -28,7 +28,14 @@ UNSUPPORTED_IDENTIFIERS = "Catalog identifiers do not support all embedded asser
 
 
 def request_file_conflicts(
-    work, release, facts, *, series=(), reviewed_collection=False, verified_titles=()
+    work,
+    release,
+    facts,
+    *,
+    series=(),
+    reviewed_collection=False,
+    verified_titles=(),
+    edition_language=None,
 ):
     """Absent tags are neutral; contradictory tags need a different download or correction."""
     catalog = {"title": work.title, "authors": work.authors, "series": list(series)}
@@ -64,7 +71,8 @@ def request_file_conflicts(
         for names in facts.authors
     ):
         conflicts.append("The files name a different author")
-    if work.language and any(value != language_key(work.language) for value in facts.languages):
+    expected = edition_language or language_key(work.language)
+    if expected and any(value != expected for value in facts.languages):
         conflicts.append("The files use a different language")
     return conflicts
 
@@ -87,10 +95,17 @@ def _filename_agrees(file_paths, work) -> bool:
     return False
 
 
-def agrees_with_request(work, release, facts, *, series=(), verified_titles=(), file_paths=()):
+def agrees_with_request(
+    work, release, facts, *, series=(), verified_titles=(), file_paths=(), edition_language=None
+):
     # Missing tags are common in M4B files. Conflicting tags still require review.
     if request_file_conflicts(
-        work, release, facts, series=series, verified_titles=verified_titles
+        work,
+        release,
+        facts,
+        series=series,
+        verified_titles=verified_titles,
+        edition_language=edition_language,
     ) or work.metadata_fields.get("identity_rejected"):
         return False
     title = display_title(work.title)
@@ -166,8 +181,6 @@ def agrees_with_request(work, release, facts, *, series=(), verified_titles=(), 
         and not filename_corroborated
     ):
         return False
-    if work.language and any(value != language_key(work.language) for value in facts.languages):
-        return False
     return True
 
 
@@ -177,6 +190,49 @@ class RequestFileMatch:
     titles: tuple[str, ...]
     conflicts: list[str]
     agrees: bool
+    edition_language: str | None = None
+
+
+def merged_ebook_language(work, frozen, group, facts):
+    """A merged work's default language need not describe this particular edition."""
+    from app.domain.acquisition import language_accepts
+
+    rule = frozen.get("requirements") or {}
+    if (
+        not frozen.get("origin_work_id")
+        or str(work.id) == str(frozen["origin_work_id"])
+        or rule.get("medium") != "ebook"
+        or group.medium != "ebook"
+        or rule.get("version_id")
+        or frozen.get("collection_review")
+        or facts.issues
+        or len(facts.languages) != 1
+        or not facts.titles
+        or not work.authors
+        or not facts.authors
+        or work.metadata_fields.get("identity_rejected")
+    ):
+        return None
+    observed = language_key(facts.languages[0])
+    if not re.fullmatch(r"[a-z]{2,3}(?:-[a-z]{4})?", observed) or observed in {
+        "und",
+        "mul",
+        "zxx",
+        "mis",
+    }:
+        return None
+    if not language_accepts(rule.get("language"), observed):
+        return None
+    listed = language_key(frozen["release"].get("language"))
+    if listed and listed not in {"und", observed}:
+        return None
+    authors = {normalized(name) for name in work.authors}
+    title = exact_title_key(work.title)
+    if not title or not all(exact_title_key(value) == title for value in facts.titles):
+        return None
+    if not all(set(names) == authors for names in facts.authors):
+        return None
+    return observed
 
 
 async def file_match(db, work, selection, inspection, group):
@@ -199,7 +255,12 @@ async def file_match(db, work, selection, inspection, group):
         titles = await corroborated_titles(
             db, work, selection, inspection, group, facts, catalog["series"]
         )
-    options = {"series": catalog["series"], "verified_titles": titles}
+    edition_language = merged_ebook_language(work, selection.frozen, group, facts)
+    options = {
+        "series": catalog["series"],
+        "verified_titles": titles,
+        "edition_language": edition_language,
+    }
     file_paths = [file.path for file in getattr(group, "files", ())]
     if (selection.frozen.get("automatic_selection") or {}).get("chosen_by_user"):
         # The reader picked this exact release for this book; take the files on trust.
@@ -211,6 +272,7 @@ async def file_match(db, work, selection, inspection, group):
         agrees_with_request(
             work, selection.frozen["release"], facts, file_paths=file_paths, **options
         ),
+        edition_language,
     )
 
 

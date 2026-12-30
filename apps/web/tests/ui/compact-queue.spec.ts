@@ -9,6 +9,10 @@ test("filters show matching previews before slow detail responses", async ({
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
+  let resumeCounts!: () => void;
+  const slowCounts = new Promise<void>((resolve) => {
+    resumeCounts = resolve;
+  });
   const preview = ["waiting", "review"].map((group) => ({
     id: group,
     group,
@@ -32,21 +36,34 @@ test("filters show matching previews before slow detail responses", async ({
       };
     if (url.pathname === "/api/setup/onboarding")
       json = { status: "completed" };
-    if (url.pathname === "/api/requests/counts")
+    if (url.pathname === "/api/requests/counts") {
+      if (url.searchParams.get("preview") === "true") await slowCounts;
       json = {
         active: 2,
         waiting: 1,
         review: 1,
         preview: url.searchParams.get("preview") === "true" ? preview : [],
       };
+    }
     if (url.pathname === "/api/requests") {
       if (url.searchParams.has("queue")) await pending;
       json = { items: [], total: 0, offset: 0 };
     }
     await route.fulfill({ json });
   });
-  await page.goto("/requests");
+  await page.goto("/settings#display");
+  const badge = page.locator(".sidebar .nav-count");
+  await expect(badge).toHaveText("2 active requests");
+  await page.locator('.sidebar a[href="/requests"]').click();
   const tabs = page.getByRole("group", { name: "Filter download queue" });
+  const updated = page.waitForResponse("**/api/requests/counts?preview=true");
+  try {
+    await expect(tabs.getByRole("button", { name: "All 2" })).toBeVisible();
+    await expect(badge).toHaveText("2 active requests");
+  } finally {
+    resumeCounts();
+  }
+  await updated;
   const matches = page.getByLabel("Matching downloads");
   try {
     await tabs.getByRole("button", { name: "Waiting 1" }).click();

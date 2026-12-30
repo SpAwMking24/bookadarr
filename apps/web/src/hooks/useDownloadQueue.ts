@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { components } from "../api/schema";
 import { api, result } from "../api/client";
 import { plainRequest } from "../api/readingApps";
 import type { MagazineDownload } from "../pages/MagazineDownloads";
@@ -21,8 +22,20 @@ export function useDownloadQueue(
   poll?: "fast" | "slow",
 ) {
   const preview = poll !== "slow";
+  const client = useQueryClient();
+  const other = client.getQueryState<components["schemas"]["QueueSnapshot"]>([
+    "requests",
+    "counts",
+    !preview,
+  ]);
   const { data: counts, dataUpdatedAt } = useQuery({
     queryKey: ["requests", "counts", preview],
+    // Reuse just the previous counts when opening Downloads, not stale titles.
+    placeholderData:
+      other && Date.now() - other.dataUpdatedAt < 60_000
+        ? other.data
+        : undefined,
+    staleTime: 3000,
     queryFn: async () =>
       result(
         await api.GET("/api/requests/counts", {
@@ -34,6 +47,7 @@ export function useDownloadQueue(
   });
   const { data } = useQuery({
     queryKey: ["magazines", "downloads"],
+    staleTime: 3000,
     queryFn: () => plainRequest<MagazineDownload[]>("/magazines/downloads"),
     refetchInterval: poll ? (poll === "fast" ? 10000 : 60000) : false,
     enabled: admin,

@@ -295,6 +295,47 @@ async def test_approver_status_follows_the_requesters_library(client, admin, cat
         await patron.aclose()
 
 
+async def test_queue_batches_latest_selection_per_slot(client, admin, catalog, database):
+    from app.db.models import Operation
+
+    saved = (await request(client, body(catalog, "audio")))["request"]
+
+    async def record(status):
+        async with database() as db, db.begin():
+            db.add(
+                Operation(
+                    owner_id=UUID(admin["id"]),
+                    kind="acquisition.auto-select",
+                    status=status,
+                    idempotency_key="test-batch-" + status,
+                    payload={"command": {"intent_id": saved["id"], "slot": "audio"}},
+                )
+            )
+
+    await record("held")
+    async with database() as db:
+        engine = db.bind.sync_engine
+    statements = []
+
+    def capture(conn, cursor, statement, *args):
+        statements.append(statement.lower())
+
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        counts = (await client.get("/api/requests/counts?preview=true")).json()
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    assert counts["review"] == 1
+    assert any("set local jit" in sql for sql in statements)
+    assert not any(
+        "select operations.status" in sql and "acquisition_targets.slot" in sql
+        for sql in statements
+    )
+    await record("running")
+    counts = (await client.get("/api/requests/counts")).json()
+    assert counts["review"] == 0 and counts["waiting"] == 1
+
+
 async def test_request_counts_are_scoped_and_include_pending_work(client, admin, catalog):
     saved = (await request(client, body(catalog, "audio")))["request"]
     counts = (await client.get("/api/requests/counts")).json()

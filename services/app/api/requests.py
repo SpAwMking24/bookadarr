@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import String, and_, cast, exists, func, or_, select
+from sqlalchemy import String, and_, cast, exists, func, or_, select, text, tuple_
 from sqlalchemy.orm import aliased
 
 from app.api.dependencies import CurrentUser, Database, Member
@@ -382,18 +382,28 @@ def _attempt_exists(*extra, wanted_target: bool = False):
 
 def _selection_review():
     """Latest held selection for an unfulfilled slot belongs in Requests → Review."""
+    # Rank once rather than scanning operation history for every wanted slot.
+    intent = Operation.payload["command"]["intent_id"].astext
+    slot = Operation.payload["command"]["slot"].astext
     latest = (
-        select(Operation.status)
-        .where(
-            Operation.kind == "acquisition.auto-select",
-            Operation.owner_id == AcquisitionIntent.owner_id,
-            Operation.payload["command"]["intent_id"].astext == cast(AcquisitionIntent.id, String),
-            Operation.payload["command"]["slot"].astext == AcquisitionTarget.slot,
+        select(
+            Operation.owner_id,
+            intent.label("intent"),
+            slot.label("slot"),
+            Operation.status,
+            func.row_number()
+            .over(
+                partition_by=(Operation.owner_id, intent, slot),
+                order_by=(Operation.created_at.desc(), Operation.id.desc()),
+            )
+            .label("position"),
         )
-        .order_by(Operation.created_at.desc(), Operation.id.desc())
-        .limit(1)
-        .correlate(AcquisitionIntent, AcquisitionTarget)
-        .scalar_subquery()
+        .where(Operation.kind == "acquisition.auto-select")
+        .cte("ranked_selections")
+        .prefix_with("MATERIALIZED")
+    )
+    held = select(latest.c.owner_id, latest.c.intent, latest.c.slot).where(
+        latest.c.position == 1, latest.c.status == "held"
     )
     prepared = (
         select(AcquisitionSelection.id)
@@ -409,7 +419,11 @@ def _selection_review():
         .where(
             AcquisitionTarget.intent_id == AcquisitionIntent.id,
             AcquisitionTarget.state == "wanted",
-            latest == "held",
+            tuple_(
+                AcquisitionIntent.owner_id,
+                cast(AcquisitionIntent.id, String),
+                AcquisitionTarget.slot,
+            ).in_(held),
             ~prepared,
         )
         .correlate(AcquisitionIntent)
@@ -1439,6 +1453,9 @@ async def request_counts(user: CurrentUser, db: Database, preview: bool = False)
 
 
 async def _queue_members(user, db, *, newest=False):
+    # Compilation of the nested transfer/import predicates dwarfs execution
+    # for interactive queue reads. This setting expires with the read transaction.
+    await db.execute(text("SET LOCAL jit = off"))
     # Count requests once, independently of pagination, without projecting every card.
     pending = exists(_active_reasons(AcquisitionReason.approval_status == "pending"))
     partial = _partial_collection_review()

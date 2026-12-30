@@ -1371,6 +1371,13 @@ class RequestCounts(BaseModel):
 
 @router.get("/counts", response_model=RequestCounts)
 async def request_counts(user: CurrentUser, db: Database):
+    groups = await _queue_members(user, db)
+    return RequestCounts(
+        active=sum(map(len, groups.values())), **{key: len(ids) for key, ids in groups.items()}
+    )
+
+
+async def _queue_members(user, db):
     # Count requests once, independently of pagination, without projecting every card.
     pending = exists(_active_reasons(AcquisitionReason.approval_status == "pending"))
     partial = _partial_collection_review()
@@ -1437,7 +1444,7 @@ async def request_counts(user: CurrentUser, db: Database):
         sources = list((workers or {}).values())
         if any(s.get("token") for s in sources) or not any(s.get("retry_at") for s in sources):
             searching.add(request_id)
-    counts = RequestCounts()
+    groups = {key: [] for key in RequestCounts.model_fields if key != "active"}
     for (
         uid,
         approval,
@@ -1449,23 +1456,23 @@ async def request_counts(user: CurrentUser, db: Database):
         unfinished_slot,
     ) in await db.execute(statement):
         if approval:
-            counts.pending += 1
+            group = "pending"
         elif moving:
-            counts.downloading += 1
+            group = "downloading"
         elif publishing and not check:
-            counts.importing += 1
+            group = "importing"
         elif stuck:
-            counts.stalled += 1
+            group = "stalled"
         elif str(uid) in searching:
-            counts.searching += 1
+            group = "searching"
         elif check or blocked:
-            counts.review += 1
+            group = "review"
         elif unfinished_slot:
-            counts.waiting += 1
+            group = "waiting"
         else:
             continue
-        counts.active += 1
-    return counts
+        groups[group].append(uid)
+    return groups
 
 
 @router.get("", response_model=RequestPage)
@@ -1478,6 +1485,10 @@ async def all_requests(
     download_ready: bool = False,
     mine: bool = False,
     status: RequestStatus | None = None,
+    queue: Literal[
+        "downloading", "searching", "importing", "waiting", "stalled", "review", "pending"
+    ]
+    | None = None,
     sort: Literal["newest", "title"] = "newest",
     q: str = Query(default="", max_length=300),
     offset: int = Query(default=0, ge=0),
@@ -1508,6 +1519,11 @@ async def all_requests(
             where.append(AcquisitionIntent.owner_id == user.id)
         if status:
             where.extend(_status_filters(status))
+    if queue:
+        if status != "open":
+            raise HTTPException(422, "Queue filters apply to open requests only")
+        groups = await _queue_members(user, db)
+        where.append(AcquisitionIntent.id.in_(groups[queue]))
     if active_only:
         where.append(exists(_active_reasons()))
     if work_id:

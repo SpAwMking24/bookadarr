@@ -23174,6 +23174,17 @@ export interface operations {
               | "closed"
             )
           | null;
+        queue?:
+          | (
+              | "downloading"
+              | "searching"
+              | "importing"
+              | "waiting"
+              | "stalled"
+              | "review"
+              | "pending"
+            )
+          | null;
         sort?: "newest" | "title";
         q?: string;
         offset?: number;

@@ -21,7 +21,7 @@ import { Loading, Notice } from "../components";
 import DownloadImportReview from "../components/DownloadImportReview";
 import InfiniteScroll from "../components/InfiniteScroll";
 import BookDialog from "../components/BookDialog";
-import { useRequestBoard } from "../hooks/useRequestBoard";
+import { useRequestBoard, type QueueGroup } from "../hooks/useRequestBoard";
 import { randomUUID } from "../randomUUID";
 import DownloadRepair from "./DownloadRepair";
 import { requestCountLabel, type RequestFilter } from "./requestFilters";
@@ -116,6 +116,15 @@ function expectedStatus(request: Request) {
 }
 
 const clearColumns = { book: "", format: "", date: "", state: "" };
+const groups = [
+  "downloading",
+  "searching",
+  "importing",
+  "waiting",
+  "stalled",
+  "review",
+  "pending",
+] as const;
 
 function localDay(value?: string | null) {
   if (!value) return "";
@@ -182,6 +191,8 @@ export default function ActivityRequests({
   q?: string;
 }) {
   const cache = useQueryClient();
+  const [selectedGroup, setGroup] = useState<QueueGroup>();
+  const group = status === "open" ? selectedGroup : undefined;
   const { data: counts } = useQuery({
     queryKey: ["requests", "counts"],
     queryFn: async () => result(await api.GET("/api/requests/counts")),
@@ -193,10 +204,17 @@ export default function ActivityRequests({
     visible: books,
     total,
     bounded,
-  } = useRequestBoard(status, sort, q);
-  const issues = useMagazineDownloads(!!admin, status, q ?? "");
+  } = useRequestBoard(status, sort, q, group);
+  const issues = useMagazineDownloads(!!admin, status, "");
+  const issueGroup = (state: string) =>
+    state === "downloading" ? "downloading" : "waiting";
+  const countFor = (key: QueueGroup | "active") =>
+    (counts?.[key] ?? 0) +
+    issues.filter((item) => key === "active" || issueGroup(item.state) === key)
+      .length;
+  const searchWords = q.toLowerCase().trim().split(/\s+/);
   const [columns, setColumns] = useState(clearColumns);
-  const filtered = Object.values(columns).some(Boolean);
+  const filtered = !!group || Object.values(columns).some(Boolean);
   const change = (key: keyof typeof columns, value: string) =>
     setColumns((old) => ({ ...old, [key]: value }));
   const words = columns.book.toLowerCase().trim().split(/\s+/);
@@ -226,10 +244,15 @@ export default function ActivityRequests({
   }
   const magazines = issues.filter(
     (item) =>
+      (!group || issueGroup(item.state) === group) &&
+      searchWords.every((word) =>
+        (item.publication + " " + item.title).toLowerCase().includes(word),
+      ) &&
       accepts(
         "Magazine",
         item.state === "downloading" ? "Downloading" : magazineStatus(item),
-      ) && matches(item.publication + " " + item.title, item.date),
+      ) &&
+      matches(item.publication + " " + item.title, item.date),
   );
   const visible = books.flatMap((request) => {
     const active = request.targets.filter((t) => t.state !== "satisfied");
@@ -312,24 +335,33 @@ export default function ActivityRequests({
   });
   return (
     <section className="requests-board" aria-label="Requests">
-      {counts && counts.active > 0 && (
+      {status === "open" && (countFor("active") > 0 || group) && (
         <div
-          aria-label="All active book requests"
+          role="group"
+          aria-label="Filter download queue"
           className="book-queue-summary"
         >
-          {Object.entries({
-            Downloading: counts.downloading,
-            Searching: counts.searching,
-            Importing: counts.importing,
-            Waiting: counts.waiting,
-            Stalled: counts.stalled,
-            Review: counts.review,
-            Pending: counts.pending,
-          }).map(([label, value]) => (
-            <span key={label}>
-              <strong>{value ?? 0}</strong> {label}
-            </span>
-          ))}
+          {(["active", ...groups] as const).map((key) => {
+            const value = countFor(key);
+            const label =
+              key === "active" ? "All" : key[0].toUpperCase() + key.slice(1);
+            const pressed = (group ?? "active") === key;
+            return (
+              <button
+                type="button"
+                key={key}
+                data-group={key}
+                aria-pressed={pressed}
+                disabled={!value && !pressed && key !== "active"}
+                onClick={() => {
+                  setGroup(key === "active" || pressed ? undefined : key);
+                  change("state", "");
+                }}
+              >
+                {label} <strong>{value}</strong>
+              </button>
+            );
+          })}
         </div>
       )}
       <Notice
@@ -351,18 +383,23 @@ export default function ActivityRequests({
         <>
           <div className="ledger-count-line">
             <p className="requests-count muted" role="status" hidden={!rows}>
-              {requestCountLabel(
-                rows,
-                total + magazines.length,
-                bounded || filtered,
-                requests.hasNextPage,
-              )}
+              {requests.hasNextPage
+                ? `${rows} ${rows === 1 ? "request" : "requests"} shown`
+                : requestCountLabel(
+                    rows,
+                    total + magazines.length,
+                    bounded || filtered,
+                    requests.hasNextPage,
+                  )}
             </p>
             {filtered && (
               <button
                 type="button"
                 className="link-button"
-                onClick={() => setColumns(clearColumns)}
+                onClick={() => {
+                  setColumns(clearColumns);
+                  setGroup(undefined);
+                }}
               >
                 Clear filters
               </button>
@@ -383,7 +420,7 @@ export default function ActivityRequests({
               <thead>
                 <tr>
                   <th scope="col">
-                    Book
+                    Title
                     <input
                       aria-label="Filter by book"
                       type="search"
@@ -426,19 +463,16 @@ export default function ActivityRequests({
                       name="status"
                       value={columns.state}
                       choices={Array.from(states).sort()}
-                      change={(v) => change("state", v)}
+                      change={(v) => {
+                        change("state", v);
+                        setGroup(undefined);
+                      }}
                     />
                   </th>
                 </tr>
               </thead>
               {magazines.length > 0 && (
-                <MagazineRows
-                  items={magazines}
-                  date={shortDate}
-                  cover={(title, url) => (
-                    <RequestCover title={title} url={url} medium="ebook" />
-                  )}
-                />
+                <MagazineRows items={magazines} date={shortDate} />
               )}
               {visible.map(({ request, targets }) => (
                 <RequestCard
@@ -844,11 +878,11 @@ function RequestCard({
             ? transferTime(target.eta_seconds)
             : "—";
         // Requests nobody can act on here still say why.
-        const settled = ["In library", "Pending", "Declined", "Withdrawn"];
         return (
           <Fragment key={target.slot}>
             <tr
               className="request-ledger-row"
+              data-state={rowState(request, target)}
               data-expanded={isExpanded || undefined}
             >
               <td>
@@ -913,7 +947,7 @@ function RequestCard({
                         {stage
                           ? label
                           : transferring
-                            ? `${stalled ? "Stalled · " : ""}${percent}%`
+                            ? `${stalled ? "Stalled" : "Downloading"} · ${percent}%`
                             : transferLabel}
                         {remaining !== "—" && ` · ETA ${remaining}`}
                       </span>
@@ -921,7 +955,7 @@ function RequestCard({
                   ) : (
                     !plan.primary &&
                     !request.can_decide &&
-                    (automatic || settled.includes(label)) && (
+                    (automatic || label) && (
                       <span
                         className="muted"
                         title={plainSource(target.message || "") || undefined}

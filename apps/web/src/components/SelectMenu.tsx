@@ -490,6 +490,7 @@ export default function SelectMenu() {
       role="listbox"
       aria-label={menu?.label || "Options"}
       className="app-select-menu"
+      data-queue={menu?.select.closest(".request-ledger") ? "true" : undefined}
       onToggle={(event) => {
         if (
           event.newState !== "closed" ||

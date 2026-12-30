@@ -5,6 +5,10 @@ import { nextRequestOffset, type RequestFilter } from "../pages/requestFilters";
 import { usePagedQuery } from "./usePagedQuery";
 
 type Request = components["schemas"]["RequestView"];
+export type QueueGroup = Exclude<
+  keyof components["schemas"]["RequestCounts"],
+  "active"
+>;
 
 function inProgress(request: Request) {
   return request.targets.some(
@@ -21,9 +25,10 @@ export function useRequestBoard(
   status: RequestFilter,
   sort: "newest" | "title",
   q: string,
+  group?: QueueGroup,
 ) {
   const requests = usePagedQuery({
-    queryKey: ["requests", "board", status, sort, q],
+    queryKey: ["requests", "board", status, sort, q, group],
     queryFn: async (offset, signal) =>
       result(
         await api.GET("/api/requests", {
@@ -31,6 +36,7 @@ export function useRequestBoard(
           params: {
             query: {
               offset,
+              queue: group,
               limit: 10,
               sort,
               q: q || undefined,

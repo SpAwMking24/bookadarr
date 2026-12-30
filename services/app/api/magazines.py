@@ -368,6 +368,8 @@ async def downloads(user: Admin, db: Database):
                 {
                     "publication": row.publication,
                     "title": title,
+                    "genre": route.get("genre"),
+                    "cover": (route.get("issue_covers") or {}).get(title),
                     "state": "failed"
                     if active and row.last_error and not paused and not pending
                     else "downloading"

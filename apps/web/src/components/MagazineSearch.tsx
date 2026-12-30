@@ -77,6 +77,7 @@ export function CatalogueIssues({
               <MagazineAccess
                 publication={publication}
                 title={issueFile(entry)}
+                cover={entry.cover}
                 label={entry.title}
                 identifier={
                   entry.archive ??
@@ -245,6 +246,7 @@ export default function MagazineSearch({
                       <MagazineAccess
                         publication={card.name}
                         title={card.file}
+                        cover={card.cover}
                         label={label}
                         identifier={card.identifier}
                         genre={shelf.g}

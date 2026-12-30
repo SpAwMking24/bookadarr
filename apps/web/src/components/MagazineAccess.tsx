@@ -62,6 +62,7 @@ export default function MagazineAccess({
   title,
   label,
   identifier,
+  cover: artwork,
   genre,
   download,
   backIssues,
@@ -71,6 +72,7 @@ export default function MagazineAccess({
   title: string;
   label: string;
   identifier?: string | null;
+  cover?: string | null;
   genre?: string;
   download: boolean;
   backIssues?: () => void;
@@ -104,6 +106,10 @@ export default function MagazineAccess({
           publication,
           title,
           identifier: identifier ?? "",
+          cover:
+            artwork?.startsWith("https://") && artwork.length <= 2000
+              ? artwork
+              : undefined,
           genre: genre || "Other",
         }),
       }),

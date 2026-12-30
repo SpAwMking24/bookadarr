@@ -400,8 +400,20 @@ async def test_download_queues_issues_without_a_free_copy(client, admin, databas
     monkeypatch.setattr(mt, "defaults", AsyncMock(return_value={"torrent": "1"}))
     path = "/api/magazines/search/download"
     for title in ["2019-03", "2019-04", "2019-04"]:
-        response = await client.post(path, json={"publication": "Kitchen", "title": title})
+        response = await client.post(
+            path,
+            json={
+                "publication": "Kitchen",
+                "title": title,
+                "cover": f"https://www.newsstand.co.uk/issueimages/320x480/{title[-2:]}.jpg",
+            },
+        )
         assert response.json() == {"state": "queued"}, response.text
+    items = (await client.get("/api/magazines/downloads")).json()
+    assert [(i["title"], i["cover"].split("/")[-1]) for i in items] == [
+        ("2019-03", "03.jpg"),
+        ("2019-04", "04.jpg"),
+    ]
     subscription = "/api/magazines/subscriptions"
     assert (await client.get(subscription)).json()[0]["wanted"] == ["2019-03", "2019-04"]
 

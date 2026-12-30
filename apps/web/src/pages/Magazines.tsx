@@ -644,6 +644,11 @@ export default function Magazines({
                         <MagazineAccess
                           publication={name}
                           title={file?.title ?? latest?.title ?? ""}
+                          cover={
+                            file?.cover ||
+                            latest?.cover ||
+                            (!latest && !file ? issue.cover : undefined)
+                          }
                           label={name}
                           genre={g}
                           download={admin}
@@ -719,6 +724,7 @@ export default function Magazines({
                         <MagazineAccess
                           publication={publication}
                           title={file}
+                          cover={i.cover}
                           label={publication + " " + label}
                           genre={group(publication)}
                           download={admin}
@@ -766,6 +772,7 @@ export default function Magazines({
                 <MagazineAccess
                   publication={publication}
                   title={i.title}
+                  cover={i.cover}
                   label={publication + " " + i.title}
                   genre={group(publication)}
                   download={admin}

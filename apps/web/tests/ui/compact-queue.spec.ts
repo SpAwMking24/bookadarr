@@ -1,0 +1,147 @@
+import { expect, test } from "../fixtures";
+
+test.use({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } });
+
+test("queue counters filter all pages and restore the right cover for each issue", async ({
+  page,
+}) => {
+  const images = process.env.QUEUE_ART_DIR;
+  const editions = ["OCT 26", "NOV 26", "DEC 26", "JAN 27", "JAN 27"].map(
+    (label, i) => ({
+      label,
+      cover:
+        "https://www.newsstand.co.uk/issueimages/" +
+        (i < 3 ? "230x320/" : "220x306/") +
+        ["2823125", "2824749", "2827979", "2829601", "2831984"][i] +
+        ".jpg",
+    }),
+  );
+  const issues = ["2026-10", "2026-11", "2026-12", "2027-01", ""].map(
+    (title, i) => ({
+      publication: i === 4 ? "Stuff" : "Airgun World",
+      title,
+      genre: i === 4 ? "Technology" : "Sport",
+      cover: i === 1 ? editions[1].cover : null,
+      date: "2026-12-29T12:00:00Z",
+      state: i === 0 ? "downloading" : "queued",
+      progress: i === 0 ? 0.64 : null,
+    }),
+  );
+  const requests = ["downloading", "searching"].map((group, i) => ({
+    id: group,
+    work_id: group,
+    work_title: i ? "The Time Machine" : "The War of the Worlds",
+    authors: ["H. G. Wells"],
+    created_at: "2026-12-28T12:00:00Z",
+    owner_name: "Reader",
+    can_open_book: true,
+    can_withdraw: true,
+    approval_status: "approved",
+    specification: { mode: i ? "ebook" : "audio" },
+    reasons: [
+      {
+        id: group,
+        kind: "manual",
+        active: true,
+        label: "Your request",
+        approval_status: "approved",
+      },
+    ],
+    targets: [
+      {
+        slot: i ? "ebook" : "audio",
+        state: "wanted",
+        next_action: i ? "search" : "downloads",
+        selection_status: i ? "running" : null,
+        attempt_state: i ? null : "downloading",
+        progress: i ? null : 0.42,
+        eta_seconds: i ? null : 220,
+      },
+    ],
+  }));
+  let selection: string | null = null;
+  await page.route("**/api/**", (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+    let json: unknown = { items: [], total: 0 };
+    if (path === "/api/auth/me")
+      json = {
+        user: {
+          id: "reader",
+          role: "admin",
+          display_name: "Reader",
+          onboarding_status: "complete",
+          permissions: [],
+        },
+        csrf_token: "test",
+      };
+    if (path === "/api/setup/onboarding") json = { status: "completed" };
+    if (path === "/api/requests/counts")
+      json = { active: 2, downloading: 1, searching: 1 };
+    if (path === "/api/requests") {
+      selection = url.searchParams.get("queue");
+      const items = requests.filter((x) => !selection || x.id === selection);
+      json = { items, total: items.length, offset: 0 };
+    }
+    if (path === "/api/magazines/downloads") json = issues;
+    if (path === "/api/magazines") json = [];
+    if (path === "/api/magazines/discovery/Sport")
+      json = [{ name: "Airgun World", id: "1360", ...editions[3] }];
+    if (path === "/api/magazines/discovery/Technology")
+      json = [{ name: "Stuff", id: "13057", ...editions[4] }];
+    if (path === "/api/magazines/discovery/Sport/1360")
+      json = editions.slice(0, 4);
+    if (path === "/api/catalog/cover-image") {
+      const file = url.searchParams.get("url")?.split("/").pop();
+      if (images && file && /^\d+\.jpg$/.test(file))
+        return route.fulfill({ path: images + "/" + file });
+      return route.fallback();
+    }
+    if (path.includes("/cover")) return route.fulfill({ status: 404 });
+    return route.fulfill({ json });
+  });
+  await page.goto("/requests");
+  const table = page.locator(".request-ledger");
+  const rows = table.locator(".request-ledger-row");
+  await expect(rows).toHaveCount(7);
+  for (const [i, edition] of editions.entries()) {
+    const img = rows.nth(i).locator(".issue-art img");
+    await expect(img).toHaveAttribute(
+      "src",
+      "/api/catalog/cover-image?size=320&url=" +
+        encodeURIComponent(edition.cover),
+    );
+    await expect(img).toBeVisible();
+    await expect
+      .poll(() => img.evaluate((x) => (x as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0);
+  }
+  const groups = page.getByRole("group", { name: "Filter download queue" });
+  await expect(groups.getByRole("button", { name: "All 7" })).toBeVisible();
+  await groups.getByRole("button", { name: "All 7" }).click({ trial: true });
+  if (images)
+    await page
+      .locator(".requests-board")
+      .screenshot({ path: images + "/Downloads-desktop.png" });
+  await groups.getByRole("button", { name: "Downloading 2" }).click();
+  await expect(rows).toHaveCount(2);
+  expect(selection).toBe("downloading");
+  await groups.getByRole("button", { name: "Waiting 4" }).click();
+  await expect(rows).toHaveCount(4);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(rows).toHaveCount(7);
+  await page.getByLabel("Filter by status").click();
+  const menu = page.getByRole("listbox");
+  await expect(menu).toBeVisible();
+  expect((await menu.boundingBox())!.width).toBeLessThan(300);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(table).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  if (images) await page.screenshot({ path: images + "/Downloads-mobile.png" });
+  await page.getByLabel("Filter by book").fill("world 2026-12");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("2026-12");
+});

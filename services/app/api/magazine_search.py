@@ -458,6 +458,7 @@ async def back_issues(name: str, user: CurrentUser, db: Database):
 
 
 class IssueDownload(BaseModel):
+    cover: str | None = Field(default=None, max_length=2000)
     publication: str = Field(min_length=2, max_length=100)
     title: str = Field(default="", max_length=150)
     identifier: str = Field(default="", max_length=156)
@@ -507,7 +508,7 @@ async def direct_issue(name, title, identifier):
     return None
 
 
-async def queue_issue(db, actor, name, title, genre):
+async def queue_issue(db, actor, name, title, genre, cover=None):
     """Ask the download sources for one issue, using the follow worker."""
     from app.api.magazines import COMICS, COUNTRIES
     from app.domain.magazine_soulseek import settings as soulseek
@@ -552,11 +553,23 @@ async def queue_issue(db, actor, name, title, genre):
         }
         if title:
             route["wanted"] = title
-        db.add(
-            MagazineSubscription(
-                publication=name, last_issue=0, torrent=route, next_check=datetime.now(UTC)
-            )
+        row = MagazineSubscription(
+            publication=name, last_issue=0, torrent=route, next_check=datetime.now(UTC)
         )
+        db.add(row)
+    if cover and cover.startswith("https://"):
+        from app.importing.covers import CoverError, validated_url
+
+        try:
+            validated_url(cover)
+        except CoverError:
+            pass
+        else:
+            route = dict(row.torrent or {})
+            artwork = dict(route.get("issue_covers") or {})
+            artwork.pop(title, None)
+            artwork[title] = cover
+            row.torrent = {**route, "issue_covers": dict(list(artwork.items())[-52:])}
     await enqueue(db, "magazines.refresh", timestamp=int(time.time()), job_lock="magazines.refresh")
     await db.commit()
 
@@ -655,7 +668,7 @@ async def download_issue(body: IssueDownload, user: Admin, db: Database):
         reason = error
     # No free copy: fetch the same issue from the download sources instead.
     try:
-        await queue_issue(db, actor, name, title, body.genre)
+        await queue_issue(db, actor, name, title, body.genre, body.cover)
     except HTTPException as error:
         raise reason or error from None
     return {"state": "queued"}

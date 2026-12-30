@@ -308,6 +308,11 @@ async def test_request_counts_are_scoped_and_include_pending_work(client, admin,
         "searching": 0,
         "waiting": 1,
     }
+    for group in ("waiting", "downloading", "review"):
+        page = await client.get("/api/requests", params={"status": "open", "queue": group})
+        assert [r["id"] for r in page.json()["items"]] == (
+            [saved["id"]] if group == "waiting" else []
+        )
     await client.delete(f"/api/requests/{saved['id']}/reasons/{saved['reasons'][0]['id']}")
     assert (await client.get("/api/requests/counts")).json()["active"] == 0
     await login_member(client)

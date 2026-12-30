@@ -12162,6 +12162,31 @@
             }
           },
           {
+            "name": "queue",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "downloading",
+                    "searching",
+                    "importing",
+                    "waiting",
+                    "stalled",
+                    "review",
+                    "pending"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Queue"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,

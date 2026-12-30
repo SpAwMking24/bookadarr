@@ -1,4 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import { coverIssue } from "../components/MagazineAccess";
+import Cover from "../components/MagazineCover";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Newspaper, X } from "lucide-react";
 import { plainRequest } from "../api/readingApps";
@@ -8,6 +10,8 @@ import { magazineText } from "../magazineText";
 import type { RequestFilter } from "./requestFilters";
 
 export type MagazineDownload = {
+  cover?: string | null;
+  genre?: string | null;
   publication: string;
   title: string;
   state: "queued" | "downloading" | "failed";
@@ -61,15 +65,70 @@ export function useMagazineDownloads(
   });
 }
 
+type Edition = { label: string; cover: string };
+type Publication = Edition & { name: string; id: string };
+
+function IssueArt({ item }: { item: MagazineDownload }) {
+  const genre = item.genre;
+  const directory = useQuery({
+    queryKey: ["magazines", "discovery", genre],
+    queryFn: () =>
+      plainRequest<Publication[]>(
+        "/magazines/discovery/" + encodeURIComponent(genre!),
+      ),
+    enabled: !item.cover && !!genre && genre !== "Other",
+    staleTime: 21600000,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const listing = Array.isArray(directory.data)
+    ? directory.data.find(
+        (x) => x.name.toLowerCase() === item.publication.toLowerCase(),
+      )
+    : undefined;
+  const matches = (edition: Edition) =>
+    !item.title ||
+    edition.label === item.title ||
+    coverIssue(edition.label || "") === item.title;
+  const current = listing && matches(listing) ? listing.cover : undefined;
+  const history = useQuery({
+    queryKey: ["magazines", "history", genre, listing?.id],
+    queryFn: () =>
+      plainRequest<Edition[]>(
+        "/magazines/discovery/" +
+          encodeURIComponent(genre!) +
+          "/" +
+          listing!.id,
+      ),
+    enabled: !item.cover && !current && !!listing?.id && !!item.title,
+    staleTime: 21600000,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const cover =
+    item.cover ||
+    current ||
+    (Array.isArray(history.data)
+      ? history.data.find(matches)?.cover
+      : undefined);
+  return (
+    <div className="request-cover issue-art" aria-hidden="true">
+      <Cover
+        name={item.publication}
+        localOnly={directory.isLoading || history.isLoading}
+        issue={{ title: item.title, cover }}
+      />
+    </div>
+  );
+}
+
 /** Magazine issues, as rows of the same table as the books. */
 export default function MagazineRows({
   items,
   date,
-  cover,
 }: {
   items: MagazineDownload[];
   date: (value: string) => string;
-  cover: (title: string, url: string | null) => ReactNode;
 }) {
   const cache = useQueryClient();
   const [asked, setAsked] = useState<MagazineDownload | null>(null);
@@ -90,20 +149,14 @@ export default function MagazineRows({
       {items.map((item) => (
         <tr
           className="request-ledger-row"
+          data-state={
+            item.state === "downloading" ? "Downloading" : magazineStatus(item)
+          }
           key={`${item.publication}/${item.title}`}
         >
           <td>
             <div className="request-book-cell">
-              {cover(
-                item.publication,
-                /^(\d{4}-\d\d(-\d\d)?|Issue \d+)$/.test(item.title)
-                  ? "/api/magazines/search/cover?" +
-                      new URLSearchParams({
-                        publication: item.publication,
-                        issue: item.title,
-                      })
-                  : null,
-              )}
+              <IssueArt item={item} />
               <div className="request-row-identity">
                 <h2>{item.publication}</h2>
                 <p className="request-row-meta">
@@ -121,24 +174,31 @@ export default function MagazineRows({
           <td className="request-added">{date(item.date)}</td>
           <td>
             <div className="request-state-line">
-              {item.state === "downloading" && item.progress !== null && (
-                <progress
-                  max={1}
-                  value={item.progress}
-                  aria-label={`${item.publication} download progress`}
-                />
-              )}
-              <span
-                className="muted"
-                title={magazineText(item.message ?? "") || undefined}
-              >
-                <span>{magazineStatus(item)}</span>
-                {item.state !== "downloading" && item.retry_at && (
-                  <RetryCountdown
-                    at={item.retry_at}
-                    reason={item.retry_reason}
+              <span className="issue-transfer">
+                {item.state === "downloading" && item.progress !== null && (
+                  <progress
+                    max={1}
+                    value={item.progress}
+                    aria-label={`${item.publication} download progress`}
                   />
                 )}
+                <span
+                  className="muted"
+                  title={magazineText(item.message ?? "") || undefined}
+                >
+                  <span>
+                    {item.state === "downloading" && item.progress !== null
+                      ? "Downloading · "
+                      : ""}
+                    {magazineStatus(item)}
+                  </span>
+                  {item.state !== "downloading" && item.retry_at && (
+                    <RetryCountdown
+                      at={item.retry_at}
+                      reason={item.retry_reason}
+                    />
+                  )}
+                </span>
               </span>
               <button
                 type="button"

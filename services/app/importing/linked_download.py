@@ -222,6 +222,7 @@ class RequestFileMatch:
     agrees: bool
     edition_language: str | None = None
     numbered_prefix: bool = False
+    verified_credits: tuple[tuple[str, ...], ...] = ()
 
 
 def reviewed_language_matches(match, facts, language):
@@ -326,6 +327,36 @@ def transfer_series_titles(work, frozen, group, facts, series):
     return tuple(facts.titles)
 
 
+def catalog_credits(names, authors):
+    """Resolve complete credits only. Never discard an unrecognised coauthor."""
+    known = {normalized(name) for name in authors if name}
+
+    def resolve(value):
+        if value in known:
+            return value
+        last, comma, first = value.partition(",")
+        if comma and first and last:
+            direct = normalized(f"{first} {last}")
+            if direct in known:
+                return direct
+        return None
+
+    credits = set()
+    for name in names:
+        value = normalized(name)
+        if direct := resolve(value):
+            credits.add(direct)
+            continue
+        parts = re.split(r"\s+(?:and|&|with)\s+|;\s*", value)
+        if len(parts) == 1:
+            parts = value.split(", ")
+        resolved = [resolve(part.strip()) for part in parts]
+        if not all(resolved):
+            return list(names)
+        credits.update(resolved)
+    return sorted(credits)
+
+
 def numbered_book_prefix(work, frozen, group, facts, series):
     """A numbered prefix may be absent from the catalogue. Never infer a series
     membership from it: verify the complete book name against the saved release.
@@ -334,7 +365,8 @@ def numbered_book_prefix(work, frozen, group, facts, series):
     title = exact_title_key(work.title or "")
     if (
         len(facts.titles) != 1
-        or facts.issues
+        or set(facts.issues) - {MULTIPLE_IDENTIFIERS}
+        or (facts.issues and not facts.authors)
         or not title
         or rule.get("version_id")
         or frozen.get("collection_review")
@@ -389,8 +421,16 @@ async def file_match(db, work, selection, inspection, group):
         or title_outside_series_prefix(value, catalog) is not None
     )
     numbered = numbered_book_prefix(work, selection.frozen, group, facts, catalog["series"])
+    release = selection.frozen["release"]
     if numbered:
         titles = tuple(facts.titles)
+        facts = facts.model_copy(
+            update={"authors": [catalog_credits(names, work.authors) for names in facts.authors]}
+        )
+        release = {
+            **release,
+            "authors": catalog_credits(release.get("authors") or [], work.authors),
+        }
     elif len(titles) != len(facts.titles):
         from app.importing.series_identity import corroborated_titles
 
@@ -412,12 +452,11 @@ async def file_match(db, work, selection, inspection, group):
     return RequestFileMatch(
         work.id,
         titles,
-        request_file_conflicts(work, selection.frozen["release"], facts, **options),
-        agrees_with_request(
-            work, selection.frozen["release"], facts, file_paths=file_paths, **options
-        ),
+        request_file_conflicts(work, release, facts, **options),
+        agrees_with_request(work, release, facts, file_paths=file_paths, **options),
         edition_language,
         numbered,
+        tuple(tuple(names) for names in facts.authors) if numbered else (),
     )
 
 

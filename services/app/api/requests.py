@@ -819,17 +819,31 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
     target.can_view_download_history = owns
     if target.state == "satisfied":
         return
-    recovering = await db.scalar(
-        select(DownloadRecovery.id).where(DownloadRecovery.attempt_id == attempt.id).limit(1)
-    )
+    recovering = (
+        await db.execute(
+            select(
+                DownloadRecovery.selection_id,
+                DownloadRecovery.state,
+                DownloadRecovery.reason,
+                DownloadRecovery.evidence["recheck_reason"].astext.label("recheck_reason"),
+            )
+            .where(DownloadRecovery.attempt_id == attempt.id)
+            .order_by((DownloadRecovery.selection_id == selection_id).desc())
+            .limit(1)
+        )
+    ).first()
     if attempt.state == "held" and target.client_state != "stalledDL":
         from app.domain.download_recovery import OPEN
 
-        replacing = recovering and await db.scalar(
-            select(DownloadRecovery.id).where(
-                DownloadRecovery.selection_id == selection_id, DownloadRecovery.state.in_(OPEN)
-            )
-        )
+        own_recovery = recovering and recovering.selection_id == selection_id
+        replacing = own_recovery and recovering.state in OPEN
+        if own_recovery and recovering.state == "held" and target.needs_review:
+            from app.domain.reconsider_imports import TITLE_REJECTION, recheck_message
+
+            if recovering.reason.startswith(TITLE_REJECTION):
+                message = recheck_message(recovering.recheck_reason)
+                if message:
+                    target.message = target.review_message = message
         if replacing or repair or attempt.next_check_at:
             target.selection_status = "waiting"
             target.next_action = "none"

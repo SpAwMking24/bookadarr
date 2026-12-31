@@ -48,6 +48,7 @@ async def test_reconsider_numbered_series_prefix_without_new_transfer(
 
     def numbered(path, **kwargs):
         kwargs.setdefault("title", "Coastal Detectives 04 - First Harbor")
+        kwargs.setdefault("author", "Morgan, Alex")
         epub(path, **kwargs)
 
     with monkeypatch.context() as old:
@@ -71,8 +72,15 @@ async def test_reconsider_numbered_series_prefix_without_new_transfer(
         recovery = await db.scalar(select(DownloadRecovery))
         assert recovery.reason.startswith(reconsider_imports.TITLE_REJECTION), recovery.reason
         recovery.evidence = {
-            k: v for k, v in recovery.evidence.items() if k != "series_prefix_checked"
+            **recovery.evidence,
+            "series_prefix_checked": True,
+            "series_rules": 1,
+            "recheck_reason": "The files name a different author",
         }
+        intent_id = (await db.get(AcquisitionSelection, recovery.selection_id)).intent_id
+    card = (await client.get(f"/api/requests/{intent_id}")).json()
+    target = next(t for t in card["targets"] if t["slot"] == "ebook")
+    assert target["review_message"] == "The files name a different author."
     await reconsider_imports.reconsider()
     await reconsider_imports.reconsider()
     await get_queue().run_worker_async(

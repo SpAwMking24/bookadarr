@@ -141,11 +141,14 @@ def candidate_evidence(facts, version, origin, work, needs_review, *, request_ma
     narrators = (
         {normalized(name) for name in version.narrators} if version.medium == "audio" else set()
     )
-    if facts.authors and all(
+    observed_authors = facts.authors
+    if request_match and request_match.work_id == work.id and request_match.numbered_prefix:
+        observed_authors = request_match.verified_credits
+    if observed_authors and all(
         any(
             set(names) & set(credit) and set(names) <= set(credit) | narrators for credit in credits
         )
-        for names in facts.authors
+        for names in observed_authors
     ):
         reasons.append("Embedded authors agree")
     else:

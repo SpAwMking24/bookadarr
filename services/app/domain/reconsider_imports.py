@@ -38,6 +38,34 @@ from app.importing.grouping import latest_grouping
 
 logger = logging.getLogger(__name__)
 TITLE_REJECTION = "Inspected release rejected: File title "
+SERIES_RULES = 2
+FILE_REASONS = {
+    "The files name a different author",
+    "The files use a different language",
+    "The files name a different book",
+    "An embedded edition identifier is invalid",
+    "Files disagree about author",
+    "Files disagree about title",
+}
+
+
+def recheck_message(reason):
+    """Only show controlled descriptions, never raw exceptions or file paths."""
+    if reason in FILE_REASONS:
+        return reason + "."
+    if reason == "Import planner found no eligible edition or file group":
+        return "Bookadarr rechecked the saved files but couldn’t verify a single matching edition."
+    if reason == "Original automatic block missing, changed or manually protected":
+        return "The block on this download changed. Bookadarr left it in place."
+    if reason == "Request no longer wanted or lacks a reservation":
+        return "The request is no longer active or has no available library reservation."
+    if reason == "Reservation or current request constraints differ":
+        return "The saved download no longer matches the current request requirements."
+    if reason == "Inspection unavailable, already planned or manually grouped":
+        return "The original file inspection is unavailable or has already been used."
+    if reason:
+        return "Bookadarr couldn’t verify this saved download for automatic import."
+    return None
 
 
 class NoMatch(Exception):
@@ -156,9 +184,8 @@ async def reconsider():
                         DownloadRecovery.evidence["title_format_checked"].as_boolean().is_not(True),
                         and_(
                             DownloadRecovery.reason.startswith(TITLE_REJECTION),
-                            DownloadRecovery.evidence["series_prefix_checked"]
-                            .as_boolean()
-                            .is_not(True),
+                            func.coalesce(DownloadRecovery.evidence["series_rules"].as_integer(), 0)
+                            < SERIES_RULES,
                         ),
                     ),
                     AutomaticImport.state == "held",
@@ -187,7 +214,7 @@ async def reconsider():
                         and row.evidence.get("title_format_checked")
                         and (
                             not row.reason.startswith(TITLE_REJECTION)
-                            or row.evidence.get("series_prefix_checked")
+                            or row.evidence.get("series_rules", 0) >= SERIES_RULES
                         )
                     )
                     or row.state not in {"held", "retried"}
@@ -197,7 +224,7 @@ async def reconsider():
                     **row.evidence,
                     "match_rules": quick_add.MATCH_RULES,
                     "title_format_checked": True,
-                    "series_prefix_checked": True,
+                    "series_rules": SERIES_RULES,
                 }
                 try:
                     async with db.begin_nested():
@@ -356,6 +383,8 @@ async def _publish_match(
     await db.flush()
     await automatic.plan_ready(db, receipt, selection, inspection, approver, destination, current)
     if receipt.state != "importing" or not receipt.import_run_id:
+        if receipt.message in FILE_REASONS:
+            raise NoMatch(receipt.message)
         raise NoMatch("Import planner found no eligible edition or file group")
     attempt.message = receipt.message
     for identifier in (attempt.operation_id, receipt.operation_id):

@@ -17,6 +17,12 @@ from app.importing.match_evidence import MatchEvidence
         "missing-number",
         "unknown-author",
         "marked",
+        "combined",
+        "inverted",
+        "multiple-isbns",
+        "extra-writer",
+        "invalid-identifier",
+        "release-credits",
         "wrong-position",
         "wrong-series",
         "wrong-title",
@@ -50,11 +56,19 @@ async def test_numbered_series_before_exact_book(monkeypatch, medium, case):
         "wrong-position": [{"name": "Isaac Bell", "position": "5"}],
         "wrong-series": [{"name": "Dirk Pitt", "position": "4"}],
     }.get(case, [])
+    credit = {
+        "combined": "clive cussler & justin scott",
+        "inverted": "cussler, clive",
+        "extra-writer": "clive cussler and someone else",
+        "wrong-author": "another writer",
+    }.get(case, "clive cussler")
     facts = MatchEvidence(
         titles=[title],
-        authors=[]
-        if case in {"unknown-author", "ambiguous"}
-        else [["another writer" if case == "wrong-author" else "clive cussler"]],
+        authors=[] if case in {"unknown-author", "ambiguous"} else [[credit]],
+        issues={
+            "multiple-isbns": [linked_download.MULTIPLE_IDENTIFIERS],
+            "invalid-identifier": ["An embedded edition identifier is invalid"],
+        }.get(case, []),
         languages=["fr" if case == "language" else "en"],
     )
     selection = SimpleNamespace(
@@ -69,7 +83,7 @@ async def test_numbered_series_before_exact_book(monkeypatch, medium, case):
             "release": {
                 "medium": medium,
                 "title": "Other Book" if case == "different-release" else "The Race",
-                "authors": [],
+                "authors": ["Clive Cussler and Justin Scott"] if case == "release-credits" else [],
             },
         },
     )
@@ -91,7 +105,18 @@ async def test_numbered_series_before_exact_book(monkeypatch, medium, case):
         match=SimpleNamespace(candidates=candidates),
     )
     assert (found is work) == (
-        case in {"missing", "known", "missing-number", "unknown-author", "marked"}
+        case
+        in {
+            "missing",
+            "known",
+            "missing-number",
+            "unknown-author",
+            "marked",
+            "combined",
+            "inverted",
+            "multiple-isbns",
+            "release-credits",
+        }
     )
 
 

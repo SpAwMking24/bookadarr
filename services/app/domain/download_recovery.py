@@ -678,6 +678,7 @@ async def reject_inspected(attempt_id):
             return
         detail = automatic.message or "No matching book files found"
         from app.domain.quick_add import MATCH_RULES
+        from app.domain.reconsider_imports import SERIES_RULES
 
         rows = await failed(db, attempt, f"Inspected release rejected: {detail}"[:300])
         for row in rows:
@@ -685,7 +686,7 @@ async def reject_inspected(attempt_id):
                 **row.evidence,
                 "match_rules": MATCH_RULES,
                 "title_format_checked": True,
-                "series_prefix_checked": True,
+                "series_rules": SERIES_RULES,
             }
 
 

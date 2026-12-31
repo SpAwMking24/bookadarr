@@ -222,17 +222,40 @@ export default function ActivityRequests({
 }) {
   const cache = useQueryClient();
   const [selectedGroup, setGroup] = useState<QueueGroup>();
-  const group = status === "open" ? selectedGroup : undefined;
-  const { issues, countFor, preview } = useDownloadQueue(!!admin, status);
+  const activeBoard = ["open", "attention", "downloading"].includes(status);
+  const board = activeBoard ? "open" : status;
+  const group =
+    status === "attention"
+      ? "review"
+      : status === "downloading"
+        ? "downloading"
+        : status === "open"
+          ? selectedGroup
+          : undefined;
+  const {
+    issues,
+    countFor: snapshotCount,
+    preview,
+  } = useDownloadQueue(!!admin, board);
   const {
     requests,
-    visible: books,
+    visible: loaded,
     total,
     bounded,
-  } = useRequestBoard(status, sort, q, group);
+  } = useRequestBoard(
+    board,
+    activeBoard ? "newest" : sort,
+    activeBoard ? "" : q,
+  );
+  const books =
+    activeBoard && sort === "title"
+      ? [...loaded].sort((a, b) => a.work_title.localeCompare(b.work_title))
+      : loaded;
   const searchWords = q.toLowerCase().trim().split(/\s+/);
   const [columns, setColumns] = useState(clearColumns);
-  const filtered = !!group || Object.values(columns).some(Boolean);
+  const filtered =
+    (!!selectedGroup && status === "open") ||
+    Object.values(columns).some(Boolean);
   const change = (key: keyof typeof columns, value: string) =>
     setColumns((old) => ({ ...old, [key]: value }));
   const words = columns.book.toLowerCase().trim().split(/\s+/);
@@ -256,43 +279,71 @@ export default function ActivityRequests({
       (!columns.state || columns.state === state)
     );
   }
-  const magazines = issues.filter(
-    (item) =>
-      (!group || issueGroup(item) === group) &&
-      searchWords.every((word) =>
-        (item.publication + " " + item.title).toLowerCase().includes(word),
-      ) &&
-      accepts(
-        "Magazine",
-        item.state === "downloading" ? "Downloading" : magazineStatus(item),
-      ) &&
-      matches(item.publication + " " + item.title, item.date),
+  const magazines = new Set(
+    issues.filter(
+      (item) =>
+        (!group || issueGroup(item) === group) &&
+        searchWords.every((word) =>
+          (item.publication + " " + item.title).toLowerCase().includes(word),
+        ) &&
+        accepts(
+          "Magazine",
+          item.state === "downloading" ? "Downloading" : magazineStatus(item),
+        ) &&
+        matches(item.publication + " " + item.title, item.date),
+    ),
   );
   const transfersOnly = group === "downloading" || status === "downloading";
   const attentionOnly = group === "review";
   const importsOnly = group === "importing";
-  const visible = books.flatMap((request) => {
+  const counts = new Map<QueueGroup | "active", number>();
+  const add = (key: QueueGroup | "active") =>
+    counts.set(key, (counts.get(key) || 0) + 1);
+  for (const item of issues) {
+    add("active");
+    add(issueGroup(item));
+  }
+  const cards = books.map((request) => {
     const active = request.targets.filter((t) => t.state !== "satisfied");
-    // The queue groups whole requests; filter individual formats before rendering.
-    const targets = (active.length ? active : request.targets).filter((t) => {
+    const targets = active.length ? active : request.targets;
+    const membership = new Set<QueueGroup>();
+    const name = [request.work_title, ...(request.authors || [])]
+      .join(" ")
+      .toLowerCase();
+    const show =
+      matches(request.work_title, request.created_at) &&
+      (!activeBoard || searchWords.every((word) => name.includes(word)));
+    const shown = targets.filter((t) => {
       const state = rowState(request, t);
-      if (attentionOnly && state !== "Needs attention") return false;
-      if (
-        importsOnly &&
-        (t.attempt_state !== "complete" || !processingLabel(t))
-      )
-        return false;
-      if (
-        transfersOnly &&
-        (t.attempt_state !== "downloading" || state === "Stalled")
-      )
-        return false;
-      return accepts(mediumLabel(t.slot), state);
+      const bucket: QueueGroup =
+        state === "Pending"
+          ? "pending"
+          : state === "Needs attention"
+            ? "review"
+            : state === "Stalled"
+              ? "stalled"
+              : t.attempt_state === "complete" && processingLabel(t)
+                ? "importing"
+                : t.attempt_state === "downloading"
+                  ? "downloading"
+                  : state === "Searching"
+                    ? "searching"
+                    : "waiting";
+      membership.add(bucket);
+      return (
+        accepts(mediumLabel(t.slot), state) &&
+        show &&
+        (!group || bucket === group)
+      );
     });
-    return targets.length && matches(request.work_title, request.created_at)
-      ? [{ request, targets }]
-      : [];
+    if (targets.length) add("active");
+    membership.forEach(add);
+    return { request, targets, shown };
   });
+  const countFor = (key: QueueGroup | "active") =>
+    requests.data && !requests.hasNextPage
+      ? counts.get(key) || 0
+      : snapshotCount(key);
   const quick =
     requests.isPending &&
     status === "open" &&
@@ -313,7 +364,10 @@ export default function ActivityRequests({
           )
           .slice(0, 10)
       : [];
-  const rows = visible.length + magazines.length + quick.length;
+  const rows =
+    cards.filter((card) => card.shown.length).length +
+    magazines.size +
+    quick.length;
   const refresh = async () => {
     await Promise.all(
       [
@@ -439,7 +493,7 @@ export default function ActivityRequests({
           <span className="requests-count sr-only" role="status" hidden={!rows}>
             {requestCountLabel(
               rows,
-              total + magazines.length,
+              total + magazines.size,
               bounded || filtered,
               requests.hasNextPage,
             )}
@@ -524,8 +578,12 @@ export default function ActivityRequests({
                   </th>
                 </tr>
               </thead>
-              {magazines.length > 0 && (
-                <MagazineRows items={magazines} date={shortDate} />
+              {issues.length > 0 && (
+                <MagazineRows
+                  items={issues}
+                  shown={magazines}
+                  date={shortDate}
+                />
               )}
               {quick.length > 0 && (
                 <tbody aria-label="Matching downloads" aria-busy="true">
@@ -552,8 +610,9 @@ export default function ActivityRequests({
                   ))}
                 </tbody>
               )}
-              {visible.map(({ request, targets }) => (
+              {cards.map(({ request, targets, shown }) => (
                 <RequestCard
+                  shown={shown}
                   targets={targets}
                   key={request.id}
                   request={request}
@@ -584,7 +643,9 @@ export default function ActivityRequests({
               {decide.data.download_message}
             </p>
           )}
-          {requests.data && <InfiniteScroll query={requests} />}
+          {requests.data && (
+            <InfiniteScroll query={requests} manual={activeBoard} />
+          )}
         </>
       )}
     </section>
@@ -764,7 +825,10 @@ function blocker(target: Target, plan: TargetPlan, admin: boolean) {
       reason:
         (/^No catalog edition of this format matches/i.test(reason || "")
           ? "No matching edition was found for this download."
-          : target.review_message) ||
+          : target.review_message?.replace(
+              /^File title “(.+)” does not match the requested book\.?$/,
+              "Bookadarr couldn’t match the file title “$1” to this book.",
+            )) ||
         target.message ||
         "The downloaded files need checking before import.",
       next: plan.reviewable
@@ -773,7 +837,7 @@ function blocker(target: Target, plan: TargetPlan, admin: boolean) {
           ? target.can_repair
             ? "Check the download connection before continuing."
             : plan.choice
-              ? "Check the title and author. If the book details are correct, you can look for another download."
+              ? "Check the title and author. If they’re correct, leave them as they are. You don’t need to add the series name or number to the book title."
               : "File review is unavailable for this attempt. Check the request and its library access."
           : "Ask an administrator to review the downloaded files before import.",
     };
@@ -939,6 +1003,7 @@ function RequestReview({
 function RequestCard({
   request,
   targets,
+  shown,
   canManage,
   admin,
   busy,
@@ -949,6 +1014,7 @@ function RequestCard({
 }: {
   request: Request;
   targets: Target[];
+  shown: Target[];
   canManage: boolean;
   admin: boolean;
   busy: boolean;
@@ -986,10 +1052,12 @@ function RequestCard({
       : undefined;
   return (
     <tbody
+      hidden={!shown.length}
       id={`request-${request.id}`}
       aria-label={`${request.work_title} request`}
     >
-      {targets.map((target, index) => {
+      {targets.map((target) => {
+        const index = shown.indexOf(target);
         const isExpanded = expanded === target.slot;
         const plan = targetPlan(
           request,
@@ -1065,6 +1133,7 @@ function RequestCard({
         return (
           <Fragment key={target.slot}>
             <tr
+              hidden={index < 0}
               className="request-ledger-row"
               data-state={state}
               data-expanded={isExpanded || undefined}
@@ -1146,6 +1215,15 @@ function RequestCard({
                   ) : attention ? (
                     <DownloadAttention
                       hideTrigger={state !== "Needs attention"}
+                      trigger={
+                        plan.primary && (!plan.choice || choice)
+                          ? {
+                              label: plan.primary.label,
+                              name: plan.primary.name,
+                              busy,
+                            }
+                          : undefined
+                      }
                       choice={choice}
                       alternatives={
                         plan.reviewable && request.can_open_book
@@ -1246,6 +1324,7 @@ function RequestCard({
                         Download
                       </button>
                     ) : (
+                      state !== "Needs attention" &&
                       plan.primary &&
                       (!plan.choice || choice) && (
                         <div>
@@ -1275,7 +1354,11 @@ function RequestCard({
               </td>
             </tr>
             {isExpanded && (
-              <tr id={detailsId} className="request-detail-row">
+              <tr
+                hidden={index < 0}
+                id={detailsId}
+                className="request-detail-row"
+              >
                 <td colSpan={4}>
                   <div className="request-detail-content">
                     {plan.reviewable && (

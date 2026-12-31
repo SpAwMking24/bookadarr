@@ -221,6 +221,7 @@ class RequestFileMatch:
     conflicts: list[str]
     agrees: bool
     edition_language: str | None = None
+    numbered_prefix: bool = False
 
 
 def reviewed_language_matches(match, facts, language):
@@ -325,6 +326,54 @@ def transfer_series_titles(work, frozen, group, facts, series):
     return tuple(facts.titles)
 
 
+def numbered_book_prefix(work, frozen, group, facts, series):
+    """A numbered prefix may be absent from the catalogue. Never infer a series
+    membership from it: verify the complete book name against the saved release.
+    """
+    rule, release = frozen["requirements"], frozen["release"]
+    title = exact_title_key(work.title or "")
+    if (
+        len(facts.titles) != 1
+        or facts.issues
+        or not title
+        or rule.get("version_id")
+        or frozen.get("collection_review")
+        or group.medium not in {"ebook", "audio"}
+        or rule.get("medium") != group.medium
+        or release.get("medium") not in {None, group.medium}
+        or exact_title_key(release.get("title") or "") != title
+    ):
+        return False
+    prefix = re.fullmatch(
+        r"([^\W\d_][^\d:|–—\[\]]{1,85}?)\s+(?:(?:book|bk|vol(?:ume)?)\.?\s*)?"
+        r"#?(\d{1,3})\s*(?:[-–—:|•·])\s*(.+)",
+        normalized(facts.titles[0]),
+    )
+    if not prefix or exact_title_key(prefix[3]) != title:
+        return False
+    name, number = series_name(prefix[1]), position_key(prefix[2])
+    if (
+        not name
+        or not number
+        or re.search(
+            r"\b(?:guide|summary|workbook|companion|sample|preview|excerpt|collection|"
+            r"omnibus|bundle|chapters?|parts?|volumes?|books?|box set|abridged|adaptation)\b",
+            name,
+        )
+    ):
+        return False
+    if not series:
+        return True
+    known = [
+        entry
+        for entry in series
+        if series_name(entry.get("name", "")) in {name, name + " adventure", name + " adventures"}
+    ]
+    return bool(known) and all(
+        not entry.get("position") or position_key(entry["position"]) == number for entry in known
+    )
+
+
 async def file_match(db, work, selection, inspection, group):
     """One request-scoped decision for automatic import, candidates and review."""
     facts = group_evidence(inspection.snapshot, group)
@@ -339,7 +388,10 @@ async def file_match(db, work, selection, inspection, group):
         or title_outside_series_note(value, catalog) is not None
         or title_outside_series_prefix(value, catalog) is not None
     )
-    if len(titles) != len(facts.titles):
+    numbered = numbered_book_prefix(work, selection.frozen, group, facts, catalog["series"])
+    if numbered:
+        titles = tuple(facts.titles)
+    elif len(titles) != len(facts.titles):
         from app.importing.series_identity import corroborated_titles
 
         titles = transfer_series_titles(
@@ -365,6 +417,7 @@ async def file_match(db, work, selection, inspection, group):
             work, selection.frozen["release"], facts, file_paths=file_paths, **options
         ),
         edition_language,
+        numbered,
     )
 
 
@@ -389,7 +442,7 @@ async def inspection_match(db, inspection, group):
     return await file_match(db, work, selection, inspection, group)
 
 
-def exact_download_title(work, frozen, group, facts, candidates):
+def exact_download_title(work, frozen, group, facts, candidates, *, numbered=False):
     """An inspected title can identify a single requested format without author tags."""
     rule, release = frozen["requirements"], frozen["release"]
     title = exact_title_key(work.title or "")
@@ -401,7 +454,9 @@ def exact_download_title(work, frozen, group, facts, candidates):
         or frozen.get("collection_review")
         or work.metadata_fields.get("identity_rejected")
         or facts.issues
-        or request_file_conflicts(work, release, facts)
+        or request_file_conflicts(
+            work, release, facts, verified_titles=facts.titles if numbered else ()
+        )
         or any(candidate.work_id != work.id for candidate in candidates)
     ):
         return False
@@ -412,7 +467,7 @@ def exact_download_title(work, frozen, group, facts, candidates):
     # Never use the requested title or the listing alone as proof. Album tags
     # identify a whole recording; individual chapter titles do not.
     if facts.titles:
-        return all(exact_title_key(value) == title for value in facts.titles)
+        return numbered or all(exact_title_key(value) == title for value in facts.titles)
     paths = [f.path for f in group.files if getattr(f, "role", "media") == "media"]
     return len(paths) == 1 and exact_title_key(PurePosixPath(paths[0]).stem) == title
 
@@ -426,7 +481,7 @@ async def linked_version(db, approver, selection, inspection, group, grouping_re
     facts = group_evidence(inspection.snapshot, group)
     decision = await file_match(db, work, selection, inspection, group)
     if not decision.agrees and not exact_download_title(
-        work, selection.frozen, group, facts, match.candidates
+        work, selection.frozen, group, facts, match.candidates, numbered=decision.numbered_prefix
     ):
         return None
     identified = [candidate for candidate in match.candidates if candidate.identifier_match]

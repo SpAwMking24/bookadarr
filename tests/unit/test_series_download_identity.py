@@ -8,6 +8,93 @@ from app.importing import linked_download
 from app.importing.match_evidence import MatchEvidence
 
 
+@pytest.mark.parametrize("medium", ["ebook", "audio"])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "missing",
+        "known",
+        "missing-number",
+        "unknown-author",
+        "marked",
+        "wrong-position",
+        "wrong-series",
+        "wrong-title",
+        "wrong-author",
+        "guide",
+        "range",
+        "different-release",
+        "specific",
+        "collection",
+        "language",
+        "ambiguous",
+    ],
+)
+async def test_numbered_series_before_exact_book(monkeypatch, medium, case):
+    work = SimpleNamespace(
+        id=uuid4(),
+        title="The Race",
+        authors=["Clive Cussler", "Justin Scott"],
+        language="en",
+        metadata_fields={},
+    )
+    title = {
+        "marked": "Isaac Bell Book #04: The Race",
+        "wrong-title": "Isaac Bell 04 - The Chase",
+        "guide": "Study Guide 04 - The Race",
+        "range": "Isaac Bell 03-04 - The Race",
+    }.get(case, "isaac bell 04 - the race")
+    series = {
+        "known": [{"name": "Isaac Bell", "position": "4"}],
+        "missing-number": [{"name": "Isaac Bell", "position": ""}],
+        "wrong-position": [{"name": "Isaac Bell", "position": "5"}],
+        "wrong-series": [{"name": "Dirk Pitt", "position": "4"}],
+    }.get(case, [])
+    facts = MatchEvidence(
+        titles=[title],
+        authors=[]
+        if case in {"unknown-author", "ambiguous"}
+        else [["another writer" if case == "wrong-author" else "clive cussler"]],
+        languages=["fr" if case == "language" else "en"],
+    )
+    selection = SimpleNamespace(
+        owner_id=uuid4(),
+        frozen={
+            "origin_work_id": str(work.id),
+            "collection_review": {"paths": ["x"]} if case == "collection" else None,
+            "requirements": {
+                "medium": medium,
+                "version_id": "specific" if case == "specific" else None,
+            },
+            "release": {
+                "medium": medium,
+                "title": "Other Book" if case == "different-release" else "The Race",
+                "authors": [],
+            },
+        },
+    )
+    monkeypatch.setattr(linked_download, "identity", AsyncMock(return_value={"series": series}))
+    monkeypatch.setattr(linked_download, "canonical_work", AsyncMock(return_value=work))
+    monkeypatch.setattr(linked_download, "group_evidence", lambda *args: facts)
+    attach = AsyncMock(return_value=(work, True))
+    monkeypatch.setattr(linked_download, "attach_file_edition", attach)
+    candidates = (
+        [SimpleNamespace(work_id=uuid4(), identifier_match=False)] if case == "ambiguous" else []
+    )
+    found = await linked_download.linked_version(
+        AsyncMock(),
+        None,
+        selection,
+        SimpleNamespace(id=uuid4(), snapshot={"files": []}),
+        SimpleNamespace(key="one", medium=medium, files=[]),
+        "revision",
+        match=SimpleNamespace(candidates=candidates),
+    )
+    assert (found is work) == (
+        case in {"missing", "known", "missing-number", "unknown-author", "marked"}
+    )
+
+
 @pytest.mark.parametrize(
     "change",
     [

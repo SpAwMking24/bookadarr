@@ -38,6 +38,55 @@ from tests.media_fixtures import epub
 pytestmark = pytest.mark.integration
 
 
+async def test_reconsider_numbered_series_prefix_without_new_transfer(
+    client, admin, database, ready_route, review_account, monkeypatch
+):
+    from app.db.models import Version
+    from app.domain import reconsider_imports
+    from app.importing import linked_download
+    from tests.integration import test_automatic_acquisition as acquisition
+
+    def numbered(path, **kwargs):
+        kwargs.setdefault("title", "Coastal Detectives 04 - First Harbor")
+        epub(path, **kwargs)
+
+    with monkeypatch.context() as old:
+        old.setattr(download_recovery, "AUTOMATIC_REPLACEMENTS", 0)
+        old.setattr(acquisition, "epub", numbered)
+        old.setattr(linked_download, "numbered_book_prefix", lambda *args: False)
+        await original_import(
+            client,
+            admin,
+            database,
+            ready_route,
+            review_account,
+            monkeypatch,
+            "ebook",
+            False,
+            False,
+            missing_ebook=True,
+            expect_rejected=True,
+        )
+    async with database() as db, db.begin():
+        recovery = await db.scalar(select(DownloadRecovery))
+        assert recovery.reason.startswith(reconsider_imports.TITLE_REJECTION), recovery.reason
+        recovery.evidence = {
+            k: v for k, v in recovery.evidence.items() if k != "series_prefix_checked"
+        }
+    await reconsider_imports.reconsider()
+    await reconsider_imports.reconsider()
+    await get_queue().run_worker_async(
+        wait=False, concurrency=1, listen_notify=False, install_signal_handlers=False
+    )
+    async with database() as db:
+        recovery = await db.scalar(select(DownloadRecovery))
+        assert recovery.state == "reconsidered", recovery.evidence.get("recheck_reason")
+        assert len(list(await db.scalars(select(DownloadAttempt)))) == 1
+        entries = list(await db.scalars(select(ImportEntry)))
+        assert len(entries) == 1 and entries[0].state == "confirmed"
+        assert (await db.get(Version, entries[0].version_id)).title == "First Harbor"
+
+
 @pytest.mark.parametrize("case", ["new", "held", "changed"])
 async def test_title_only_ebook_imports_once_without_catalog_edition(
     client, admin, database, ready_route, review_account, monkeypatch, case

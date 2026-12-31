@@ -829,7 +829,7 @@ test("downloads show one status column and a bar only while transferring", async
   await table.getByLabel("Filter by format").selectOption("Audiobook");
   await table.getByLabel("Filter by date added").fill("2026-12-24");
   await table.getByLabel("Filter by status").selectOption("Searching");
-  await expect(table.locator(".request-ledger-row")).toHaveCount(1);
+  await expect(table.locator(".request-ledger-row:visible")).toHaveCount(1);
   await expect(automatic).toContainText("Audiobook");
   await table.getByLabel("Filter by status").selectOption("Queued");
   await expect(

@@ -94,9 +94,11 @@ function IssueArt({ item }: { item: MagazineDownload }) {
 /** Magazine issues, as rows of the same table as the books. */
 export default function MagazineRows({
   items,
+  shown,
   date,
 }: {
   items: MagazineDownload[];
+  shown: Set<MagazineDownload>;
   date: (value: string) => string;
 }) {
   const cache = useQueryClient();
@@ -117,6 +119,7 @@ export default function MagazineRows({
     <tbody aria-label="Magazine downloads">
       {items.map((item) => (
         <tr
+          hidden={!shown.has(item)}
           className="request-ledger-row"
           data-state={
             item.state === "downloading" ? "Downloading" : magazineStatus(item)

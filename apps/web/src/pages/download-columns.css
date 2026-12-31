@@ -81,6 +81,9 @@
   text-transform: none;
   letter-spacing: normal;
 }
+.requests-board .request-ledger :is(tbody, tr)[hidden] {
+  display: none !important;
+}
 .requests-board .request-ledger-row > td {
   padding: 8px 12px;
   font-size: 13px;
@@ -362,19 +365,41 @@
     padding-inline: 3px;
   }
 }
-.requests-board .request-ledger button.attention-trigger {
+.requests-board .request-ledger .request-book-cell button.guide-book-title {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+}
+.requests-board
+  .request-ledger
+  .request-book-cell
+  button.guide-book-title:hover {
+  text-decoration: underline;
+}
+.requests-board .request-ledger .request-state-line button.attention-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 5px;
-  padding: 4px 0;
-  min-height: 32px;
-  background: transparent;
+  gap: 7px;
+  padding: 6px 11px;
+  min-height: 34px;
+  min-width: 0;
+  max-width: 100%;
+  background: color-mix(in srgb, #cd8b28 7%, transparent);
   box-shadow: none;
-  border: none;
+  border: 1px solid color-mix(in srgb, #cd8b28 36%, transparent);
+  border-radius: 9px;
   color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-decoration: none;
   cursor: pointer;
   white-space: normal;
 }
@@ -382,8 +407,20 @@
   flex-shrink: 0;
   color: #cd8b28;
 }
-.requests-board .request-ledger button.attention-trigger:hover {
-  color: var(--accent);
+.requests-board
+  .request-ledger
+  .request-state-line
+  button.attention-trigger:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, #cd8b28 14%, transparent);
+  border-color: #cd8b28;
+  box-shadow: none;
+}
+@media (max-width: 700px) {
+  .requests-board .request-ledger .request-state-line button.attention-trigger {
+    min-height: 40px;
+    padding: 5px 7px;
+    font-size: 12px;
+  }
 }
 .download-attention .book-dialog-content p {
   white-space: normal;

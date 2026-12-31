@@ -325,7 +325,7 @@ for (const scenario of [
     if (scenario === "language") {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto("/requests");
-      await page.getByRole("button", { name: /Needs attention: / }).click();
+      await page.getByRole("button", { name: "Review", exact: true }).click();
       const guide = page.getByRole("dialog", { name: "Needs attention" });
       await expect(guide).toContainText("Step 1 of 3");
       await guide.getByRole("button", { name: "Review", exact: true }).click();

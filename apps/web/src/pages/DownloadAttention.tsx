@@ -13,6 +13,7 @@ export default function DownloadAttention({
   review,
   choice,
   hideTrigger,
+  trigger,
   alternatives,
   active,
   onOpen,
@@ -25,6 +26,7 @@ export default function DownloadAttention({
   review?: ReactNode;
   choice?: "details" | "search";
   hideTrigger?: boolean;
+  trigger?: { label: string; name?: string; busy: boolean };
   alternatives?: { search: ReactNode; details?: ReactNode };
   active?: boolean;
   onOpen?: () => void;
@@ -66,10 +68,17 @@ export default function DownloadAttention({
           type="button"
           className="attention-trigger"
           aria-haspopup="dialog"
-          aria-label={`Needs attention: ${title}`}
+          aria-label={
+            trigger
+              ? trigger.name || trigger.label
+              : `Needs attention: ${title}`
+          }
+          aria-description={trigger ? `Needs attention: ${title}` : undefined}
+          disabled={trigger?.busy}
           onClick={() => (onOpen ? onOpen() : setLocalOpen(true))}
         >
-          <CircleAlert size={14} aria-hidden /> Needs attention
+          <CircleAlert size={15} aria-hidden />{" "}
+          {trigger?.label || "Review issue"}
         </button>
       )}
       {open &&

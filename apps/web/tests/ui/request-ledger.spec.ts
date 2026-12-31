@@ -1,5 +1,7 @@
 import { expect, test } from "../fixtures";
 
+test.use({ serviceWorkers: "block" });
+
 test("requests show transfer telemetry, review actions and counts in compact rows", async ({
   page,
 }, testInfo) => {
@@ -87,7 +89,7 @@ test("requests show transfer telemetry, review actions and counts in compact row
     "https://assets.hardcover.app/editions/artemis.jpg";
   let libraryCoverAvailable = true;
   let transientCoverAttempts = 0;
-  await page.route("**/api/catalog/works/fulfilled/cover?*", (route) =>
+  await page.route("**/api/catalog/works/review/cover?*", (route) =>
     libraryCoverAvailable
       ? route.fulfill({
           contentType: "image/svg+xml",
@@ -102,11 +104,14 @@ test("requests show transfer telemetry, review actions and counts in compact row
       (url?.endsWith("/retry.jpg") && transientCoverAttempts++ === 0)
     )
       return route.fulfill({ status: 404 });
-    return route.fallback();
+    return route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"/>',
+    });
   });
-  await page.route("**/api/requests/counts", (route) =>
+  await page.route("**/api/requests/counts*", (route) =>
     route.fulfill({
-      json: { pending: 1, downloading: 1, review: 1, active: 3 },
+      json: { downloading: 1, review: 1, active: 2 },
     }),
   );
   await page.route(/\/api\/requests(?:\?|$)/, (route) => {
@@ -151,6 +156,7 @@ test("requests show transfer telemetry, review actions and counts in compact row
       },
     ];
     items[0].can_withdraw = true;
+    items[1] = { ...items[1], cover_url: catalogCover };
     items[0].targets.push({
       ...items[0].targets[0],
       slot: "ebook",
@@ -182,25 +188,11 @@ test("requests show transfer telemetry, review actions and counts in compact row
     name: "Project Hail Mary request",
   });
   await expect(downloading).toContainText("42%");
-  await expect(downloading).toContainText("4m left");
+  await expect(downloading).toContainText("ETA 4m");
   const review = table.getByRole("rowgroup", { name: "The Martian request" });
   const fulfilled = table.getByRole("rowgroup", { name: "Artemis request" });
-  await expect(fulfilled).toContainText("In library");
-  await expect(fulfilled.getByRole("button", { name: "Recheck" })).toHaveCount(
-    0,
-  );
-  await expect(
-    fulfilled.getByRole("button", { name: "Cancel download" }),
-  ).toHaveCount(0);
-  await expect(
-    fulfilled.getByRole("button", { name: "Actions for Artemis" }),
-  ).toHaveCount(0);
-  await expect(
-    fulfilled.getByRole("button", {
-      name: "In library: Artemis audiobook request details",
-    }),
-  ).toBeVisible();
-  const cover = fulfilled.locator(".request-cover img");
+  await expect(fulfilled).toHaveCount(0);
+  const cover = review.locator(".request-cover img");
   await expect(cover).toHaveAttribute(
     "src",
     "/api/catalog/cover-image?url=https%3A%2F%2Fassets.hardcover.app%2Feditions%2Fartemis.jpg",
@@ -217,7 +209,7 @@ test("requests show transfer telemetry, review actions and counts in compact row
     await page.reload();
     await expect(cover).toHaveAttribute(
       "src",
-      "/api/catalog/works/fulfilled/cover?medium=audio",
+      "/api/catalog/works/review/cover?medium=audio",
     );
     await expect(cover).toHaveJSProperty("naturalWidth", 160);
   }
@@ -235,14 +227,9 @@ test("requests show transfer telemetry, review actions and counts in compact row
     0,
   );
   await expect(table).not.toContainText("Acquisition pending");
-  await expect(
-    page
-      .getByRole("navigation", { name: "Main navigation" })
-      .getByRole("link", { name: "Requests", exact: true }),
-  ).toContainText("3");
-  await expect(
-    page.getByRole("link", { name: "View completed" }),
-  ).toBeVisible();
+  await expect(page.locator(".sidebar .nav-count")).toHaveText(
+    "2 active requests",
+  );
   await expect(
     page.getByRole("navigation", { name: "Request filters" }),
   ).toHaveCount(0);
@@ -259,8 +246,10 @@ test("requests show transfer telemetry, review actions and counts in compact row
   await expect(table.getByRole("button", { name: /^Details for/ })).toHaveCount(
     0,
   );
-  const undo = downloading.getByRole("button", { name: "Cancel request" });
-  await expect(undo).toHaveCount(1);
+  const undo = downloading
+    .getByRole("button", { name: "Cancel request" })
+    .first();
+  await expect(undo).toBeVisible();
   await undo.click();
   const dialog = page.getByRole("dialog", { name: "Cancel request" });
   await expect(dialog).toContainText("audiobook and ebook");
@@ -270,32 +259,14 @@ test("requests show transfer telemetry, review actions and counts in compact row
   await expect(downloading).toContainText("67%", { timeout: 10000 });
   attemptState = "queued";
   await expect(downloading).toContainText("Queued", { timeout: 10000 });
-  await expect(downloading).toContainText(
-    "Waiting for free disk space after existing reservations and reserve",
-  );
+  await expect(downloading.getByRole("progressbar")).toHaveCount(0);
   await expect(downloading).not.toContainText("Connecting");
   await expect(downloading).not.toContainText("2.4 MiB/s");
   attemptState = "uncertain";
-  await expect(downloading).toContainText(
-    "Queued. Searching for a release automatically.",
-    {
-      timeout: 10000,
-    },
-  );
-  await expect(downloading).not.toContainText("Connecting");
-  await expect(downloading).not.toContainText("2.4 MiB/s");
-  await downloading
-    .getByRole("button", {
-      name: "Queued. Searching for a release automatically.: Project Hail Mary audiobook request details",
-    })
-    .click();
-  await expect(downloading).toContainText("Submission is not yet visible");
+  await page.reload();
+  await expect(downloading).toContainText("Queued");
+  await expect(downloading.getByRole("progressbar")).toHaveCount(0);
   await expect(downloading).not.toContainText("Ebook-only diagnostic");
-  await downloading
-    .getByRole("button", {
-      name: "Queued. Searching for a release automatically.: Project Hail Mary audiobook request details",
-    })
-    .click();
   attemptState = "downloading";
   await expect(downloading).toContainText("Downloading", { timeout: 10000 });
   await page.screenshot({
@@ -308,16 +279,14 @@ test("requests show transfer telemetry, review actions and counts in compact row
     fullPage: true,
   });
   await page.keyboard.press("Escape");
-  await downloading.getByRole("button", { name: "Cancel request" }).click();
+  await undo.click();
   await dialog
     .getByRole("button", { name: "Yes, cancel request", exact: true })
     .click();
   await expect.poll(() => withdrawals).toBe(1);
   await expect(dialog).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  const mobileUndo = await downloading
-    .getByRole("button", { name: "Cancel request" })
-    .boundingBox();
+  const mobileUndo = await undo.boundingBox();
   expect(mobileUndo!.x).toBeGreaterThanOrEqual(0);
   expect(mobileUndo!.x + mobileUndo!.width).toBeLessThanOrEqual(390);
   const layout = await page.evaluate(() => ({

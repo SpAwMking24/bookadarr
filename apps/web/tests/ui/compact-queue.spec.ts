@@ -69,7 +69,7 @@ for (const importing of [false, true]) {
       });
       await filter.click();
       await expect(filter).toHaveAttribute("aria-pressed", "true");
-      const rows = page.locator(".request-ledger-row");
+      const rows = page.locator(".request-ledger-row:visible");
       if (importing) {
         await expect(rows).toHaveCount(1);
         await expect(rows).toContainText("Audiobook");
@@ -124,6 +124,7 @@ test("filters show matching previews before slow detail responses", async ({
     mode: group === "review" ? "both" : "audio",
   }));
   const downloads: string[] = [];
+  const reads: string[] = [];
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
     let json: unknown = [];
@@ -174,46 +175,45 @@ test("filters show matching previews before slow detail responses", async ({
       };
     }
     if (url.pathname === "/api/requests") {
-      if (url.searchParams.has("queue")) await pending;
-      const items = preview
-        .filter((p) => p.group === url.searchParams.get("queue"))
-        .map((p) => ({
-          id: p.id,
-          work_id: p.id,
-          work_title: p.title,
-          created_at: p.created_at,
-          can_open_book: true,
-          approval_status: "approved",
-          specification: { mode: p.mode },
-          reasons: [
-            {
-              active: true,
-              label: "Your request",
-              kind: "manual",
-              approval_status: "approved",
-            },
-          ],
-          targets: [
-            ...(p.group === "review"
-              ? [
-                  {
-                    slot: "ebook",
-                    state: "wanted",
-                    selection_status: "waiting",
-                    next_action: "none",
-                  },
-                ]
-              : []),
-            {
-              slot: "audio",
-              state: "wanted",
-              selection_status: "held",
-              message: "No matching audiobook release was found.",
-              next_action: "search",
-              retry_at: p.group === "waiting" ? "2030-01-01T00:00:00Z" : null,
-            },
-          ],
-        }));
+      reads.push(url.search);
+      await pending;
+      const items = preview.map((p) => ({
+        id: p.id,
+        work_id: p.id,
+        work_title: p.title,
+        created_at: p.created_at,
+        can_open_book: true,
+        approval_status: "approved",
+        specification: { mode: p.mode },
+        reasons: [
+          {
+            active: true,
+            label: "Your request",
+            kind: "manual",
+            approval_status: "approved",
+          },
+        ],
+        targets: [
+          ...(p.group === "review"
+            ? [
+                {
+                  slot: "ebook",
+                  state: "wanted",
+                  selection_status: "waiting",
+                  next_action: "none",
+                },
+              ]
+            : []),
+          {
+            slot: "audio",
+            state: "wanted",
+            selection_status: "held",
+            message: "No matching audiobook release was found.",
+            next_action: "search",
+            retry_at: p.group === "waiting" ? "2030-01-01T00:00:00Z" : null,
+          },
+        ],
+      }));
       json = { items, total: items.length, offset: 0 };
     }
     await route.fulfill({ json });
@@ -243,20 +243,25 @@ test("filters show matching previews before slow detail responses", async ({
     await expect(matches).toContainText("Second sample", { timeout: 1000 });
     await expect(matches).not.toContainText("Ebook & Audiobook");
     await expect(matches).not.toContainText("First sample");
+    expect(reads).toHaveLength(1);
+    expect(reads[0]).not.toContain("queue=");
   } finally {
     release();
   }
   await expect(matches).toHaveCount(0);
-  const row = page.locator(".request-ledger-row");
+  const row = page.locator(".request-ledger-row:visible");
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("Audiobook");
   await expect(row.locator(".request-book-cell")).not.toHaveAttribute(
     "data-continuation",
     "true",
   );
-  await expect(row).toContainText("Needs attention");
+  await expect(row).not.toContainText("Needs attention");
   await expect(row).toContainText("Manual selection");
-  const trigger = row.getByRole("button", { name: /Needs attention/ });
+  const trigger = row.getByRole("button", { name: /Manual selection/ });
+  await expect(trigger).toHaveCount(1);
+  await expect(trigger).toHaveCSS("box-shadow", "none");
+  await expect(trigger).toHaveCSS("font-weight", "500");
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "Needs attention" });
   await expect(dialog).toContainText(
@@ -283,10 +288,12 @@ test("filters show matching previews before slow detail responses", async ({
     .toEqual(["/api/source-searches/matches/results/audio/download"]);
   await expect(page).toHaveURL(/\/requests/);
   await page.keyboard.press("Escape");
-  await tabs.getByRole("button", { name: "Queued 1" }).click();
-  await expect(row).toContainText("First sample");
-  await expect(row).toContainText("Queued");
-  await expect(row).not.toContainText("Manual selection");
+  await tabs.getByRole("button", { name: "Queued 2" }).click();
+  await expect(row).toHaveCount(2);
+  await expect(row.first()).toContainText("First sample");
+  await expect(row.last()).toContainText("Ebook");
+  await expect(row.last()).toContainText("Queued");
+  await expect(row.last()).not.toContainText("Manual selection");
 });
 
 test("opening blocked imports and magazines is read-only on mobile", async ({
@@ -399,7 +406,7 @@ test("opening blocked imports and magazines is read-only on mobile", async ({
     await route.fulfill({ json });
   });
   await page.goto("/requests");
-  const rows = page.locator(".request-ledger-row");
+  const rows = page.locator(".request-ledger-row:visible");
   await expect(rows).toHaveCount(5);
   await page
     .getByRole("button", { name: "Needs attention 3", exact: true })
@@ -410,13 +417,17 @@ test("opening blocked imports and magazines is read-only on mobile", async ({
   await expect(rows.filter({ hasText: "Sample book" })).toContainText("Ebook");
   const dialog = page.getByRole("dialog", { name: "Needs attention" });
   await page
-    .getByRole("button", { name: /Needs attention: Both blocked · Ebook/ })
+    .getByRole("button", { name: /Review book details · Ebook/ })
     .click();
   await expect(dialog).not.toContainText("Ask an administrator");
   await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(dialog).toContainText("Sample author");
   await dialog.getByRole("button", { name: "Edit details" }).click();
   await dialog.getByRole("button", { name: "Close editor" }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Find another download" }),
+  ).toHaveCount(0);
+  await dialog.getByText("The file is for a different book").click();
   await dialog.getByRole("button", { name: "Find another download" }).click();
   await expect(dialog.getByLabel("Release medium")).toHaveValue("ebook");
   await expect(dialog).toContainText("No available matches");
@@ -428,9 +439,7 @@ test("opening blocked imports and magazines is read-only on mobile", async ({
     .click();
   await expect(dialog).toContainText("Step 1 of 3");
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
-  await page
-    .getByRole("button", { name: /Needs attention: Sample book/ })
-    .click();
+  await page.getByRole("button", { name: /Review · Ebook/ }).click();
   await expect(dialog).toContainText("Edition could not be verified.");
   await expect(
     dialog.getByRole("button", { name: "Review", exact: true }),
@@ -518,7 +527,7 @@ test("queue counters filter all pages and restore the right cover for each issue
       },
     ],
   }));
-  let selection: string | null = null;
+  const offsets: number[] = [];
   await page.route("**/api/**", (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
@@ -538,9 +547,14 @@ test("queue counters filter all pages and restore the right cover for each issue
     if (path === "/api/requests/counts")
       json = { active: 2, downloading: 1, searching: 1 };
     if (path === "/api/requests") {
-      selection = url.searchParams.get("queue");
-      const items = requests.filter((x) => !selection || x.id === selection);
-      json = { items, total: items.length, offset: 0 };
+      expect(url.searchParams.has("queue")).toBe(false);
+      const offset = Number(url.searchParams.get("offset"));
+      offsets.push(offset);
+      json = {
+        items: requests.slice(offset, offset + 1),
+        total: requests.length,
+        offset,
+      };
     }
     if (path === "/api/magazines/downloads") json = issues;
     if (path === "/api/magazines") json = [];
@@ -561,7 +575,7 @@ test("queue counters filter all pages and restore the right cover for each issue
   });
   await page.goto("/requests");
   const table = page.locator(".request-ledger");
-  const rows = table.locator(".request-ledger-row");
+  const rows = table.locator(".request-ledger-row:visible");
   await expect(rows).toHaveCount(8);
   await expect(page.locator(".ledger-count-line")).toHaveCount(0);
   await expect(page.locator(".requests-count")).toHaveClass(/sr-only/);
@@ -585,6 +599,9 @@ test("queue counters filter all pages and restore the right cover for each issue
     await page
       .locator(".requests-board")
       .screenshot({ path: images + "/Downloads-desktop.png" });
+  expect(offsets.slice(0, 2)).toEqual([0, 1]);
+  const readsBefore = offsets.length;
+  const savedRow = await rows.last().elementHandle();
   await groups.getByRole("button", { name: "Downloading 2" }).click();
   await expect(rows).toHaveCount(2);
   const book = rows.filter({ hasText: "The War of the Worlds" });
@@ -598,14 +615,23 @@ test("queue counters filter all pages and restore the right cover for each issue
   await expect(page.locator(".sidebar .nav-count")).toHaveText(
     "7 active requests",
   );
-  expect(selection).toBe("downloading");
+  expect(
+    await savedRow!.evaluate(
+      (el) => el.isConnected && el.hasAttribute("hidden"),
+    ),
+  ).toBe(true);
+  await groups.getByRole("button", { name: "Searching 1" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("The Time Machine");
   await expect(
     groups.getByRole("button", { name: /Needs attention/ }),
   ).toHaveCount(0);
-  await groups.getByRole("button", { name: "Queued 4" }).click();
-  await expect(rows).toHaveCount(4);
+  await groups.getByRole("button", { name: "Queued 5" }).click();
+  await expect(rows).toHaveCount(5);
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(rows).toHaveCount(8);
+  expect(offsets).toHaveLength(readsBefore);
+  expect(await savedRow!.isVisible()).toBe(true);
   await expect(rows.filter({ hasText: "The War of the Worlds" })).toHaveCount(
     2,
   );

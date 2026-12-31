@@ -38,12 +38,15 @@ export default function DownloadChoice({
             <BookMetadata work={book.data} admin toolsOnly detailsOnly />
           )}
           <p>
-            Save any corrections before searching. This won’t import the held
-            file.
+            If the details are correct, close this review. The file will stay on
+            hold until Bookadarr can verify it.
           </p>
-          <button className="primary" onClick={() => setDetails(false)}>
-            Find another download
-          </button>
+          <details>
+            <summary>The file is for a different book</summary>
+            <button onClick={() => setDetails(false)}>
+              Find another download
+            </button>
+          </details>
         </>
       ) : (
         <BookSources

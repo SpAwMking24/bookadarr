@@ -685,6 +685,7 @@ async def reject_inspected(attempt_id):
                 **row.evidence,
                 "match_rules": MATCH_RULES,
                 "title_format_checked": True,
+                "series_prefix_checked": True,
             }
 
 

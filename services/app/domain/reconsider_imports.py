@@ -4,7 +4,7 @@ import logging
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import aliased
 
 from app.config import get_settings
@@ -37,6 +37,7 @@ from app.importing import automatic
 from app.importing.grouping import latest_grouping
 
 logger = logging.getLogger(__name__)
+TITLE_REJECTION = "Inspected release rejected: File title "
 
 
 class NoMatch(Exception):
@@ -153,6 +154,12 @@ async def reconsider():
                         func.coalesce(DownloadRecovery.evidence["match_rules"].as_integer(), 0)
                         < quick_add.MATCH_RULES,
                         DownloadRecovery.evidence["title_format_checked"].as_boolean().is_not(True),
+                        and_(
+                            DownloadRecovery.reason.startswith(TITLE_REJECTION),
+                            DownloadRecovery.evidence["series_prefix_checked"]
+                            .as_boolean()
+                            .is_not(True),
+                        ),
                     ),
                     AutomaticImport.state == "held",
                     AutomaticImport.import_run_id.is_(None),
@@ -178,6 +185,10 @@ async def reconsider():
                     or (
                         row.evidence.get("match_rules", 0) >= quick_add.MATCH_RULES
                         and row.evidence.get("title_format_checked")
+                        and (
+                            not row.reason.startswith(TITLE_REJECTION)
+                            or row.evidence.get("series_prefix_checked")
+                        )
                     )
                     or row.state not in {"held", "retried"}
                 ):
@@ -186,6 +197,7 @@ async def reconsider():
                     **row.evidence,
                     "match_rules": quick_add.MATCH_RULES,
                     "title_format_checked": True,
+                    "series_prefix_checked": True,
                 }
                 try:
                     async with db.begin_nested():

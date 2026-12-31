@@ -750,11 +750,14 @@ function targetPlan(
       (admin && !!target.inspection_id));
   let primary: RowAction | undefined;
   let choice: TargetPlan["choice"];
+  const languageMismatch = /different language/i.test(
+    target.review_message || target.message || "",
+  );
   if (reviewable)
     primary = {
       key: `review-${target.slot}`,
-      label: "Review",
-      name: qualify("Review"),
+      label: languageMismatch ? "Check language" : "Review",
+      name: qualify(languageMismatch ? "Check language" : "Review"),
       icon: ClipboardCheck,
       onSelect: open,
     };
@@ -764,6 +767,7 @@ function targetPlan(
     (target.needs_review || target.import_state === "held") &&
     !target.can_repair
   ) {
+    if (languageMismatch) return { more, reviewable: false };
     choice = "details";
     primary = {
       key: "inspect-book-" + target.slot,
@@ -831,15 +835,20 @@ function blocker(target: Target, plan: TargetPlan, admin: boolean) {
             )) ||
         target.message ||
         "The downloaded files need checking before import.",
-      next: plan.reviewable
-        ? "Select Review to check the files against this book before importing."
-        : admin
-          ? target.can_repair
-            ? "Check the download connection before continuing."
-            : plan.choice
-              ? "Check the title and author. If they’re correct, leave them as they are. You don’t need to add the series name or number to the book title."
-              : "File review is unavailable for this attempt. Check the request and its library access."
-          : "Ask an administrator to review the downloaded files before import.",
+      next:
+        /different language/i.test(reason || "") && !plan.reviewable
+          ? admin
+            ? "This file isn’t available for preview yet. Check again when Bookadarr has verified the saved file."
+            : "Ask an administrator to open the file and confirm its language."
+          : plan.reviewable
+            ? "Select Review to check the files against this book before importing."
+            : admin
+              ? target.can_repair
+                ? "Check the download connection before continuing."
+                : plan.choice
+                  ? "Check the title and author. If they’re correct, leave them as they are. You don’t need to add the series name or number to the book title."
+                  : "File review is unavailable for this attempt. Check the request and its library access."
+              : "Ask an administrator to review the downloaded files before import.",
     };
   if (target.can_repair && target.attempt_id)
     return {

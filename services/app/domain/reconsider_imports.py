@@ -39,9 +39,10 @@ from app.importing.grouping import latest_grouping
 logger = logging.getLogger(__name__)
 TITLE_REJECTION = "Inspected release rejected: File title "
 SERIES_RULES = 2
+LANGUAGE_ONLY = "The files use a different language"
 FILE_REASONS = {
     "The files name a different author",
-    "The files use a different language",
+    LANGUAGE_ONLY,
     "The files name a different book",
     "An embedded edition identifier is invalid",
     "Files disagree about author",
@@ -183,6 +184,14 @@ async def reconsider():
                         < quick_add.MATCH_RULES,
                         DownloadRecovery.evidence["title_format_checked"].as_boolean().is_not(True),
                         and_(
+                            DownloadRecovery.state == "held",
+                            DownloadRecovery.reason.startswith(TITLE_REJECTION),
+                            DownloadRecovery.evidence["recheck_reason"].astext == LANGUAGE_ONLY,
+                            DownloadRecovery.evidence["language_review_checked"]
+                            .as_boolean()
+                            .is_not(True),
+                        ),
+                        and_(
                             DownloadRecovery.reason.startswith(TITLE_REJECTION),
                             func.coalesce(DownloadRecovery.evidence["series_rules"].as_integer(), 0)
                             < SERIES_RULES,
@@ -213,6 +222,11 @@ async def reconsider():
                         row.evidence.get("match_rules", 0) >= quick_add.MATCH_RULES
                         and row.evidence.get("title_format_checked")
                         and (
+                            row.state != "held"
+                            or row.evidence.get("recheck_reason") != LANGUAGE_ONLY
+                            or row.evidence.get("language_review_checked")
+                        )
+                        and (
                             not row.reason.startswith(TITLE_REJECTION)
                             or row.evidence.get("series_rules", 0) >= SERIES_RULES
                         )
@@ -225,6 +239,7 @@ async def reconsider():
                     "match_rules": quick_add.MATCH_RULES,
                     "title_format_checked": True,
                     "series_rules": SERIES_RULES,
+                    "language_review_checked": True,
                 }
                 try:
                     async with db.begin_nested():
@@ -244,7 +259,7 @@ async def reconsider():
                     row.evidence = {**row.evidence, "recheck_reason": reason}
                     logger.info("Retained rejected inspection %s (%s)", identifier, reason)
                 else:
-                    logger.info("Reconsidered inspection %s: sent to importer", identifier)
+                    logger.info("Reconsidered inspection %s: %s", identifier, row.message)
         except Exception:
             logger.exception("Could not reconsider inspection %s", identifier)
 
@@ -367,21 +382,62 @@ async def _plan(db, row, attempt, selection):
     attempt.state = "complete"
     receipt.evidence = {k: v for k, v in receipt.evidence.items() if k != "release_rejection"}
     await _publish_match(
-        db, receipt, attempt, selection, inspection, approver, destination, current
+        db,
+        receipt,
+        attempt,
+        selection,
+        inspection,
+        approver,
+        destination,
+        current,
+        allow_language_review=row.id == latest.id and row.reason.startswith(TITLE_REJECTION),
     )
     row.evidence = {k: v for k, v in row.evidence.items() if k != "recheck_reason"}
+    if receipt.state == "held":
+        # Only restore review access. Keep the release blocked from new downloads.
+        row.message = selection.message = "Waiting for file language confirmation"
+        return
     for block in blocks:
         block.active = False
 
 
 async def _publish_match(
-    db, receipt, attempt, selection, inspection, approver, destination, current
+    db,
+    receipt,
+    attempt,
+    selection,
+    inspection,
+    approver,
+    destination,
+    current,
+    *,
+    allow_language_review=False,
 ):
     # Require a new byte-for-byte manifest check before accepting any saved file.
     receipt.evidence = {**receipt.evidence, "reused_at": datetime.now(UTC).isoformat()}
     receipt.state = "inspecting"
     await db.flush()
     await automatic.plan_ready(db, receipt, selection, inspection, approver, destination, current)
+    if (
+        allow_language_review
+        and receipt.state == "held"
+        and receipt.message == LANGUAGE_ONLY
+        and not receipt.import_run_id
+        and not receipt.evidence.get("release_rejection")
+        and len(receipt.evidence.get("held_groups", [])) == 1
+        and not selection.frozen.get("collection_review")
+        and not selection.frozen["requirements"].get("version_id")
+    ):
+        import asyncio
+
+        from app.importing.planning import recheck_download
+
+        await asyncio.to_thread(recheck_download, inspection)
+        attempt.message = receipt.message
+        for identifier in (attempt.operation_id, receipt.operation_id):
+            operation = await db.get(Operation, identifier)
+            operation.status, operation.message = "held", receipt.message
+        return
     if receipt.state != "importing" or not receipt.import_run_id:
         if receipt.message in FILE_REASONS:
             raise NoMatch(receipt.message)

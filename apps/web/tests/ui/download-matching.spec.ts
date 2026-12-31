@@ -325,12 +325,36 @@ for (const scenario of [
     if (scenario === "language") {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto("/requests");
-      await page.getByRole("button", { name: "Review", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Check language", exact: true })
+        .click();
       const guide = page.getByRole("dialog", { name: "Needs attention" });
       await expect(guide).toContainText("Step 1 of 3");
-      await guide.getByRole("button", { name: "Review", exact: true }).click();
+      await expect(guide).toContainText(
+        "View the file contents and check the language",
+      );
+      await expect(guide).not.toContainText("title and author");
+      await guide
+        .getByRole("button", { name: "View file", exact: true })
+        .click();
+      const preview = page.getByRole("dialog", { name: "File preview" });
+      await expect(
+        preview.getByRole("button", { name: "Next page" }),
+      ).toBeVisible();
+      expect(automaticRetries + editions + plans + submissions.length).toBe(0);
+      await preview.getByRole("button", { name: "Back to review" }).click();
       await expect(guide).toContainText("Step 2 of 3");
     } else await page.goto("/organization/inspections?inspection=download");
+    if (scenario === "automatic") {
+      await expect(page.locator(".download-import-state")).toHaveText(
+        "In library",
+      );
+      expect(automaticRetries).toBe(1);
+      expect(editions).toBe(0);
+      expect(plans).toBe(0);
+      expect(errors).toEqual([]);
+      return;
+    }
     const review = page.getByRole("region", {
       name: "Download next step",
     });
@@ -364,9 +388,9 @@ for (const scenario of [
       await expect(page).toHaveURL(/\/requests/);
       await page.getByRole("button", { name: "Back to file review" }).click();
       await expect(review).toContainText("File: French · Catalogue: English");
-      const accept = review.getByRole("button", { name: "Import anyway" });
+      const accept = review.getByRole("button", { name: "Confirm and import" });
       await expect(accept).toHaveCount(0);
-      await page.getByRole("button", { name: "Preview file" }).click();
+      await page.getByRole("button", { name: "View file" }).click();
       const dialog = page.getByRole("dialog", { name: "File preview" });
       await expect(
         dialog.getByRole("button", { name: "Next page" }),
@@ -374,10 +398,13 @@ for (const scenario of [
       await dialog.getByRole("button", { name: "Back to review" }).click();
       const guide = page.getByRole("dialog", { name: "Needs attention" });
       const proceed = review.getByRole("button", {
-        name: "Continue to confirmation",
+        name: "The language is correct",
       });
       await proceed.click();
       await expect(guide).toContainText("Step 3 of 3");
+      await expect(review).toContainText(
+        "The language is correct and the book is complete",
+      );
       await expect(accept).toBeDisabled();
       await review.getByRole("checkbox").check();
       await review.getByRole("button", { name: "Back to review" }).click();
@@ -435,22 +462,6 @@ for (const scenario of [
       ).toHaveCount(0);
       if (scenario === "conflict")
         await expect(review.getByText("A Different Book")).toBeVisible();
-      expect(plans).toBe(0);
-      expect(errors).toEqual([]);
-      return;
-    }
-    if (scenario === "automatic") {
-      await expect(review.getByRole("status")).toHaveText(
-        "Embedded title is missing or differs",
-      );
-      await review
-        .getByRole("button", { name: "Continue automatically" })
-        .click();
-      await expect(page.locator(".download-import-state")).toHaveText(
-        "In library",
-      );
-      expect(automaticRetries).toBe(1);
-      expect(editions).toBe(0);
       expect(plans).toBe(0);
       expect(errors).toEqual([]);
       return;

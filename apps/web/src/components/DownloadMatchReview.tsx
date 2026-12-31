@@ -424,12 +424,12 @@ export default function DownloadMatchReview({
               <>
                 <h3>
                   {languageOnly
-                    ? "The file language differs"
+                    ? "Is the file in the right language?"
                     : "Do these files contain the whole book?"}
                 </h3>
                 <p>
                   {languageOnly
-                    ? "Preview the download to check the language and contents before importing."
+                    ? "Check the contents, not just the language tag. If the language is wrong, you can find another download."
                     : "Automatic checks could not tell whether every chapter is here. Preview the download, then confirm."}
                 </p>
                 <dl className="import-evidence">
@@ -456,7 +456,9 @@ export default function DownloadMatchReview({
             {guide && !guide.confirming ? (
               <div className="actions">
                 <button className="primary" onClick={guide.advance}>
-                  Continue to confirmation
+                  {languageOnly
+                    ? "The language is correct"
+                    : "Continue to confirmation"}
                 </button>
                 {replacement}
               </div>
@@ -471,7 +473,7 @@ export default function DownloadMatchReview({
                   />
                   <span>
                     {languageOnly
-                      ? `This is the complete book. Accept the file tagged ${languageName(language)}.`
+                      ? "I’ve checked the file. The language is correct and the book is complete."
                       : "These files contain the complete book"}
                   </span>
                 </label>
@@ -521,7 +523,7 @@ export default function DownloadMatchReview({
                       : prepared.current
                         ? "Retry import"
                         : languageOnly
-                          ? "Import anyway"
+                          ? "Confirm and import"
                           : "Add to library"}
                   </button>
                   {replacement}

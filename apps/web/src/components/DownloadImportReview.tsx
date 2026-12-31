@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { ReviewGuide } from "./ReviewGuide";
 import { Check, CircleAlert, LoaderCircle } from "lucide-react";
 import { api, result } from "../api/client";
 import type { components } from "../api/schema";
@@ -28,8 +29,7 @@ export default function DownloadImportReview({
   const title = split ? download.title.slice(0, colon) : download.title;
   const subtitle = split ? download.title.slice(colon + 2) : null;
   const [preview, setPreview] = useState<number | null>(null);
-  const selected =
-    preview === null ? null : inspection.snapshot?.files[preview];
+  const guide = useContext(ReviewGuide);
   const cache = useQueryClient();
   const plan = useQuery({
     queryKey: ["frozen-import-plan", inspection.plan_id],
@@ -88,6 +88,16 @@ export default function DownloadImportReview({
     (!inspection.plan_id || download.state === "cancelled") &&
     inspection.state === "ready" &&
     blocked;
+  const fileLanguage = download.file_conflicts?.includes(
+    "The files use a different language",
+  );
+  const previewIndex =
+    preview ??
+    (needsDecision && guide?.previewRequested && readable.length === 1
+      ? inspection.snapshot!.files.indexOf(readable[0])
+      : null);
+  const selected =
+    previewIndex === null ? null : inspection.snapshot?.files[previewIndex];
   return (
     <section
       className="download-review"
@@ -149,7 +159,7 @@ export default function DownloadImportReview({
               setPreview(inspection.snapshot!.files.indexOf(readable[0]))
             }
           >
-            Preview file
+            {fileLanguage ? "View file" : "Preview file"}
           </button>
         )}
       </div>
@@ -206,10 +216,13 @@ export default function DownloadImportReview({
       <Notice error={retry.error || plan.error} />
       {selected && (
         <DownloadPreview
-          url={`/api/organization/inspections/${inspection.id}/preview/${preview}?revision=${inspection.snapshot!.revision}`}
+          url={`/api/organization/inspections/${inspection.id}/preview/${previewIndex}?revision=${inspection.snapshot!.revision}`}
           path={selected.path}
           audio={selected.medium === "audio"}
-          close={() => setPreview(null)}
+          close={() => {
+            setPreview(null);
+            guide?.previewClosed?.();
+          }}
         />
       )}
       {(readable.length > 1 || files.some((file) => file.reason)) && (

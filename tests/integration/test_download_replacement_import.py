@@ -38,10 +38,11 @@ from tests.media_fixtures import epub
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.parametrize("case", ["match", "language", "changed"])
 async def test_reconsider_numbered_series_prefix_without_new_transfer(
-    client, admin, database, ready_route, review_account, monkeypatch
+    client, admin, database, ready_route, review_account, monkeypatch, case
 ):
-    from app.db.models import Version
+    from app.db.models import Version, Work
     from app.domain import reconsider_imports
     from app.importing import linked_download
     from tests.integration import test_automatic_acquisition as acquisition
@@ -49,6 +50,8 @@ async def test_reconsider_numbered_series_prefix_without_new_transfer(
     def numbered(path, **kwargs):
         kwargs.setdefault("title", "Coastal Detectives 04 - First Harbor")
         kwargs.setdefault("author", "Morgan, Alex")
+        if case != "match":
+            kwargs["language"] = "fr"
         epub(path, **kwargs)
 
     with monkeypatch.context() as old:
@@ -74,13 +77,25 @@ async def test_reconsider_numbered_series_prefix_without_new_transfer(
         recovery.evidence = {
             **recovery.evidence,
             "series_prefix_checked": True,
-            "series_rules": 1,
-            "recheck_reason": "The files name a different author",
+            "series_rules": 1 if case == "match" else 2,
+            "recheck_reason": "The files name a different author"
+            if case == "match"
+            else reconsider_imports.LANGUAGE_ONLY,
         }
         intent_id = (await db.get(AcquisitionSelection, recovery.selection_id)).intent_id
+        if case != "match":
+            work_id = UUID(ready_route["plan"]["document"]["groups"][0]["work_id"])
+            (await db.get(Work, work_id)).language = "en"
     card = (await client.get(f"/api/requests/{intent_id}")).json()
     target = next(t for t in card["targets"] if t["slot"] == "ebook")
-    assert target["review_message"] == "The files name a different author."
+    assert target["review_message"] == (
+        "The files name a different author."
+        if case == "match"
+        else "The files use a different language."
+    )
+    source = ready_route["source"] / "selected.epub"
+    if case == "changed":
+        epub(source, title="Changed file")
     await reconsider_imports.reconsider()
     await reconsider_imports.reconsider()
     await get_queue().run_worker_async(
@@ -88,6 +103,28 @@ async def test_reconsider_numbered_series_prefix_without_new_transfer(
     )
     async with database() as db:
         recovery = await db.scalar(select(DownloadRecovery))
+        if case != "match":
+            from app.db.models import ReleaseBlock
+
+            assert not await db.scalar(select(ImportEntry.id))
+            assert (await db.scalar(select(ReleaseBlock))).active
+            assert len(list(await db.scalars(select(DownloadAttempt)))) == 1
+            assert recovery.evidence.get("language_review_checked")
+            if case == "changed":
+                assert recovery.state == "held"
+                return
+            assert recovery.state == "reconsidered", recovery.evidence.get("recheck_reason")
+            reviewer = review_account[0]
+            card = (await reviewer.get(f"/api/requests/{intent_id}")).json()
+            target = next(t for t in card["targets"] if t["slot"] == "ebook")
+            assert target["inspection_id"] and target["needs_review"], target
+            base = f"/api/organization/inspections/{target['inspection_id']}"
+            review = (await reviewer.get(base)).json()
+            assert review["download"]["file_conflicts"] == [reconsider_imports.LANGUAGE_ONLY]
+            preview = f"{base}/preview/0?revision={review['snapshot']['revision']}"
+            assert (await reviewer.get(preview)).content == source.read_bytes()
+            assert (await client.get(preview)).status_code == 403
+            return
         assert recovery.state == "reconsidered", recovery.evidence.get("recheck_reason")
         assert len(list(await db.scalars(select(DownloadAttempt)))) == 1
         entries = list(await db.scalars(select(ImportEntry)))

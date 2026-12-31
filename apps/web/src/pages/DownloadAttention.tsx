@@ -34,6 +34,7 @@ export default function DownloadAttention({
 }) {
   const [localOpen, setLocalOpen] = useState(false);
   const open = active ?? localOpen;
+  const [previewRequested, setPreviewRequested] = useState(false);
   const [step, setStep] = useState(0);
   const [alternate, setAlternate] = useState<"search" | "details" | null>(null);
   const switchReview = (mode: typeof alternate) => {
@@ -45,6 +46,7 @@ export default function DownloadAttention({
     setLocalOpen(false);
     onClose?.();
     setStep(0);
+    setPreviewRequested(false);
     setAlternate(null);
   };
   useEffect(() => {
@@ -60,7 +62,7 @@ export default function DownloadAttention({
     /\b(prowlarr|qbittorrent|soulseek)\b/gi,
     "the download service",
   );
-  const language = /language/i.test(message);
+  const language = /different language/i.test(message) && !choice;
   return (
     <>
       {!hideTrigger && (
@@ -133,15 +135,25 @@ export default function DownloadAttention({
                       ? next
                       : review
                         ? language
-                          ? "Preview the file and check its language. You’ll confirm before anything is imported."
+                          ? "View the file contents and check the language. If it’s correct, confirm it before importing."
                           : "Check the downloaded files against this book. You’ll see the available options before deciding."
                         : next}
                   </p>
                 </div>
                 <div className="guide-actions">
                   <button onClick={close}>Close</button>
-                  <button className="primary" onClick={() => setStep(1)}>
-                    {choice || !review ? "Continue" : "Review"}
+                  <button
+                    className="primary"
+                    onClick={() => {
+                      setPreviewRequested(language && !!review);
+                      setStep(1);
+                    }}
+                  >
+                    {language && review
+                      ? "View file"
+                      : choice || !review
+                        ? "Continue"
+                        : "Review"}
                   </button>
                 </div>
               </>
@@ -151,6 +163,9 @@ export default function DownloadAttention({
                 <ReviewGuide.Provider
                   value={{
                     confirming: step === 2,
+                    previewRequested:
+                      previewRequested && step === 1 && !alternate,
+                    previewClosed: () => setPreviewRequested(false),
                     advance: () => setStep(2),
                     back: () => setStep(1),
                     search: alternatives

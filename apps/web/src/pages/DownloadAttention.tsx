@@ -11,6 +11,9 @@ export default function DownloadAttention({
   next,
   children,
   review,
+  choice,
+  hideTrigger,
+  alternatives,
   active,
   onOpen,
   onClose,
@@ -20,6 +23,9 @@ export default function DownloadAttention({
   next: string;
   children?: (close: () => void) => ReactNode;
   review?: ReactNode;
+  choice?: "details" | "search";
+  hideTrigger?: boolean;
+  alternatives?: { search: ReactNode; details?: ReactNode };
   active?: boolean;
   onOpen?: () => void;
   onClose?: () => void;
@@ -27,20 +33,26 @@ export default function DownloadAttention({
   const [localOpen, setLocalOpen] = useState(false);
   const open = active ?? localOpen;
   const [step, setStep] = useState(0);
+  const [alternate, setAlternate] = useState<"search" | "details" | null>(null);
+  const switchReview = (mode: typeof alternate) => {
+    setAlternate(mode);
+    setStep(1);
+  };
   const heading = useRef<HTMLHeadingElement>(null);
   const close = () => {
     setLocalOpen(false);
     onClose?.();
     setStep(0);
+    setAlternate(null);
   };
   useEffect(() => {
     if (open) {
       heading.current?.focus({ preventScroll: true });
       heading.current?.closest("dialog")?.scrollTo(0, 0);
     }
-  }, [open, step]);
+  }, [open, step, alternate]);
   const steps = review
-    ? ["Issue", "Review", "Confirm"]
+    ? ["Issue", choice === "search" ? "Select" : "Review", "Confirm"]
     : ["Issue", "Next action"];
   const message = plainSource(reason).replace(
     /\b(prowlarr|qbittorrent|soulseek)\b/gi,
@@ -49,15 +61,17 @@ export default function DownloadAttention({
   const language = /language/i.test(message);
   return (
     <>
-      <button
-        type="button"
-        className="attention-trigger"
-        aria-haspopup="dialog"
-        aria-label={`Needs attention: ${title}`}
-        onClick={() => (onOpen ? onOpen() : setLocalOpen(true))}
-      >
-        <CircleAlert size={14} aria-hidden /> Needs attention
-      </button>
+      {!hideTrigger && (
+        <button
+          type="button"
+          className="attention-trigger"
+          aria-haspopup="dialog"
+          aria-label={`Needs attention: ${title}`}
+          onClick={() => (onOpen ? onOpen() : setLocalOpen(true))}
+        >
+          <CircleAlert size={14} aria-hidden /> Needs attention
+        </button>
+      )}
       {open &&
         createPortal(
           <BookDialog
@@ -92,27 +106,33 @@ export default function DownloadAttention({
             {step === 0 && (
               <>
                 <h3>
-                  {language
-                    ? "Check the file language"
-                    : review
-                      ? "This download needs your review"
-                      : "What stopped the download?"}
+                  {choice
+                    ? choice === "details"
+                      ? "Review book details"
+                      : "Manual selection"
+                    : language
+                      ? "Check the file language"
+                      : review
+                        ? "This download needs your review"
+                        : "What stopped the download?"}
                 </h3>
                 <p className="guide-message">{message}</p>
                 <div className="guide-next">
                   <strong>What to do next</strong>
                   <p>
-                    {review
-                      ? language
-                        ? "Preview the file and check its language. You’ll confirm before anything is imported."
-                        : "Check the downloaded files against this book. You’ll see the available options before deciding."
-                      : next}
+                    {choice
+                      ? next
+                      : review
+                        ? language
+                          ? "Preview the file and check its language. You’ll confirm before anything is imported."
+                          : "Check the downloaded files against this book. You’ll see the available options before deciding."
+                        : next}
                   </p>
                 </div>
                 <div className="guide-actions">
                   <button onClick={close}>Close</button>
                   <button className="primary" onClick={() => setStep(1)}>
-                    {review ? "Review" : "Continue"}
+                    {choice || !review ? "Continue" : "Review"}
                   </button>
                 </div>
               </>
@@ -124,12 +144,26 @@ export default function DownloadAttention({
                     confirming: step === 2,
                     advance: () => setStep(2),
                     back: () => setStep(1),
+                    search: alternatives
+                      ? () => switchReview("search")
+                      : undefined,
+                    details: alternatives?.details
+                      ? () => switchReview("details")
+                      : undefined,
                   }}
                 >
-                  {review}
+                  {alternate && alternatives ? alternatives[alternate] : review}
                   {step === 1 && (
                     <div className="guide-actions">
-                      <button onClick={() => setStep(0)}>Back to issue</button>
+                      {alternate ? (
+                        <button onClick={() => switchReview(null)}>
+                          Back to file review
+                        </button>
+                      ) : (
+                        <button onClick={() => setStep(0)}>
+                          Back to issue
+                        </button>
+                      )}
                       <button onClick={close}>Close</button>
                     </div>
                   )}

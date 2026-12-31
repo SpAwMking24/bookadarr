@@ -1,3 +1,40 @@
+.request-row-identity .guide-book-title {
+  display: block;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  min-height: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+  background: none;
+  border: none;
+}
+.attention-guide .book-sources {
+  padding: 12px;
+}
+.attention-guide .book-sources .compact-source-search {
+  padding: 0 0 12px;
+  margin-bottom: 12px;
+}
+.guide-release {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.guide-release > div:first-child {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.guide-release small {
+  display: block;
+  margin-top: 4px;
+}
 .book-dialog.attention-guide {
   width: min(680px, calc(100vw - 24px));
   max-height: 90dvh;

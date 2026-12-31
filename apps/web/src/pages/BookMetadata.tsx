@@ -30,7 +30,9 @@ export default function BookMetadata({
   admin,
   onWantVersion,
   toolsOnly = false,
+  detailsOnly = false,
 }: {
+  detailsOnly?: boolean;
   work: Work;
   toolsOnly?: boolean;
   admin: boolean;
@@ -156,13 +158,15 @@ export default function BookMetadata({
       className="library-access metadata-workflow"
       aria-label="Manage book metadata"
     >
-      <header className="metadata-page-heading">
-        <div>
-          <h2>Book metadata</h2>
-        </div>
-        {!admin && <span className="status">Read-only</span>}
-      </header>
-      {metadata.data && (
+      {!detailsOnly && (
+        <header className="metadata-page-heading">
+          <div>
+            <h2>Book metadata</h2>
+          </div>
+          {!admin && <span className="status">Read-only</span>}
+        </header>
+      )}
+      {!detailsOnly && metadata.data && (
         <BookMatch
           key={work.id}
           work={work}
@@ -319,7 +323,7 @@ export default function BookMetadata({
         </section>
       )}
       {metadata.isPending && <Loading />}
-      {metadata.data && (
+      {!detailsOnly && metadata.data && (
         <>
           {!toolsOnly && metadata.data.enrichment && (
             <div

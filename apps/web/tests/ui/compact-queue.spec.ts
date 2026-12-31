@@ -123,9 +123,34 @@ test("filters show matching previews before slow detail responses", async ({
     created_at: "2026-12-28T12:00:00Z",
     mode: group === "review" ? "both" : "audio",
   }));
+  const downloads: string[] = [];
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
     let json: unknown = [];
+    if (url.pathname.endsWith("/source-searches/latest")) {
+      expect(url.searchParams.get("request_id")).toBe("review");
+      json = {
+        id: "matches",
+        request_id: "review",
+        medium: "audio",
+        query: "Second sample",
+        status: "completed",
+        sources: [],
+        profile: {},
+        expires_at: "2099-01-01T00:00:00Z",
+        items: ["ebook", "audio"].map((medium) => ({
+          id: medium,
+          current_connection: true,
+          expires_at: "2099-01-01T00:00:00Z",
+          release: { medium, title: "Second sample " + medium },
+          assessment: { blocked: [] },
+        })),
+      };
+    }
+    if (url.pathname.endsWith("/download")) {
+      downloads.push(url.pathname);
+      json = { id: "operation", status: "completed" };
+    }
     if (url.pathname === "/api/auth/me")
       json = {
         user: {
@@ -239,11 +264,25 @@ test("filters show matching previews before slow detail responses", async ({
   );
   await expect(dialog).toContainText("choose a matching release");
   await dialog.getByRole("button", { name: "Continue" }).click();
-  await expect(
-    dialog.getByRole("link", { name: "Manual selection" }),
-  ).toHaveAttribute("href", /request=review&slot=audio/);
+  await expect(dialog.getByLabel("Release medium")).toHaveValue("audio");
+  await expect(dialog).not.toContainText("Second sample ebook");
+  await dialog.getByRole("button", { name: "Select", exact: true }).click();
+  await expect(dialog).toContainText("Step 3 of 3");
+  await dialog.getByRole("button", { name: "Back to results" }).click();
+  expect(downloads).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
+  await row.getByRole("button", { name: /Manual selection/ }).click();
+  await dialog.getByRole("button", { name: "Continue" }).click();
+  await dialog.getByRole("button", { name: "Select", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: /Download Second sample audio/ })
+    .click();
+  await expect
+    .poll(() => downloads)
+    .toEqual(["/api/source-searches/matches/results/audio/download"]);
+  await expect(page).toHaveURL(/\/requests/);
+  await page.keyboard.press("Escape");
   await tabs.getByRole("button", { name: "Queued 1" }).click();
   await expect(row).toContainText("First sample");
   await expect(row).toContainText("Queued");
@@ -273,6 +312,22 @@ test("opening blocked imports and magazines is read-only on mobile", async ({
       };
     if (path === "/api/setup/onboarding") json = { status: "completed" };
     if (path === "/api/requests/counts") json = { active: 2, review: 2 };
+    if (path === "/api/catalog/works/dual")
+      json = { id: "dual", title: "Both blocked", authors: ["Sample author"] };
+    if (path === "/api/metadata/works/dual")
+      json = { versions: [], fields: {}, sources: [] };
+    if (path.endsWith("/source-searches/latest"))
+      json = {
+        id: "results",
+        query: "Both blocked",
+        request_id: "dual",
+        medium: "ebook",
+        profile: {},
+        items: [],
+        sources: [],
+        status: "completed",
+        expires_at: "2099-01-01T00:00:00Z",
+      };
     if (path === "/api/requests")
       json = {
         total: 2,
@@ -359,13 +414,19 @@ test("opening blocked imports and magazines is read-only on mobile", async ({
     .click();
   await expect(dialog).not.toContainText("Ask an administrator");
   await dialog.getByRole("button", { name: "Continue" }).click();
-  await expect(
-    dialog.getByRole("link", { name: /Review book details/ }),
-  ).toHaveAttribute("href", "/books/dual?tab=manage");
-  await expect(
-    dialog.getByRole("link", { name: "Find another download" }),
-  ).toHaveAttribute("href", /slot=ebook/);
-  await dialog.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(dialog).toContainText("Sample author");
+  await dialog.getByRole("button", { name: "Edit details" }).click();
+  await dialog.getByRole("button", { name: "Close editor" }).click();
+  await dialog.getByRole("button", { name: "Find another download" }).click();
+  await expect(dialog.getByLabel("Release medium")).toHaveValue("ebook");
+  await expect(dialog).toContainText("No available matches");
+  await expect(page).toHaveURL(/\/requests/);
+  await dialog.getByRole("button", { name: "Back to issue" }).click();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await page
+    .getByRole("button", { name: /Review book details · Ebook/ })
+    .click();
+  await expect(dialog).toContainText("Step 1 of 3");
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await page
     .getByRole("button", { name: /Needs attention: Sample book/ })

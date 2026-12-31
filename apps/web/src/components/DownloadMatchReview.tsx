@@ -31,6 +31,15 @@ export default function DownloadMatchReview({
 }) {
   const download = inspection.download!;
   const guide = useContext(ReviewGuide);
+  const replacement = guide ? (
+    guide.search && (
+      <button onClick={guide.search}>Find another download</button>
+    )
+  ) : (
+    <Link to={`/books/${download.work_id}?tab=sources`}>
+      Find another download
+    </Link>
+  );
   const cache = useQueryClient();
   const [destinationId, setDestinationId] = useState("");
   const [complete, setComplete] = useState(false);
@@ -341,9 +350,7 @@ export default function DownloadMatchReview({
               >
                 Use selected edition
               </button>
-              <Link to={`/books/${download.work_id}?tab=sources`}>
-                Find another download
-              </Link>
+              {replacement}
             </div>
           </>
         ) : blocked ? (
@@ -374,15 +381,16 @@ export default function DownloadMatchReview({
                     {retrying ? "Checking download…" : "Continue automatically"}
                   </button>
                 )}
-              <Link
-                className="button"
-                to={`/books/${download.work_id}?tab=sources`}
-              >
-                Find another download
-              </Link>
-              <Link to={`/books/${download.work_id}?tab=manage`}>
-                Review book metadata
-              </Link>
+              {replacement}
+              {guide ? (
+                guide.details && (
+                  <button onClick={guide.details}>Review book details</button>
+                )
+              ) : (
+                <Link to={`/books/${download.work_id}?tab=manage`}>
+                  Review book metadata
+                </Link>
+              )}
             </div>
           </>
         ) : download.can_retry && !reviewingFiles && !languageOnly ? (
@@ -450,9 +458,7 @@ export default function DownloadMatchReview({
                 <button className="primary" onClick={guide.advance}>
                   Continue to confirmation
                 </button>
-                <Link to={`/books/${download.work_id}?tab=sources`}>
-                  Find another download
-                </Link>
+                {replacement}
               </div>
             ) : (
               <>
@@ -518,9 +524,7 @@ export default function DownloadMatchReview({
                           ? "Import anyway"
                           : "Add to library"}
                   </button>
-                  <Link to={`/books/${download.work_id}?tab=sources`}>
-                    Find another download
-                  </Link>
+                  {replacement}
                 </div>
               </>
             )}

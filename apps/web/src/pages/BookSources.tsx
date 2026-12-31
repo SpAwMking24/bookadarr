@@ -5,7 +5,9 @@ import SourceReleaseDetails, {
   ReleaseTags,
 } from "../components/SourceReleaseDetails";
 import { transferSize } from "./DownloadConstraints";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { ReviewGuide } from "../components/ReviewGuide";
+import { plainSource } from "../magazineText";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { api, result, type Auth } from "../api/client";
@@ -46,25 +48,30 @@ function renewalTime(data: Search) {
 export default function BookSources({
   work,
   canAcquire,
+  guided,
 }: {
-  work: Work;
+  work: Pick<Work, "id">;
+  guided?: { requestId: string; slot: "ebook" | "audio" };
   canAcquire: boolean;
 }) {
+  const guide = useContext(ReviewGuide);
+  const confirming = guided && guide?.confirming;
   const cache = useQueryClient();
   const canDownload = useCanDownloadRelease();
   const [params] = useSearchParams();
   // Let the API choose the same short-title default used by Quick Add.
   const [q, setQ] = useState("");
   const requestedMedium =
-    params.get("request") &&
+    guided?.slot ??
+    (params.get("request") &&
     ["ebook", "audio"].includes(params.get("slot") || "")
       ? params.get("slot")!
-      : null;
+      : null);
   const [medium, setMedium] = useState(requestedMedium || "all");
 
   const initial = useRef(false);
   const key = useRef(randomUUID());
-  const requestId = params.get("request");
+  const requestId = guided?.requestId ?? params.get("request");
   const queryKey = ["book-sources", work.id, requestId, requestedMedium];
   const request = useQuery({
     queryKey: ["source-request", requestId],
@@ -176,15 +183,23 @@ export default function BookSources({
     request.isSuccess,
     begin,
   ]);
-  const busy =
-    begin.isPending || (search.data && search.data.status !== "completed");
   const data =
-    !requestId || search.data?.request_id === requestId ? search.data : null;
+    (!requestId || search.data?.request_id === requestId) &&
+    (!guided || search.data?.medium === guided.slot)
+      ? search.data
+      : null;
+  const busy = begin.isPending || (data && data.status !== "completed");
   const ready =
     !!profiles.data && (!requestId || request.isSuccess) && !!q.trim();
   const renewed = useRef<string | null>(null);
   useEffect(() => {
-    if (!data || !ready || begin.isPending || renewed.current === data.id)
+    if (
+      confirming ||
+      !data ||
+      !ready ||
+      begin.isPending ||
+      renewed.current === data.id
+    )
       return;
     const renew = () => {
       // One attempt per search, and none while the page is in the background.
@@ -205,11 +220,11 @@ export default function BookSources({
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", renew);
     };
-  }, [data, ready, begin.isPending, begin.mutate]);
+  }, [data, ready, begin.isPending, begin.mutate, confirming]);
   // The release list sits below the book details, out of sight on a phone.
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
-    section.current?.scrollIntoView({ block: "start" });
+    if (!guided) section.current?.scrollIntoView({ block: "start" });
   }, []);
   return (
     <section
@@ -220,38 +235,41 @@ export default function BookSources({
       <Notice
         error={search.error || profiles.error || request.error || begin.error}
       />
-      <form
-        className="source-search-toolbar compact-source-search"
-        onSubmit={(event) => {
-          event.preventDefault();
-          key.current = randomUUID();
-          begin.mutate(0);
-        }}
-      >
-        <label>
-          <span className="sr-only">Release medium</span>
-          <select
-            value={medium}
-            onChange={(event) => setMedium(event.target.value)}
-          >
-            <option value="all">Ebook and audiobook</option>
-            <option value="ebook">Ebook</option>
-            <option value="audio">Audiobook</option>
-          </select>
-        </label>
-        <button
-          aria-label="Refresh source results"
-          className="primary"
-          disabled={
-            !!busy ||
-            !profiles.data ||
-            (!!requestId && !request.isSuccess) ||
-            !q.trim()
-          }
+      {!confirming && (
+        <form
+          className="source-search-toolbar compact-source-search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            key.current = randomUUID();
+            begin.mutate(0);
+          }}
         >
-          <SearchIcon size={16} /> Search
-        </button>
-      </form>
+          <label>
+            <span className="sr-only">Release medium</span>
+            <select
+              disabled={!!guided}
+              value={medium}
+              onChange={(event) => setMedium(event.target.value)}
+            >
+              <option value="all">Ebook and audiobook</option>
+              <option value="ebook">Ebook</option>
+              <option value="audio">Audiobook</option>
+            </select>
+          </label>
+          <button
+            aria-label="Refresh source results"
+            className="primary"
+            disabled={
+              !!busy ||
+              !profiles.data ||
+              (!!requestId && !request.isSuccess) ||
+              (!guided && !q.trim())
+            }
+          >
+            <SearchIcon size={16} /> Search
+          </button>
+        </form>
+      )}
       {(begin.isPending || (!data && search.isPending)) && (
         <p className="source-searching" role="status">
           <LoaderCircle
@@ -264,6 +282,7 @@ export default function BookSources({
       )}
       {data && (
         <Results
+          guidedSlot={guided?.slot}
           key={data.id}
           data={data}
           canAcquire={canAcquire}
@@ -277,7 +296,7 @@ export default function BookSources({
           }}
         />
       )}
-      {data?.sources.some((source) => source.has_more) && (
+      {!confirming && data?.sources.some((source) => source.has_more) && (
         <button
           disabled={!!busy || data.offset >= 10000}
           onClick={() => {
@@ -293,12 +312,14 @@ export default function BookSources({
 }
 
 function Results({
+  guidedSlot,
   data,
   canAcquire,
   canDownload,
   refreshing,
   onRefresh,
 }: {
+  guidedSlot?: "ebook" | "audio";
   data: Search;
   canAcquire: boolean;
   canDownload: (medium?: string | null) => boolean;
@@ -306,6 +327,8 @@ function Results({
   onRefresh: () => void;
 }) {
   const [now, setNow] = useState(Date.now);
+  const guide = useContext(ReviewGuide);
+  const [selected, select] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const currentParams = useRef(params);
@@ -411,7 +434,10 @@ function Results({
   const available = data.items
     .map((item, rank) => ({ item, rank }))
     .filter(
-      ({ item }) => !unavailableReason(item) && !item.assessment.blocked.length,
+      ({ item }) =>
+        (!guidedSlot || item.release.medium === guidedSlot) &&
+        !unavailableReason(item) &&
+        !item.assessment.blocked.length,
     );
   const named = available.filter(
     ({ item }) => namesBook(item) || item.download,
@@ -421,6 +447,80 @@ function Results({
     ? named
     : available.filter(({ item }) => item.assessment.identity !== "unmatched");
   const visibleCount = (pageIndex + 1) * 50;
+  if (guidedSlot && guide) {
+    const format = guidedSlot === "audio" ? "Audiobook" : "Ebook";
+    const rows = guide.confirming
+      ? filtered.filter(({ item }) => item.id === selected)
+      : filtered;
+    return (
+      <>
+        <h3>{guide.confirming ? "Confirm download" : "Choose a release"}</h3>
+        {data.status !== "completed" ? (
+          <p role="status">Searching for {format.toLowerCase()} releases…</p>
+        ) : !rows.length || expired ? (
+          <p role="status">
+            {guide.confirming
+              ? "This release is no longer available. Go back and search again."
+              : "No available matches. Search again to refresh the results."}
+          </p>
+        ) : !canDownload(guidedSlot) ? (
+          <p>Ask an administrator to download this format.</p>
+        ) : (
+          rows.map(({ item }) => (
+            <div className="guide-release" key={item.id}>
+              <div>
+                <strong>{plainSource(item.release.title)}</strong>
+                <small>
+                  {[
+                    format,
+                    item.release.formats?.join(", ").toUpperCase(),
+                    item.release.size_bytes == null
+                      ? null
+                      : transferSize(item.release.size_bytes),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
+              </div>
+              {guide.confirming ? (
+                <SourceReleaseDownload
+                  showLabel
+                  searchId={data.id}
+                  resultId={item.id}
+                  title={item.release.title}
+                  source={item.release.source}
+                  download={item.download}
+                  possibleCollection={item.possible_collection}
+                  disabled={refreshing || !canAcquire}
+                />
+              ) : (
+                <button
+                  disabled={
+                    refreshing ||
+                    !canAcquire ||
+                    !!item.download?.prevent_download
+                  }
+                  onClick={() => {
+                    select(item.id);
+                    guide.advance();
+                  }}
+                >
+                  {item.download?.prevent_download
+                    ? "Already selected"
+                    : "Select"}
+                </button>
+              )}
+            </div>
+          ))
+        )}
+        {guide.confirming && (
+          <div className="guide-actions">
+            <button onClick={guide.back}>Back to results</button>
+          </div>
+        )}
+      </>
+    );
+  }
   // The top result in preferred order that is clearly this book and ready to download.
   const best =
     data.status === "completed" && canAcquire

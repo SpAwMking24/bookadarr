@@ -112,6 +112,7 @@ for (const scenario of [
               ? [
                   {
                     id: "review",
+                    can_open_book: true,
                     work_id: "book",
                     work_title: title,
                     approval_status: "approved",
@@ -136,6 +137,19 @@ for (const scenario of [
           total: 1,
         };
       else if (path === "/api/requests/counts") data = { active: 1, review: 1 };
+      else if (path === "/api/acquisition/profiles") data = [];
+      else if (path.endsWith("/source-searches/latest"))
+        data = {
+          id: "alt",
+          query: title,
+          request_id: "review",
+          medium: "ebook",
+          profile: {},
+          items: [],
+          sources: [],
+          status: "completed",
+          expires_at: "2099-01-01T00:00:00Z",
+        };
       else if (path === "/api/magazines/downloads") data = [];
       else if (path === "/api/organization/inspections/download")
         data = {
@@ -342,6 +356,13 @@ for (const scenario of [
       page.getByText("inspection-revision", { exact: false }),
     ).toHaveCount(0);
     if (scenario === "language") {
+      await expect(review).toContainText("File: French · Catalogue: English");
+      await review
+        .getByRole("button", { name: "Find another download" })
+        .click();
+      await expect(page.getByLabel("Release medium")).toHaveValue("ebook");
+      await expect(page).toHaveURL(/\/requests/);
+      await page.getByRole("button", { name: "Back to file review" }).click();
       await expect(review).toContainText("File: French · Catalogue: English");
       const accept = review.getByRole("button", { name: "Import anyway" });
       await expect(accept).toHaveCount(0);

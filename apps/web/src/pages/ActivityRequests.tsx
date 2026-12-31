@@ -25,6 +25,7 @@ import { useRequestBoard, type QueueGroup } from "../hooks/useRequestBoard";
 import { randomUUID } from "../randomUUID";
 import DownloadRepair from "./DownloadRepair";
 import DownloadAttention from "./DownloadAttention";
+import DownloadChoice from "./DownloadChoice";
 import { requestCountLabel, type RequestFilter } from "./requestFilters";
 import {
   automaticStatus,
@@ -658,6 +659,7 @@ function RequestCover({
 }
 
 type TargetPlan = {
+  choice?: "details" | "search";
   /** The single thing to do next, shown on the row. */
   primary?: RowAction;
   /** Everything else lives in the expanded row. */
@@ -686,6 +688,7 @@ function targetPlan(
     ((target.can_claim && !!target.attempt_id && !!target.review_revision) ||
       (admin && !!target.inspection_id));
   let primary: RowAction | undefined;
+  let choice: TargetPlan["choice"];
   if (reviewable)
     primary = {
       key: `review-${target.slot}`,
@@ -699,15 +702,16 @@ function targetPlan(
     request.can_open_book &&
     (target.needs_review || target.import_state === "held") &&
     !target.can_repair
-  )
+  ) {
+    choice = "details";
     primary = {
       key: "inspect-book-" + target.slot,
       label: "Review book details",
       name: qualify("Review book details"),
       icon: ClipboardCheck,
-      href: "/books/" + request.work_id + "?tab=manage",
+      onSelect: open,
     };
-  else if (
+  } else if (
     !target.needs_review &&
     target.import_state !== "held" &&
     request.can_open_book &&
@@ -720,14 +724,16 @@ function targetPlan(
         request.approval_status === "approved" &&
         target.state === "wanted" &&
         !downloading(target)))
-  )
+  ) {
+    choice = "search";
     primary = {
       key: `search-${target.slot}`,
       label: "Manual selection",
       name: qualify("Manual selection"),
       icon: Search,
-      href: `/books/${request.work_id}?tab=sources&request=${request.id}&slot=${target.slot}`,
+      onSelect: open,
     };
+  }
   if (target.next_action === "selected-release" && target.source_artifact_id)
     more.push({
       key: `release-${target.slot}`,
@@ -745,7 +751,7 @@ function targetPlan(
       danger: true,
       onSelect: () => onTransfer(target.attempt_id!, true),
     });
-  return { primary, more, reviewable };
+  return { primary, more, reviewable, choice };
 }
 
 function blocker(target: Target, plan: TargetPlan, admin: boolean) {
@@ -766,7 +772,7 @@ function blocker(target: Target, plan: TargetPlan, admin: boolean) {
         : admin
           ? target.can_repair
             ? "Check the download connection before continuing."
-            : plan.primary?.href
+            : plan.choice
               ? "File review is unavailable for this attempt. Check the book details or find another download."
               : "File review is unavailable for this attempt. Check the request and its library access."
           : "Ask an administrator to review the downloaded files before import.",
@@ -800,10 +806,10 @@ function blocker(target: Target, plan: TargetPlan, admin: boolean) {
       reason: target.message,
       next: "Ask an administrator to check your access to the destination library.",
     };
-  if (plan.primary?.href)
+  if (plan.choice)
     return {
       reason: reason || "Bookadarr could not select a release automatically.",
-      next: "Open Manual selection and choose a matching release for this format.",
+      next: "Search for this format and choose a matching release. You’ll confirm before downloading.",
     };
   return {
     reason: reason || "Bookadarr could not continue this download.",
@@ -991,10 +997,7 @@ function RequestCard({
           canManage,
           admin,
           onTransfer,
-          () =>
-            rowState(request, target) === "Needs attention"
-              ? setGuided(target.slot)
-              : setExpanded(isExpanded ? null : target.slot),
+          () => setGuided(target.slot),
         );
         const more = [
           ...plan.more,
@@ -1012,7 +1015,20 @@ function RequestCard({
         const label = statusLabel(request, target);
         const state = rowState(request, target);
         const attention =
-          state === "Needs attention" ? blocker(target, plan, admin) : null;
+          state === "Needs attention" || (plan.choice && guided === target.slot)
+            ? blocker(target, plan, admin)
+            : null;
+        const choice =
+          !attention?.settings && !target.can_repair ? plan.choice : undefined;
+        const renderChoice = (mode: "details" | "search") => (
+          <DownloadChoice
+            key={mode}
+            mode={mode}
+            workId={request.work_id}
+            requestId={request.id}
+            slot={target.slot === "audio" ? "audio" : "ebook"}
+          />
+        );
         const inFlight =
           target.state !== "satisfied" &&
           !plan.primary &&
@@ -1067,7 +1083,14 @@ function RequestCard({
                   />
                   <div className="request-row-identity">
                     <h2>
-                      {request.can_open_book ? (
+                      {state === "Needs attention" ? (
+                        <button
+                          className="guide-book-title"
+                          onClick={() => setGuided(target.slot)}
+                        >
+                          {request.work_title}
+                        </button>
+                      ) : request.can_open_book ? (
                         <ContextLink to={`/books/${request.work_id}`}>
                           {request.work_title}
                         </ContextLink>
@@ -1122,6 +1145,18 @@ function RequestCard({
                     </button>
                   ) : attention ? (
                     <DownloadAttention
+                      hideTrigger={state !== "Needs attention"}
+                      choice={choice}
+                      alternatives={
+                        plan.reviewable && request.can_open_book
+                          ? {
+                              search: renderChoice("search"),
+                              details: admin
+                                ? renderChoice("details")
+                                : undefined,
+                            }
+                          : undefined
+                      }
                       title={`${request.work_title} · ${mediumLabel(target.slot)}`}
                       reason={attention.reason}
                       next={attention.next}
@@ -1132,6 +1167,8 @@ function RequestCard({
                       review={
                         plan.reviewable ? (
                           <RequestReview target={target} onSettled={refresh} />
+                        ) : choice ? (
+                          renderChoice(choice)
                         ) : undefined
                       }
                     >
@@ -1147,32 +1184,6 @@ function RequestCard({
                               ? "Download sources"
                               : "Download clients"}
                           </ContextLink>
-                        ) : plan.primary?.href ? (
-                          <>
-                            {admin &&
-                              request.can_open_book &&
-                              (target.needs_review ||
-                                target.import_state === "held") && (
-                                <ContextLink
-                                  className="control-action"
-                                  to={
-                                    "/books/" +
-                                    request.work_id +
-                                    "?tab=sources&request=" +
-                                    request.id +
-                                    "&slot=" +
-                                    target.slot
-                                  }
-                                >
-                                  Find another download
-                                </ContextLink>
-                              )}
-                            <ActionButton
-                              action={plan.primary}
-                              busy={busy}
-                              primary
-                            />
-                          </>
                         ) : null
                       }
                     </DownloadAttention>
@@ -1235,7 +1246,8 @@ function RequestCard({
                         Download
                       </button>
                     ) : (
-                      plan.primary && (
+                      plan.primary &&
+                      (!plan.choice || choice) && (
                         <div>
                           <ActionButton
                             action={plan.primary}

@@ -8,6 +8,82 @@ from app.importing.linked_download import agrees_with_request
 from app.importing.match_evidence import MatchEvidence
 
 
+@pytest.mark.parametrize("medium,extension", [("ebook", "epub"), ("audio", "m4b")])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "tag",
+        "filename",
+        "wrong-format",
+        "other-author",
+        "other-language",
+        "other-book",
+        "edition",
+        "partial-title",
+        "ambiguous",
+        "failed-inspection",
+        "conflicting-tag",
+        "no-file-title",
+    ],
+)
+async def test_exact_download_without_credit(monkeypatch, medium, extension, case):
+    from app.importing import linked_download
+
+    work = SimpleNamespace(
+        id=uuid4(), title="The Spy", authors=["Test Writer"], language="en", metadata_fields={}
+    )
+    selection = SimpleNamespace(
+        owner_id=uuid4(),
+        frozen={
+            "origin_work_id": str(work.id),
+            "requirements": {
+                "medium": "other" if case == "wrong-format" else medium,
+                "version_id": "specific" if case == "edition" else None,
+            },
+            "release": {"medium": medium, "title": "The Spy", "authors": []},
+        },
+    )
+    stem = "The Spy" if case in {"filename", "conflicting-tag"} else "unspecified"
+    group = SimpleNamespace(
+        medium=medium, key="group", files=[SimpleNamespace(path=f"{stem}.{extension}")]
+    )
+    facts = MatchEvidence(
+        titles=[]
+        if case in {"filename", "no-file-title"}
+        else [
+            "the spy study guide"
+            if case == "partial-title"
+            else "another book"
+            if case in {"other-book", "conflicting-tag"}
+            else "the spy"
+        ],
+        authors=[["another writer"]] if case == "other-author" else [],
+        languages=["fr"] if case == "other-language" else [],
+        issues=["Some files have not passed content inspection"]
+        if case == "failed-inspection"
+        else [],
+    )
+    candidates = (
+        [SimpleNamespace(work_id=uuid4(), identifier_match=False)] if case == "ambiguous" else []
+    )
+    monkeypatch.setattr(linked_download, "identity", AsyncMock(return_value={"series": []}))
+    monkeypatch.setattr(linked_download, "canonical_work", AsyncMock(return_value=work))
+    monkeypatch.setattr(linked_download, "group_evidence", lambda *args: facts)
+    version = SimpleNamespace(id=uuid4())
+    attach = AsyncMock(return_value=(version, True))
+    monkeypatch.setattr(linked_download, "attach_file_edition", attach)
+    found = await linked_download.linked_version(
+        None,
+        None,
+        selection,
+        SimpleNamespace(id=uuid4(), snapshot={}),
+        group,
+        "revision",
+        match=SimpleNamespace(candidates=candidates),
+    )
+    assert found is (version if case in {"tag", "filename"} else None)
+
+
 @pytest.mark.parametrize("case", ["valid", "wrong", "guide", "language", "author", "exact"])
 async def test_missing_ebook_edition_from_credited_release_and_file(monkeypatch, case):
     from app.importing import linked_download

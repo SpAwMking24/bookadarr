@@ -225,6 +225,7 @@ def test_identifier_does_not_override_contradictory_recording_evidence(changed):
     [
         (["alex morgan"], False),
         (["alex morgan", "taylor reed"], False),
+        (["alex morgan", "jordan lee"], False),
         (["different writer"], True),
         (["alex morgan", "different writer"], True),
         ([], True),

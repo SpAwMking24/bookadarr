@@ -16,6 +16,14 @@ def observed(*items):
     return {path: {"sha256": digest, "metadata": {}} for path, digest in items}
 
 
+def test_match_requested_format_before_resolving_same_title():
+    groups = [group("e", "Example.epub"), group("a", "Example.m4b", medium="audio")]
+    files = observed(("Example.epub", "e"), ("Example.m4b", "a"))
+    for wanted in groups:
+        kept, ignored = relevant_groups(groups, files, ["Example"], medium=wanted.medium)
+        assert kept == [wanted] and len(ignored) == 1
+
+
 def test_other_books_are_ignored_and_duplicates_collapse():
     groups = [
         group("a", "Raise the Titanic! - Clive Cussler.epub"),

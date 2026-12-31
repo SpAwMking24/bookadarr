@@ -38,6 +38,64 @@ from tests.media_fixtures import epub
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.parametrize("case", ["new", "held", "changed"])
+async def test_title_only_ebook_imports_once_without_catalog_edition(
+    client, admin, database, ready_route, review_account, monkeypatch, case
+):
+    from app.db.models import AutomaticImport
+    from app.domain import reconsider_imports
+    from app.importing import automatic
+    from tests.integration import test_automatic_acquisition as acquisition
+
+    def without_author(path, **kwargs):
+        epub(path, author="", **kwargs)
+
+    planner = automatic.plan_ready
+
+    async def title_only(db, row, selection, *args):
+        selection.frozen = {
+            **selection.frozen,
+            "release": {**selection.frozen["release"], "title": "First Harbor", "authors": []},
+        }
+        if case == "new":
+            return await planner(db, row, selection, *args)
+        row.state = "held"
+        row.message = "The file could not be verified against the requested edition."
+
+    with monkeypatch.context() as old:
+        old.setattr(acquisition, "epub", without_author)
+        old.setattr(automatic, "plan_ready", title_only)
+        await original_import(
+            client,
+            admin,
+            database,
+            ready_route,
+            review_account,
+            monkeypatch,
+            "ebook",
+            False,
+            False,
+            missing_ebook=True,
+            expect_rejected=case != "new",
+        )
+    if case == "changed":
+        epub(ready_route["source"] / "selected.epub", title="Other book")
+    await reconsider_imports.reconsider()
+    await reconsider_imports.reconsider()
+    await get_queue().run_worker_async(
+        wait=False, concurrency=1, listen_notify=False, install_signal_handlers=False
+    )
+    async with database() as db:
+        receipt = await db.scalar(select(AutomaticImport))
+        assert receipt.evidence.get("title_format_checked"), receipt.message
+        assert len(list(await db.scalars(select(DownloadAttempt)))) == 1
+        entries = list(await db.scalars(select(ImportEntry)))
+        if case == "changed":
+            assert not entries and receipt.state == "held"
+        else:
+            assert len(entries) == 1 and entries[0].state == "confirmed", receipt.message
+
+
 @pytest.mark.parametrize(
     "case", ["valid", "merged", "wrong", "manual", "withdrawn", "changed", "missing"]
 )

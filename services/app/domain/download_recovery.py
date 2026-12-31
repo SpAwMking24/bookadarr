@@ -681,7 +681,11 @@ async def reject_inspected(attempt_id):
 
         rows = await failed(db, attempt, f"Inspected release rejected: {detail}"[:300])
         for row in rows:
-            row.evidence = {**row.evidence, "match_rules": MATCH_RULES}
+            row.evidence = {
+                **row.evidence,
+                "match_rules": MATCH_RULES,
+                "title_format_checked": True,
+            }
 
 
 def replacement_folders(plan, selections):

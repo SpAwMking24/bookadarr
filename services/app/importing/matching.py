@@ -29,7 +29,7 @@ from app.importing.match_evidence import (
 from app.importing.naming import StrictModel, fingerprint
 from app.importing.versioning import version_revision
 
-MATCHER_VERSION = 9
+MATCHER_VERSION = 10
 MAX_CANDIDATES = 50
 
 
@@ -136,8 +136,16 @@ def candidate_evidence(facts, version, origin, work, needs_review, *, request_ma
         for entry in (origin, work)
         if entry.authors
     }
+    # Some audio containers put a credited narrator in the artist list. An
+    # unrelated author is not equivalent to a missing coauthor.
+    narrators = (
+        {normalized(name) for name in version.narrators} if version.medium == "audio" else set()
+    )
     if facts.authors and all(
-        names and any(set(names) & set(credit) for credit in credits) for names in facts.authors
+        any(
+            set(names) & set(credit) and set(names) <= set(credit) | narrators for credit in credits
+        )
+        for names in facts.authors
     ):
         reasons.append("Embedded authors agree")
     else:

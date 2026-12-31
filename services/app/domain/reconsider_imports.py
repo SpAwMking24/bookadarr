@@ -4,7 +4,7 @@ import logging
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import aliased
 
 from app.config import get_settings
@@ -13,6 +13,7 @@ from app.db.models import (
     AcquisitionSelection,
     AcquisitionTarget,
     AutomaticImport,
+    DownloadAttempt,
     DownloadInspection,
     DownloadRecovery,
     FrozenImportPlan,
@@ -42,10 +43,97 @@ class NoMatch(Exception):
     """Roll back every provisional change, including jobs queued by the planner."""
 
 
+async def _held_files(factory):
+    """Older imports awaiting edition evidence never entered release recovery."""
+    async with factory() as db:
+        ids = list(
+            await db.scalars(
+                select(AutomaticImport.id)
+                .join(DownloadAttempt, DownloadAttempt.id == AutomaticImport.attempt_id)
+                .join(AcquisitionSelection, AcquisitionSelection.id == DownloadAttempt.selection_id)
+                .join(AcquisitionTarget, AcquisitionTarget.id == AcquisitionSelection.target_id)
+                .where(
+                    DownloadAttempt.state == "complete",
+                    AcquisitionSelection.state == "committed",
+                    AcquisitionTarget.state == "wanted",
+                    AutomaticImport.state == "held",
+                    AutomaticImport.inspection_id == DownloadAttempt.inspection_id,
+                    AutomaticImport.import_run_id.is_(None),
+                    AutomaticImport.evidence["release_rejection"].as_boolean().is_not(True),
+                    AutomaticImport.evidence["title_format_checked"].as_boolean().is_not(True),
+                    or_(
+                        AutomaticImport.message.startswith("No catalog edition"),
+                        AutomaticImport.message.startswith("Possible catalog matches"),
+                        AutomaticImport.message.startswith(
+                            "The file could not be verified against"
+                        ),
+                    ),
+                )
+                .order_by(AutomaticImport.id)
+                .limit(10)
+            )
+        )
+    for identifier in ids:
+        try:
+            async with factory() as db, db.begin():
+                await transaction_lock(db, f"automatic-import:{identifier}")
+                receipt = await db.get(AutomaticImport, identifier)
+                if (
+                    not receipt
+                    or receipt.state != "held"
+                    or receipt.import_run_id
+                    or receipt.evidence.get("release_rejection")
+                    or receipt.evidence.get("title_format_checked")
+                ):
+                    continue
+                receipt.evidence = {**receipt.evidence, "title_format_checked": True}
+                try:
+                    async with db.begin_nested():
+                        attempt, selection = await download_attempts.locked(db, receipt.attempt_id)
+                        if (
+                            attempt.state != "complete"
+                            or selection.state != "committed"
+                            or attempt.inspection_id != receipt.inspection_id
+                            or len(await download_memberships.for_attempt(db, attempt.id)) != 1
+                            or selection.frozen.get("collection_review")
+                            or selection.frozen["requirements"].get("version_id")
+                            or (selection.frozen.get("automatic_selection") or {}).get(
+                                "chosen_by_user"
+                            )
+                        ):
+                            raise NoMatch()
+                        await require_current(db, "selection", selection.id)
+                        inspection = await _untouched_inspection(db, receipt)
+                        policy, approver, destination, current = await automatic.check_policy(
+                            db, receipt
+                        )
+                        _, _, requested = await download_reviews.requester_authority(db, selection)
+                        if requested.id != destination.id or not automatic.approved(
+                            policy.configuration, current.probe, selection.frozen["mapping"]
+                        ):
+                            raise NoMatch()
+                        await _publish_match(
+                            db,
+                            receipt,
+                            attempt,
+                            selection,
+                            inspection,
+                            approver,
+                            destination,
+                            current,
+                        )
+                except (NoMatch, HTTPException, ValueError):
+                    # Keep the prior hold, not a new rejection or replacement job.
+                    pass
+        except Exception:
+            logger.exception("Could not check held import %s", identifier)
+
+
 async def reconsider():
     if get_settings().recovery_mode:
         return
     factory = session_factory()
+    await _held_files(factory)
     last = aliased(DownloadRecovery)
     async with factory() as db:
         candidates = (
@@ -61,8 +149,11 @@ async def reconsider():
                     AcquisitionSelection.state == "cancelled",
                     DownloadRecovery.state.in_(["held", "retried"]),
                     DownloadRecovery.reason.startswith("Inspected release rejected:"),
-                    func.coalesce(DownloadRecovery.evidence["match_rules"].as_integer(), 0)
-                    < quick_add.MATCH_RULES,
+                    or_(
+                        func.coalesce(DownloadRecovery.evidence["match_rules"].as_integer(), 0)
+                        < quick_add.MATCH_RULES,
+                        DownloadRecovery.evidence["title_format_checked"].as_boolean().is_not(True),
+                    ),
                     AutomaticImport.state == "held",
                     AutomaticImport.import_run_id.is_(None),
                     AutomaticImport.evidence["release_rejection"].as_boolean().is_(True),
@@ -84,11 +175,18 @@ async def reconsider():
                 row = await db.get(DownloadRecovery, identifier, with_for_update=True)
                 if (
                     not row
-                    or row.evidence.get("match_rules", 0) >= quick_add.MATCH_RULES
+                    or (
+                        row.evidence.get("match_rules", 0) >= quick_add.MATCH_RULES
+                        and row.evidence.get("title_format_checked")
+                    )
                     or row.state not in {"held", "retried"}
                 ):
                     continue
-                row.evidence = {**row.evidence, "match_rules": quick_add.MATCH_RULES}
+                row.evidence = {
+                    **row.evidence,
+                    "match_rules": quick_add.MATCH_RULES,
+                    "title_format_checked": True,
+                }
                 try:
                     async with db.begin_nested():
                         await _plan(db, row, attempt, selection)
@@ -110,6 +208,24 @@ async def reconsider():
                     logger.info("Reconsidered inspection %s: sent to importer", identifier)
         except Exception:
             logger.exception("Could not reconsider inspection %s", identifier)
+
+
+async def _untouched_inspection(db, receipt):
+    await transaction_lock(db, f"inspection-plan:{receipt.inspection_id}")
+    inspection = await db.get(DownloadInspection, receipt.inspection_id)
+    if (
+        not inspection
+        or inspection.state != "ready"
+        or await download_reviews.has_imports(db, inspection.id)
+        or await latest_grouping(db, inspection.id)
+        or await db.scalar(
+            select(FrozenImportPlan.id)
+            .where(FrozenImportPlan.inspection_id == inspection.id)
+            .limit(1)
+        )
+    ):
+        raise NoMatch("Inspection unavailable, already planned or manually grouped")
+    return inspection
 
 
 async def _plan(db, row, attempt, selection):
@@ -164,19 +280,7 @@ async def _plan(db, row, attempt, selection):
         or receipt.inspection_id != attempt.inspection_id
     ):
         raise NoMatch("No unchanged held import receipt for this transfer")
-    await transaction_lock(db, f"inspection-plan:{receipt.inspection_id}")
-    inspection = await db.get(DownloadInspection, receipt.inspection_id)
-    if (
-        inspection.state != "ready"
-        or await download_reviews.has_imports(db, inspection.id)
-        or await latest_grouping(db, inspection.id)
-        or await db.scalar(
-            select(FrozenImportPlan.id)
-            .where(FrozenImportPlan.inspection_id == inspection.id)
-            .limit(1)
-        )
-    ):
-        raise NoMatch("Inspection unavailable, already planned or manually grouped")
+    inspection = await _untouched_inspection(db, receipt)
     _, approver, destination, current = await automatic.check_policy(db, receipt)
     owner, intent, requested = await download_reviews.requester_authority(db, selection)
     if destination.id != requested.id:
@@ -223,16 +327,24 @@ async def _plan(db, row, attempt, selection):
     )
     attempt.state = "complete"
     receipt.evidence = {k: v for k, v in receipt.evidence.items() if k != "release_rejection"}
+    await _publish_match(
+        db, receipt, attempt, selection, inspection, approver, destination, current
+    )
+    row.evidence = {k: v for k, v in row.evidence.items() if k != "recheck_reason"}
+    for block in blocks:
+        block.active = False
+
+
+async def _publish_match(
+    db, receipt, attempt, selection, inspection, approver, destination, current
+):
     # Require a new byte-for-byte manifest check before accepting any saved file.
-    receipt.evidence["reused_at"] = datetime.now(UTC).isoformat()
+    receipt.evidence = {**receipt.evidence, "reused_at": datetime.now(UTC).isoformat()}
     receipt.state = "inspecting"
     await db.flush()
     await automatic.plan_ready(db, receipt, selection, inspection, approver, destination, current)
     if receipt.state != "importing" or not receipt.import_run_id:
         raise NoMatch("Import planner found no eligible edition or file group")
-    row.evidence = {k: v for k, v in row.evidence.items() if k != "recheck_reason"}
-    for block in blocks:
-        block.active = False
     attempt.message = receipt.message
     for identifier in (attempt.operation_id, receipt.operation_id):
         operation = await db.get(Operation, identifier)

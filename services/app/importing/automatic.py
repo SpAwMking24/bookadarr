@@ -396,7 +396,7 @@ def _group_names_author(group, files, authors):
     return False
 
 
-def relevant_groups(groups, files, titles, authors=None):
+def relevant_groups(groups, files, titles, authors=None, *, medium=None):
     """Drop other books and byte-identical duplicate copies from a multi-book download.
 
     Only the book matching the requested title (and author, when several share the
@@ -409,6 +409,8 @@ def relevant_groups(groups, files, titles, authors=None):
     named = [group for group in groups if _group_names_title(group, files, titles)]
     if not named:
         return list(groups), []
+    if medium and any(group.medium == medium for group in named):
+        named = [group for group in named if group.medium == medium]
     if authors and len(named) > 1:
         by_author = [group for group in named if _group_names_author(group, files, authors)]
         if by_author:
@@ -606,7 +608,11 @@ async def plan_ready(db, row, selection, inspection, approver, destination, curr
         groups, ignored = list(grouping.groups), []
     else:
         groups, ignored = relevant_groups(
-            grouping.groups, files, requested_titles, requested_authors
+            grouping.groups,
+            files,
+            requested_titles,
+            requested_authors,
+            medium=selection.frozen["requirements"]["medium"],
         )
     skipped.extend(ignored)
     ignored_paths = sorted({path for item in ignored for path in item.get("paths", [])})
@@ -810,6 +816,7 @@ async def plan_ready(db, row, selection, inspection, approver, destination, curr
         **row.evidence,
         "schema_version": 1,
         "completeness_basis": "complete-transfer-and-supported-container",
+        "title_format_checked": True,
         "held_groups": held,
         "skipped_groups": skipped,
         "ignored_paths": ignored_paths,

@@ -773,7 +773,7 @@ function blocker(target: Target, plan: TargetPlan, admin: boolean) {
           ? target.can_repair
             ? "Check the download connection before continuing."
             : plan.choice
-              ? "File review is unavailable for this attempt. Check the book details or find another download."
+              ? "Check the title and author. If the book details are correct, you can look for another download."
               : "File review is unavailable for this attempt. Check the request and its library access."
           : "Ask an administrator to review the downloaded files before import.",
     };

@@ -389,6 +389,34 @@ async def inspection_match(db, inspection, group):
     return await file_match(db, work, selection, inspection, group)
 
 
+def exact_download_title(work, frozen, group, facts, candidates):
+    """An inspected title can identify a single requested format without author tags."""
+    rule, release = frozen["requirements"], frozen["release"]
+    title = exact_title_key(work.title or "")
+    if (
+        not title
+        or group.medium not in {"ebook", "audio"}
+        or rule.get("medium") != group.medium
+        or rule.get("version_id")
+        or frozen.get("collection_review")
+        or work.metadata_fields.get("identity_rejected")
+        or facts.issues
+        or request_file_conflicts(work, release, facts)
+        or any(candidate.work_id != work.id for candidate in candidates)
+    ):
+        return False
+    authors = {normalized(name) for name in work.authors}
+    credits = {normalized(name) for name in release.get("authors") or [] if name}
+    if credits and not credits.intersection(authors):
+        return False
+    # Never use the requested title or the listing alone as proof. Album tags
+    # identify a whole recording; individual chapter titles do not.
+    if facts.titles:
+        return all(exact_title_key(value) == title for value in facts.titles)
+    paths = [f.path for f in group.files if getattr(f, "role", "media") == "media"]
+    return len(paths) == 1 and exact_title_key(PurePosixPath(paths[0]).stem) == title
+
+
 async def linked_version(db, approver, selection, inspection, group, grouping_revision, *, match):
     # Specific-edition requests must retain their stronger edition evidence.
     rule = selection.frozen["requirements"]
@@ -397,7 +425,9 @@ async def linked_version(db, approver, selection, inspection, group, grouping_re
     work = await canonical_work(db, UUID(selection.frozen["origin_work_id"]))
     facts = group_evidence(inspection.snapshot, group)
     decision = await file_match(db, work, selection, inspection, group)
-    if not decision.agrees:
+    if not decision.agrees and not exact_download_title(
+        work, selection.frozen, group, facts, match.candidates
+    ):
         return None
     identified = [candidate for candidate in match.candidates if candidate.identifier_match]
     if identified:

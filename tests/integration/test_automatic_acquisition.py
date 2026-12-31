@@ -112,6 +112,7 @@ async def test_search_to_automatic_download_and_confirmed_member_library(
     list_origin=None,
     mobi_companion=False,
     expect_rejected=False,
+    missing_ebook=False,
     resume_after_error=False,
 ):
     route = ready_route
@@ -126,7 +127,14 @@ async def test_search_to_automatic_download_and_confirmed_member_library(
         source = route["source"] / "Coast" / ("First Harbor." + extension)
     if medium == "ebook":
         epub(source, isbn="9781234567897")
-        await edition(database, work_id=UUID(work_id))
+        if missing_ebook:
+            async with database() as db, db.begin():
+                version = await db.get(
+                    Version, UUID(route["plan"]["document"]["groups"][0]["version_id"])
+                )
+                version.medium = "audio"
+        else:
+            await edition(database, work_id=UUID(work_id))
     else:
         audio(source, tags={"isbn": "9781234567897", "language": "en"})
         await prepare_audio_route(client, database, route, work_id, source)
@@ -1095,6 +1103,10 @@ async def test_search_to_automatic_download_and_confirmed_member_library(
         entries = list(await db.scalars(select(ImportEntry)))
         assert len(entries) == 1
         entry = entries[0]
+        if missing_ebook:
+            created = await db.get(Version, entry.version_id)
+            assert created.work_id == UUID(work_id) and created.medium == "ebook"
+            assert created.identifiers["isbn_13"] == "9781234567897"
         if exact_version:
             assert str(entry.version_id) == requested_version_id
             assert selection.frozen["requirements"]["version_id"] == requested_version_id
@@ -1163,6 +1175,23 @@ async def test_search_to_automatic_download_and_confirmed_member_library(
             "availability"
         ]["owned"]
         assert {p.name: p.read_bytes() for p in source.parent.glob("*.epub")} == contents
+
+
+async def test_missing_ebook_edition_is_created_and_confirmed(
+    client, admin, database, ready_route, review_account, monkeypatch
+):
+    await test_search_to_automatic_download_and_confirmed_member_library(
+        client,
+        admin,
+        database,
+        ready_route,
+        review_account,
+        monkeypatch,
+        "ebook",
+        False,
+        False,
+        missing_ebook=True,
+    )
 
 
 @pytest.mark.parametrize("medium", ["ebook", "audio"])

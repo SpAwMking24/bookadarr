@@ -43,7 +43,7 @@ from app.jobs.queue import enqueue
 
 KIND = "acquisition.quick-add"
 # Raise when release matching improves, so stalled requests are tried again once.
-MATCH_RULES = 7
+MATCH_RULES = 8
 WINDOW = timedelta(hours=1)
 RETRY_DELAYS = (
     timedelta(minutes=15),

@@ -194,12 +194,27 @@
   list-style: none;
 }
 .download-file-list li {
+  flex-wrap: wrap;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 24px;
   padding: 14px 0;
   border-top: 1px solid var(--line);
+}
+.book-dialog.download-preview {
+  width: min(940px, calc(100vw - 24px));
+}
+.download-preview :is(foliate-view, iframe) {
+  display: block;
+  width: 100%;
+  height: min(60dvh, 620px);
+  background: white;
+  color: #202020;
+  border: none;
+}
+.download-preview audio {
+  width: 100%;
 }
 .download-file-list span {
   overflow-wrap: anywhere;

@@ -8,6 +8,56 @@ from app.importing.linked_download import agrees_with_request
 from app.importing.match_evidence import MatchEvidence
 
 
+@pytest.mark.parametrize("case", ["valid", "wrong", "guide", "language", "author", "exact"])
+async def test_missing_ebook_edition_from_credited_release_and_file(monkeypatch, case):
+    from app.importing import linked_download
+
+    work = SimpleNamespace(
+        id=uuid4(),
+        title="The Mediterranean Caper",
+        authors=["Clive Cussler"],
+        language="en",
+        metadata_fields={},
+    )
+    selection = SimpleNamespace(
+        owner_id=uuid4(),
+        frozen={
+            "origin_work_id": str(work.id),
+            "requirements": {"medium": "ebook", "version_id": "fixed" if case == "exact" else None},
+            "release": {
+                "medium": "ebook",
+                "title": "Clive Cussler - The Mediterranean Caper [EPUB]",
+                "authors": [],
+                "source": "mam",
+            },
+        },
+    )
+    path = {"wrong": "Another Book.epub", "guide": "The Mediterranean Caper Study Guide.epub"}.get(
+        case, "The Mediterranean Caper.epub"
+    )
+    facts = MatchEvidence(
+        languages=["fr" if case == "language" else "en"],
+        authors=[["other author"]] if case == "author" else [],
+    )
+    monkeypatch.setattr(linked_download, "identity", AsyncMock(return_value={"series": []}))
+    monkeypatch.setattr(linked_download, "canonical_work", AsyncMock(return_value=work))
+    monkeypatch.setattr(linked_download, "group_evidence", lambda *args: facts)
+    version = SimpleNamespace(id=uuid4())
+    attach = AsyncMock(return_value=(version, True))
+    monkeypatch.setattr(linked_download, "attach_file_edition", attach)
+    found = await linked_download.linked_version(
+        AsyncMock(),
+        None,
+        selection,
+        SimpleNamespace(id=uuid4(), snapshot={}),
+        SimpleNamespace(medium="ebook", key="ebook", files=[SimpleNamespace(path=path)]),
+        "revision",
+        match=SimpleNamespace(candidates=[]),
+    )
+    assert found is (version if case == "valid" else None)
+    assert attach.await_count == int(case == "valid")
+
+
 @pytest.mark.parametrize(
     "case",
     [

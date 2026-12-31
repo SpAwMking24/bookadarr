@@ -1,7 +1,11 @@
 import { expect, test } from "../fixtures";
+import { buildSampleEpub } from "./sampleEpub";
+
+test.use({ serviceWorkers: "block" });
 
 for (const scenario of [
   "identified",
+  "language",
   "untagged",
   "ambiguous",
   "retry",
@@ -133,19 +137,27 @@ for (const scenario of [
             destination: "/media/books",
             mode: "hardlink",
             state: imported ? "complete" : "held",
-            can_retry: scenario === "automatic",
+            can_retry: scenario === "automatic" || scenario === "language",
+            catalog_language: "en",
             destination_id: "destination",
             file_conflicts:
-              scenario === "unknown-conflict"
-                ? ["The files name a different book"]
-                : [],
+              scenario === "language"
+                ? ["The files use a different language"]
+                : scenario === "unknown-conflict"
+                  ? ["The files name a different book"]
+                  : [],
             message:
               scenario === "untagged"
                 ? "Audio files need a complete numbered sequence or matching track totals"
                 : "Embedded title is missing or differs",
           },
         };
-      else if (path === "/api/organization/inspections/download/retry") {
+      else if (path.endsWith("/preview/0")) {
+        return route.fulfill({
+          contentType: "application/epub+zip",
+          body: buildSampleEpub(),
+        });
+      } else if (path === "/api/organization/inspections/download/retry") {
         automaticRetries++;
         imported = true;
         data = {
@@ -187,6 +199,7 @@ for (const scenario of [
               status: "review",
               revision: "match-revision",
               evidence: {
+                languages: scenario === "language" ? ["fr"] : [],
                 issues: [],
                 titles:
                   scenario === "conflict"
@@ -197,6 +210,7 @@ for (const scenario of [
                 authors: [],
               },
               candidates:
+                scenario === "language" ||
                 scenario === "untagged" ||
                 scenario === "unknown-conflict" ||
                 scenario === "series-unidentified"
@@ -225,6 +239,7 @@ for (const scenario of [
             version_id: "version",
             full_content: true,
             contents_confirmed: false,
+            ...(scenario === "language" ? { reviewed_language: "fr" } : {}),
           },
         ]);
         expect(body.destinations).toEqual({ [medium]: "destination" });
@@ -291,6 +306,26 @@ for (const scenario of [
     await expect(
       page.getByText("inspection-revision", { exact: false }),
     ).toHaveCount(0);
+    if (scenario === "language") {
+      await expect(review).toContainText("File: French · Catalogue: English");
+      const accept = review.getByRole("button", { name: "Import anyway" });
+      await expect(accept).toBeDisabled();
+      await page.getByRole("button", { name: "Preview file" }).click();
+      const dialog = page.getByRole("dialog", { name: "File preview" });
+      await expect(
+        dialog.getByRole("button", { name: "Next page" }),
+      ).toBeVisible();
+      await dialog.getByRole("button", { name: "Back to review" }).click();
+      expect(automaticRetries + editions + plans + submissions.length).toBe(0);
+      await review.getByRole("checkbox").check();
+      await accept.click();
+      await expect(page.locator(".download-import-state")).toHaveText(
+        "In library",
+      );
+      expect(submissions).toHaveLength(1);
+      expect(errors).toEqual([]);
+      return;
+    }
     if (scenario === "ambiguous") {
       await expect(
         review.getByRole("heading", { name: "Which edition is this?" }),

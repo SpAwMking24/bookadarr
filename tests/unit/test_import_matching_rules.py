@@ -18,6 +18,18 @@ from app.importing.matching import candidate_evidence
 from tests.media_fixtures import audio, epub, pdf
 
 
+def test_language_review_only_accepts_the_observed_language_without_other_conflicts():
+    from app.importing.linked_download import reviewed_language_matches
+
+    match = SimpleNamespace(conflicts=["The files use a different language"])
+    facts = MatchEvidence(languages=["fr"])
+    assert reviewed_language_matches(match, facts, "fr")
+    assert not reviewed_language_matches(match, facts, None)
+    assert not reviewed_language_matches(match, facts, "en")
+    match.conflicts.append("The files name a different book")
+    assert not reviewed_language_matches(match, facts, "fr")
+
+
 @pytest.mark.parametrize(
     "value",
     [

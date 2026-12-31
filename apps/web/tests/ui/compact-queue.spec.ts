@@ -281,6 +281,7 @@ test("opening blocked imports and magazines is read-only on mobile", async ({
             id: "dual",
             work_id: "dual",
             work_title: "Both blocked",
+            can_open_book: true,
             approval_status: "approved",
             specification: { mode: "both" },
             reasons: [{ active: true, label: "Your request", kind: "manual" }],
@@ -288,6 +289,15 @@ test("opening blocked imports and magazines is read-only on mobile", async ({
               slot,
               state: "wanted",
               selection_status: "held",
+              ...(slot === "ebook"
+                ? {
+                    attempt_state: "held",
+                    import_state: "held",
+                    needs_review: true,
+                    review_message:
+                      "No catalog edition of this format matches. Search for the book and add an edition from the file",
+                  }
+                : {}),
               next_action: "search",
             })),
           },
@@ -343,6 +353,17 @@ test("opening blocked imports and magazines is read-only on mobile", async ({
   await expect(rows.filter({ hasText: "Both blocked" })).toHaveCount(2);
   await expect(rows.filter({ hasText: "Sample book" })).toContainText("Ebook");
   const dialog = page.getByRole("dialog", { name: "Needs attention" });
+  await page
+    .getByRole("button", { name: /Needs attention: Both blocked · Ebook/ })
+    .click();
+  await expect(dialog).not.toContainText("Ask an administrator");
+  await expect(
+    dialog.getByRole("link", { name: /Review book details/ }),
+  ).toHaveAttribute("href", "/books/dual?tab=manage");
+  await expect(
+    dialog.getByRole("link", { name: "Find another download" }),
+  ).toHaveAttribute("href", /slot=ebook/);
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await page
     .getByRole("button", { name: /Needs attention: Sample book/ })
     .click();

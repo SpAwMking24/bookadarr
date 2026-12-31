@@ -13588,6 +13588,60 @@
         }
       }
     },
+    "/api/organization/inspections/{inspection_id}/preview/{index}": {
+      "get": {
+        "tags": [
+          "organization"
+        ],
+        "summary": "Preview Download",
+        "operationId": "preview_download_api_organization_inspections__inspection_id__preview__index__get",
+        "parameters": [
+          {
+            "name": "inspection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Inspection Id"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Index"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Revision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/organization/inspections/{inspection_id}/retry": {
       "post": {
         "tags": [
@@ -25240,6 +25294,17 @@
       },
       "DownloadContext": {
         "properties": {
+          "catalog_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Language"
+          },
           "attempt_id": {
             "type": "string",
             "format": "uuid",
@@ -25329,6 +25394,13 @@
             },
             "type": "array",
             "title": "File Conflicts"
+          },
+          "ignored_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ignored Paths"
           }
         },
         "type": "object",
@@ -26410,6 +26482,18 @@
       },
       "FileEditionInput": {
         "properties": {
+          "reviewed_language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Language"
+          },
           "work_id": {
             "type": "string",
             "format": "uuid",
@@ -28004,6 +28088,18 @@
       },
       "GroupSelection": {
         "properties": {
+          "reviewed_language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Language"
+          },
           "group_key": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$",

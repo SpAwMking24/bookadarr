@@ -126,7 +126,9 @@ async def matching_version(db, work, group, facts):
     return None if pending else shared[0]
 
 
-async def attach_file_edition(db, admin, inspection_id, work_id, group_key, grouping_revision):
+async def attach_file_edition(
+    db, admin, inspection_id, work_id, group_key, grouping_revision, *, reviewed_language=None
+):
     from app.importing.planning import assert_admin, owned_inspection
 
     await transaction_lock(db, f"inspection-plan:{inspection_id}")
@@ -154,11 +156,12 @@ async def attach_file_edition(db, admin, inspection_id, work_id, group_key, grou
         raise HTTPException(404, "Book not found")
     if work.metadata_fields.get("identity_rejected"):
         raise HTTPException(409, "Book identity needs review")
-    from app.importing.linked_download import inspection_match
+    from app.importing.linked_download import inspection_match, reviewed_language_matches
 
     request_match = await inspection_match(db, row, group)
     if request_match and request_match.work_id == work.id and request_match.conflicts:
-        raise HTTPException(409, request_match.conflicts[0])
+        if not reviewed_language_matches(request_match, facts, reviewed_language):
+            raise HTTPException(409, request_match.conflicts[0])
     fields = edition_fields(work, group, facts)
     if (
         request_match
@@ -173,7 +176,9 @@ async def attach_file_edition(db, admin, inspection_id, work_id, group_key, grou
     external_id = edition_key(work, group, fields, facts)
     await transaction_lock(db, f"file-edition:{external_id}")
     existing = await matching_version(db, work, group, facts)
-    if existing:
+    if existing and (
+        not reviewed_language or catalog_language(existing.language or "") == reviewed_language
+    ):
         return existing, False
     link = await db.scalar(
         select(ProviderObject).where(

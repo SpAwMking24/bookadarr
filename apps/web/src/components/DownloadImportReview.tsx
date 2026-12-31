@@ -11,6 +11,7 @@ import { ContextLink } from "./NavigationContinuity";
 import { transferSize } from "../pages/DownloadConstraints";
 import BookCover from "./BookCover";
 import BookDialog from "./BookDialog";
+import DownloadPreview from "./DownloadPreview";
 
 type Inspection = components["schemas"]["InspectionView"];
 
@@ -28,6 +29,9 @@ export default function DownloadImportReview({
   const title = split ? download.title.slice(0, colon) : download.title;
   const subtitle = split ? download.title.slice(colon + 2) : null;
   const [showFiles, setShowFiles] = useState(false);
+  const [preview, setPreview] = useState<number | null>(null);
+  const selected =
+    preview === null ? null : inspection.snapshot?.files[preview];
   const cache = useQueryClient();
   const plan = useQuery({
     queryKey: ["frozen-import-plan", inspection.plan_id],
@@ -81,6 +85,7 @@ export default function DownloadImportReview({
     (file) => !ignored.has(file.path),
   );
   const media = files.filter((file) => file.medium);
+  const readable = media.filter((file) => file.state === "inspected");
   const needsDecision =
     (!inspection.plan_id || download.state === "cancelled") &&
     inspection.state === "ready" &&
@@ -139,6 +144,16 @@ export default function DownloadImportReview({
             ? ` · ${media.length} ${media.length === 1 ? "file" : "files"}`
             : ""}
         </span>
+        {needsDecision && readable.length === 1 && (
+          <button
+            className="primary"
+            onClick={() =>
+              setPreview(inspection.snapshot!.files.indexOf(readable[0]))
+            }
+          >
+            Preview file
+          </button>
+        )}
         <button
           className="download-view-files"
           onClick={() => setShowFiles(true)}
@@ -148,6 +163,7 @@ export default function DownloadImportReview({
       </div>
       {needsDecision ? (
         <DownloadMatchReview
+          key={inspection.snapshot?.revision}
           inspection={inspection}
           retry={() => retry.mutate()}
           retrying={retry.isPending}
@@ -196,7 +212,15 @@ export default function DownloadImportReview({
         </div>
       )}
       <Notice error={retry.error || plan.error} />
-      {showFiles && (
+      {selected && (
+        <DownloadPreview
+          url={`/api/organization/inspections/${inspection.id}/preview/${preview}?revision=${inspection.snapshot!.revision}`}
+          path={selected.path}
+          audio={selected.medium === "audio"}
+          close={() => setPreview(null)}
+        />
+      )}
+      {showFiles && !selected && (
         <BookDialog title="Downloaded files" close={() => setShowFiles(false)}>
           <p className="muted">
             Files stay in the download folder while a library copy is added.
@@ -205,6 +229,15 @@ export default function DownloadImportReview({
             {files.map((file) => (
               <li key={file.path}>
                 <span>{file.path}</span>
+                {readable.includes(file) && (
+                  <button
+                    onClick={() =>
+                      setPreview(inspection.snapshot!.files.indexOf(file))
+                    }
+                  >
+                    Preview
+                  </button>
+                )}
                 <p className="muted">
                   {(
                     file.extension ||

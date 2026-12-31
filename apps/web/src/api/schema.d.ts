@@ -4166,6 +4166,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/organization/inspections/{inspection_id}/preview/{index}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Preview Download */
+    get: operations["preview_download_api_organization_inspections__inspection_id__preview__index__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/organization/inspections/{inspection_id}/retry": {
     parameters: {
       query?: never;
@@ -8368,6 +8385,8 @@ export interface components {
     };
     /** DownloadContext */
     DownloadContext: {
+      /** Catalog Language */
+      catalog_language?: string | null;
       /**
        * Attempt Id
        * Format: uuid
@@ -8757,6 +8776,8 @@ export interface components {
     };
     /** FileEditionInput */
     FileEditionInput: {
+      /** Reviewed Language */
+      reviewed_language?: string | null;
       /**
        * Work Id
        * Format: uuid
@@ -9370,6 +9391,8 @@ export interface components {
     };
     /** GroupSelection */
     GroupSelection: {
+      /** Reviewed Language */
+      reviewed_language?: string | null;
       /** Group Key */
       group_key: string;
       /**
@@ -15552,6 +15575,38 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  preview_download_api_organization_inspections__inspection_id__preview__index__get: {
+    parameters: {
+      query: {
+        revision: string;
+      };
+      header?: never;
+      path: {
+        inspection_id: string;
+        index: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   application_release_api_application_release_get: {
     parameters: {
       query?: never;

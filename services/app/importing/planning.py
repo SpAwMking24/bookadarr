@@ -79,6 +79,7 @@ def release_part(group, row):
 
 
 class GroupSelection(StrictModel):
+    reviewed_language: str | None = Field(default=None, max_length=20)
     group_key: str = Field(pattern=r"^[a-f0-9]{64}$")
     work_id: UUID
     version_id: UUID
@@ -164,9 +165,7 @@ def recheck_download(row):
         raise HTTPException(409, "Cannot recheck the completed download") from error
 
     def manifest(snapshot):
-        return sorted(
-            (f["path"], f["identity"]["size"], f["sha256"]) for f in snapshot["files"]
-        )
+        return sorted((f["path"], f["identity"]["size"], f["sha256"]) for f in snapshot["files"])
 
     if fresh.get("source_kind") != old.get("source_kind") or manifest(old) != manifest(fresh):
         raise HTTPException(422, "Downloaded files changed; trying the next release")
@@ -223,11 +222,21 @@ async def freeze_plan(db, admin, inspection_id: UUID, body: FreezeInput, *, rech
             raise HTTPException(422, "Choose a catalog version belonging to the selected book")
         reviewed_group = next(item for item in grouping.groups if item.key == selection.group_key)
         await validate_inspection(db, row.id, version=version, group=reviewed_group)
-        from app.importing.linked_download import inspection_match
+        from app.importing.linked_download import inspection_match, reviewed_language_matches
+        from app.importing.match_evidence import group_evidence, language_key
 
         request_match = await inspection_match(db, row, reviewed_group)
         if request_match and request_match.work_id == work.id and request_match.conflicts:
-            raise HTTPException(409, request_match.conflicts[0])
+            if not (
+                selection.full_content
+                and selection.reviewed_language == language_key(version.language)
+                and reviewed_language_matches(
+                    request_match,
+                    group_evidence(row.snapshot, reviewed_group),
+                    selection.reviewed_language,
+                )
+            ):
+                raise HTTPException(409, request_match.conflicts[0])
         if version.medium != group["medium"]:
             raise HTTPException(422, "Catalog version and inspected medium differ")
         if selection.contained_work_ids:

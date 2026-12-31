@@ -107,6 +107,63 @@ async def start_probe(client, route, key="test-destination"):
     )
 
 
+async def test_review_preview_is_pinned_to_the_inspected_file(client, admin, route):
+    plan = (await client.get(f"/api/organization/plans/{route['plan_id']}")).json()
+    base = f"/api/organization/inspections/{plan['inspection_id']}"
+    snapshot = (await client.get(base)).json()["snapshot"]
+    url = f"{base}/preview/0?revision={snapshot['revision']}"
+    file = route["source"] / "pack/book.epub"
+    response = await client.get(url)
+    assert response.status_code == 200
+    assert response.content == file.read_bytes()
+    assert "no-store" in response.headers["cache-control"]
+    part = await client.get(url, headers={"Range": "bytes=2-11"})
+    assert part.status_code == 206 and part.content == response.content[2:12]
+    assert (await client.get(url + "stale")).status_code == 409
+    assert (await client.get(url.replace("/preview/0", "/preview/-1"))).status_code == 404
+    file.write_bytes(b"replacement")
+    assert (await client.get(url)).status_code == 409
+
+
+async def test_language_only_review_needs_explicit_confirmation_at_both_steps(
+    client, admin, database, route, monkeypatch
+):
+    from app.importing import linked_download
+
+    async with database() as db:
+        work_id = await db.scalar(select(Work.id).where(Work.title == "First Harbor"))
+    match = linked_download.RequestFileMatch(
+        work_id, (), ["The files use a different language"], False
+    )
+
+    async def mismatch(*args):
+        return match
+
+    monkeypatch.setattr(linked_download, "inspection_match", mismatch)
+    plan = (await client.get(f"/api/organization/plans/{route['plan_id']}")).json()
+    base = f"/api/organization/inspections/{plan['inspection_id']}"
+    snapshot = (await client.get(base)).json()["snapshot"]
+    selection = {"work_id": str(work_id), "group_key": snapshot["groups"][0]["key"]}
+    edition = {**selection, "grouping_revision": snapshot["revision"]}
+    assert (await client.post(base + "/editions", json=edition)).status_code == 409
+    edition["reviewed_language"] = "en"
+    response = await client.post(base + "/editions", json=edition)
+    assert response.status_code == 200, response.text
+    selection.update(version_id=response.json()["version_id"], full_content=True)
+    body = {
+        "selections": [selection],
+        "inspection_revision": snapshot["revision"],
+        "profile_revision": (await client.get("/api/organization/settings")).json()["revision"],
+    }
+    assert (await client.post(base + "/plans", json=body)).status_code == 409
+    selection["reviewed_language"] = "en"
+    match.conflicts.append("The files name a different book")
+    assert (await client.post(base + "/plans", json=body)).status_code == 409
+    match.conflicts.pop()
+    response = await client.post(base + "/plans", json=body)
+    assert response.status_code == 201, response.text
+
+
 async def test_real_destination_probe_and_idempotent_dispatch(client, admin, database, route):
     responses = await asyncio.gather(*(start_probe(client, route) for _ in range(3)))
     assert all(response.status_code == 202 for response in responses)

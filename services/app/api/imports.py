@@ -1,9 +1,11 @@
 import asyncio
+import os
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import exists, select
 
@@ -47,6 +49,7 @@ class InspectInput(StrictModel):
 
 
 class FileEditionInput(StrictModel):
+    reviewed_language: str | None = Field(default=None, max_length=20)
     work_id: UUID
     group_key: str = Field(pattern=r"^[a-f0-9]{64}$")
     grouping_revision: str = Field(pattern=r"^[a-f0-9]{64}$")
@@ -61,6 +64,7 @@ class FileEditionView(BaseModel):
 
 
 class DownloadContext(BaseModel):
+    catalog_language: str | None = None
     attempt_id: UUID
     work_id: UUID
     title: str
@@ -274,6 +278,7 @@ async def inspection(inspection_id: UUID, admin: Admin, db: Database):
                 )
                 state, message = current.state, current.message
     value.download = DownloadContext(
+        catalog_language=work.language,
         attempt_id=attempt.id,
         work_id=work.id,
         title=work.title,
@@ -311,6 +316,86 @@ async def inspection(inspection_id: UUID, admin: Admin, db: Database):
     return value
 
 
+@router.get("/inspections/{inspection_id}/preview/{index}", response_class=StreamingResponse)
+async def preview_download(
+    inspection_id: UUID, index: int, revision: str, request: Request, admin: Admin, db: Database
+):
+    from app.api.listen import _range
+    from app.importing.filesystem import beneath, directory, identity, source_scope
+    from app.importing.workflow import source_matches
+
+    row = await owned_inspection(db, admin.id, inspection_id)
+    snapshot = row.snapshot
+    roots = await import_sources(db)
+    if (
+        row.state != "ready"
+        or not snapshot
+        or revision != snapshot["revision"]
+        or not source_matches(row, roots)
+        or row.relative_path != snapshot["relative_path"]
+    ):
+        raise HTTPException(409, "Download changed. Refresh the review.")
+    if not 0 <= index < len(snapshot["files"]):
+        raise HTTPException(404, "File not found")
+    item = snapshot["files"][index]
+    types = {
+        "epub": "application/epub+zip",
+        "pdf": "application/pdf",
+        "cbz": "application/vnd.comicbook+zip",
+        "mp3": "audio/mpeg",
+        "m4a": "audio/mp4",
+        "m4b": "audio/mp4",
+        "flac": "audio/flac",
+        "ogg": "audio/ogg",
+        "opus": "audio/ogg",
+        "aac": "audio/aac",
+        "wav": "audio/wav",
+    }
+    mime = types.get(item["extension"].lower().lstrip("."))
+    if not mime or item["state"] != "inspected" or item["medium"] not in {"ebook", "audio"}:
+        raise HTTPException(422, "This file cannot be previewed")
+    size = item["identity"]["size"]
+    partial = _range(request.headers.get("range"), size)
+    start, end = partial or (0, size - 1)
+    try:
+        with (
+            directory(roots[row.source_key]) as root,
+            source_scope(
+                root, row.relative_path, snapshot.get("source_kind", "directory")
+            ) as folder,
+            beneath(folder, item["path"]) as fd,
+        ):
+            if identity(os.fstat(fd)) != item["identity"]:
+                raise HTTPException(409, "File changed. Refresh the review.")
+            stream = os.fdopen(os.dup(fd), "rb")
+    except (ValueError, OSError) as exc:
+        raise HTTPException(409, "The inspected file is no longer available") from exc
+
+    async def chunks():
+        with stream:
+            stream.seek(start)
+            remaining = end - start + 1
+            while remaining:
+                data = await asyncio.to_thread(stream.read, min(remaining, 256 * 1024))
+                if not data:
+                    break
+                remaining -= len(data)
+                yield data
+
+    headers = {
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": "attachment",
+        "Accept-Ranges": "bytes",
+        "Content-Length": str(end - start + 1),
+    }
+    if partial:
+        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+    return StreamingResponse(
+        chunks(), status_code=206 if partial else 200, media_type=mime, headers=headers
+    )
+
+
 @router.post("/inspections/{inspection_id}/retry", response_model=InspectionView, status_code=202)
 async def retry_download_import(inspection_id: UUID, admin: Admin, db: Database):
     row = await owned_inspection(db, admin.id, inspection_id)
@@ -337,7 +422,13 @@ async def create_file_edition(
     inspection_id: UUID, body: FileEditionInput, admin: Admin, db: Database
 ):
     version, created = await attach_file_edition(
-        db, admin, inspection_id, body.work_id, body.group_key, body.grouping_revision
+        db,
+        admin,
+        inspection_id,
+        body.work_id,
+        body.group_key,
+        body.grouping_revision,
+        reviewed_language=body.reviewed_language,
     )
     await db.commit()
     return FileEditionView(

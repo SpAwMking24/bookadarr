@@ -682,7 +682,7 @@ function targetPlan(
       ? `${label} · ${mediumLabel(target.slot)}`
       : label;
   const reviewable =
-    target.needs_review &&
+    (target.needs_review || target.import_state === "held") &&
     ((target.can_claim && !!target.attempt_id && !!target.review_revision) ||
       (admin && !!target.inspection_id));
   let primary: RowAction | undefined;
@@ -693,6 +693,19 @@ function targetPlan(
       name: qualify("Review"),
       icon: ClipboardCheck,
       onSelect: open,
+    };
+  else if (
+    admin &&
+    request.can_open_book &&
+    (target.needs_review || target.import_state === "held") &&
+    !target.can_repair
+  )
+    primary = {
+      key: "inspect-book-" + target.slot,
+      label: "Review book details",
+      name: qualify("Review book details"),
+      icon: ClipboardCheck,
+      href: "/books/" + request.work_id + "?tab=manage",
     };
   else if (
     !target.needs_review &&
@@ -743,12 +756,20 @@ function blocker(target: Target, plan: TargetPlan, admin: boolean) {
   if (target.needs_review || target.import_state === "held")
     return {
       reason:
-        target.review_message ||
+        (/^No catalog edition of this format matches/i.test(reason || "")
+          ? "No matching edition was found for this download."
+          : target.review_message) ||
         target.message ||
         "The downloaded files need checking before import.",
       next: plan.reviewable
         ? "Select Review to check the files against this book before importing."
-        : "Ask an administrator to review the downloaded files before import.",
+        : admin
+          ? target.can_repair
+            ? "Check the download connection before continuing."
+            : plan.primary?.href
+              ? "File review is unavailable for this attempt. Check the book details or find another download."
+              : "File review is unavailable for this attempt. Check the request and its library access."
+          : "Ask an administrator to review the downloaded files before import.",
     };
   if (target.can_repair && target.attempt_id)
     return {
@@ -1126,11 +1147,31 @@ function RequestCard({
                               : "Download clients"}
                           </ContextLink>
                         ) : plan.primary?.href ? (
-                          <ActionButton
-                            action={plan.primary}
-                            busy={busy}
-                            primary
-                          />
+                          <>
+                            {admin &&
+                              request.can_open_book &&
+                              (target.needs_review ||
+                                target.import_state === "held") && (
+                                <ContextLink
+                                  className="control-action"
+                                  to={
+                                    "/books/" +
+                                    request.work_id +
+                                    "?tab=sources&request=" +
+                                    request.id +
+                                    "&slot=" +
+                                    target.slot
+                                  }
+                                >
+                                  Find another download
+                                </ContextLink>
+                              )}
+                            <ActionButton
+                              action={plan.primary}
+                              busy={busy}
+                              primary
+                            />
+                          </>
                         ) : null
                       }
                     </DownloadAttention>

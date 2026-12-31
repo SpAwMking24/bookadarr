@@ -9,6 +9,15 @@ import { randomUUID } from "../randomUUID";
 type Inspection = components["schemas"]["InspectionView"];
 type Plan = components["schemas"]["FrozenPlanView"];
 
+function languageName(code?: string | null) {
+  if (!code) return "Unknown";
+  try {
+    return new Intl.DisplayNames(["en"], { type: "language" }).of(code) || code;
+  } catch {
+    return code;
+  }
+}
+
 /** A saved download needs a decision about its files, not another catalog workflow. */
 export default function DownloadMatchReview({
   inspection,
@@ -91,14 +100,23 @@ export default function DownloadMatchReview({
           !match?.evidence.authors?.length
         ),
     ) || [];
+  const language = match?.evidence.languages?.[0];
+  const languageOnly =
+    !!language &&
+    match?.evidence.languages?.length === 1 &&
+    issues.length === 1 &&
+    issues[0] === "The files use a different language" &&
+    conflicts.every((reason) => reason === "Language differs") &&
+    !inspection.snapshot?.files.some(
+      (file) => file.state === "held" && file.medium,
+    );
   const blocked =
     !group ||
     group.medium !== download.medium ||
     !match ||
     match.truncated ||
     (identified.length > 1 && !edition) ||
-    conflicts.length > 0 ||
-    issues.length > 0 ||
+    (!languageOnly && (conflicts.length > 0 || issues.length > 0)) ||
     match.candidates.some(
       (item) => item.identifier_match && item.work_id !== download.work_id,
     );
@@ -133,7 +151,10 @@ export default function DownloadMatchReview({
     download.can_retry;
   // The "Continue automatically" prompt never waits for a click: re-check once
   // unless the user genuinely has to choose between catalogue editions.
-  const autoContinue = (multipleGroups || download.can_retry) && !choosing;
+  const autoContinue =
+    (multipleGroups || download.can_retry) &&
+    !choosing &&
+    !download.file_conflicts?.length;
   useEffect(() => {
     // At most once per download for the whole browser session, so a failing
     // re-check can never loop.
@@ -185,7 +206,7 @@ export default function DownloadMatchReview({
         if (!data || !group || !destination || blocked || !complete)
           throw new Error("Refresh the review before importing.");
         const version =
-          candidate?.version_id ||
+          (!languageOnly && candidate?.version_id) ||
           result(
             await api.POST(
               "/api/organization/inspections/{inspection_id}/editions",
@@ -193,6 +214,7 @@ export default function DownloadMatchReview({
                 params: { path: { inspection_id: inspection.id } },
                 body: {
                   work_id: download.work_id,
+                  ...(languageOnly ? { reviewed_language: language } : {}),
                   group_key: group.key,
                   grouping_revision: data.grouping.revision,
                 },
@@ -216,8 +238,9 @@ export default function DownloadMatchReview({
                     work_id: download.work_id,
                     version_id: version,
                     full_content: true,
+                    ...(languageOnly ? { reviewed_language: language } : {}),
                     contents_confirmed: false,
-                    ...(match?.status === "matched"
+                    ...(!languageOnly && match?.status === "matched"
                       ? { match_revision: match.revision }
                       : {}),
                   },
@@ -359,7 +382,7 @@ export default function DownloadMatchReview({
               </Link>
             </div>
           </>
-        ) : download.can_retry && !reviewingFiles ? (
+        ) : download.can_retry && !reviewingFiles && !languageOnly ? (
           <>
             <h3>Finish checking the download</h3>
             <p role="status">
@@ -377,12 +400,26 @@ export default function DownloadMatchReview({
           </>
         ) : (
           <>
-            <h3>Do these files contain the whole book?</h3>
+            <h3>
+              {languageOnly
+                ? "The file language differs"
+                : "Do these files contain the whole book?"}
+            </h3>
             <p>
-              Automatic checks could not tell whether every chapter is here.
-              Check the file list, then confirm.
+              {languageOnly
+                ? "Preview the download to check the language and contents before importing."
+                : "Automatic checks could not tell whether every chapter is here. Check the file list, then confirm."}
             </p>
             <dl className="import-evidence">
+              {languageOnly && (
+                <div>
+                  <dt>Language</dt>
+                  <dd>
+                    File: {languageName(language)} · Catalogue:{" "}
+                    {languageName(download.catalog_language)}
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt>Files</dt>
                 <dd>
@@ -394,7 +431,7 @@ export default function DownloadMatchReview({
               <div>
                 <dt>Edition</dt>
                 <dd>
-                  {candidate
+                  {candidate && !languageOnly
                     ? candidate.version_title || candidate.title
                     : "Taken from the files"}
                 </dd>
@@ -413,7 +450,11 @@ export default function DownloadMatchReview({
                 disabled={confirm.isPending || !!prepared.current}
                 onChange={(event) => setComplete(event.target.checked)}
               />
-              <span>These files contain the complete book</span>
+              <span>
+                {languageOnly
+                  ? `This is the complete book. Accept the file tagged ${languageName(language)}.`
+                  : "These files contain the complete book"}
+              </span>
             </label>
             {needsDestination && (
               <label className="download-destination">
@@ -448,7 +489,9 @@ export default function DownloadMatchReview({
                   ? "Adding to library…"
                   : prepared.current
                     ? "Retry import"
-                    : "Add to library"}
+                    : languageOnly
+                      ? "Import anyway"
+                      : "Add to library"}
               </button>
               <Link to={`/books/${download.work_id}?tab=sources`}>
                 Find another download

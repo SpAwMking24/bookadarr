@@ -14,6 +14,8 @@ from app.domain.catalog_titles import display_title
 from app.domain.identity import normalized
 from app.domain.release_profiles import indexer_title_authors, release_names_book
 from app.domain.series_identity import (
+    position_key,
+    series_name,
     title_is_series_name,
     title_outside_series_note,
     title_outside_series_prefix,
@@ -95,6 +97,34 @@ def _filename_agrees(file_paths, work) -> bool:
     return False
 
 
+def named_ebook(work, release, facts, file_paths):
+    """Use a complete title and credit even when the file has no catalog edition."""
+    if release.get("medium") != "ebook" or len(file_paths) != 1 or facts.issues:
+        return False
+    title = exact_title_key(work.title)
+    if (
+        not title
+        or not work.authors
+        or not file_paths[0].lower().endswith((".epub", ".pdf", ".cbz"))
+    ):
+        return False
+    names = {exact_title_key(name) for name in work.authors if name}
+    credited = {f"{title} {name}" for name in names} | {f"{name} {title}" for name in names}
+    listed = exact_title_key(release.get("title") or "")
+    while listed.split() and listed.split()[-1] in {"epub", "pdf", "cbz", "ebook"}:
+        listed = listed.rpartition(" ")[0]
+    stem = exact_title_key(PurePosixPath(file_paths[0]).stem)
+    # Do not use substring matches: "Study guide", sequels and packs are not the book.
+    if listed not in credited | {title}:
+        return False
+    if facts.titles and any(exact_title_key(value) != title for value in facts.titles):
+        return False
+    authors = {normalized(name) for name in work.authors}
+    if facts.authors and any(not set(credit) <= authors for credit in facts.authors):
+        return False
+    return (listed in credited and (stem == title or bool(facts.titles))) or stem in credited
+
+
 def agrees_with_request(
     work, release, facts, *, series=(), verified_titles=(), file_paths=(), edition_language=None
 ):
@@ -138,7 +168,7 @@ def agrees_with_request(
     # Proxied releases with an exact catalog author/title pair can identify an
     # otherwise untagged download. The caller has verified the complete manifest.
     # ABB series/credit forms still need independent file corroboration.
-    credited_release = (
+    credited_release = named_ebook(work, release, facts, file_paths) or (
         credited_source
         and (file_corroborated or release.get("source") == "prowlarr")
         and bool(
@@ -193,6 +223,16 @@ class RequestFileMatch:
     edition_language: str | None = None
 
 
+def reviewed_language_matches(match, facts, language):
+    """Only a single explicitly acknowledged language may differ in a manual review."""
+    return bool(
+        language
+        and match.conflicts == ["The files use a different language"]
+        and facts.languages == [language]
+        and not facts.issues
+    )
+
+
 def merged_ebook_language(work, frozen, group, facts):
     """A merged work's default language need not describe this particular edition."""
     from app.domain.acquisition import language_accepts
@@ -235,6 +275,56 @@ def merged_ebook_language(work, frozen, group, facts):
     return observed
 
 
+def transfer_series_titles(work, frozen, group, facts, series):
+    """Corroborate a numbered album suffix against the saved single-book folder."""
+    rule = frozen.get("requirements") or {}
+    if (
+        group.medium != "audio"
+        or rule.get("medium") != "audio"
+        or rule.get("version_id")
+        or frozen.get("collection_review")
+        or frozen.get("selected_paths")
+        or len(facts.titles) != 1
+        or facts.issues
+        or not work.authors
+        or work.metadata_fields.get("identity_rejected")
+    ):
+        return ()
+    folder = (frozen.get("descriptor") or {}).get("name") or ""
+    parts = re.split(r"\s+[-–—]\s+", folder.strip(), maxsplit=2)
+    if len(parts) != 3:
+        return ()
+    author, label, title = parts
+    if exact_title_key(author) not in {exact_title_key(name) for name in work.authors}:
+        return ()
+    title = re.sub(r"\s+\(\d{4}\)$", "", title)
+    if not work.title or exact_title_key(title) != exact_title_key(work.title):
+        return ()
+    numbered = re.fullmatch(r"(.+?)\s+#?(\d{1,4})", label)
+    if not numbered:
+        return ()
+    name, number = series_name(numbered[1]), position_key(numbered[2])
+    if not name or not number:
+        return ()
+    # Missing metadata is not a contradiction. Never replace a known series or number.
+    if series:
+        known = [s for s in series if series_name(s.get("name", "")) == name]
+        if not known or any(
+            s.get("position") and position_key(s["position"]) != number for s in known
+        ):
+            return ()
+    base, _, note = facts.titles[0].rpartition(":")
+    suffix = re.fullmatch(r"\s*(.+?),\s*(?:book|volume|vol\.?)\s+#?(\d{1,4})", note, re.I)
+    if (
+        not suffix
+        or exact_title_key(base) != exact_title_key(work.title)
+        or series_name(suffix[1]) != name
+        or position_key(suffix[2]) != number
+    ):
+        return ()
+    return tuple(facts.titles)
+
+
 async def file_match(db, work, selection, inspection, group):
     """One request-scoped decision for automatic import, candidates and review."""
     facts = group_evidence(inspection.snapshot, group)
@@ -252,7 +342,9 @@ async def file_match(db, work, selection, inspection, group):
     if len(titles) != len(facts.titles):
         from app.importing.series_identity import corroborated_titles
 
-        titles = await corroborated_titles(
+        titles = transfer_series_titles(
+            work, selection.frozen, group, facts, catalog["series"]
+        ) or await corroborated_titles(
             db, work, selection, inspection, group, facts, catalog["series"]
         )
     edition_language = merged_ebook_language(work, selection.frozen, group, facts)

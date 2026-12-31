@@ -36,6 +36,7 @@ export default function DownloadAttention({
           <p className="confirmation-title">{title}</p>
           <p>
             <strong>What happened</strong>
+            <br />
             {plainSource(reason).replace(
               /\b(prowlarr|qbittorrent)\b/gi,
               "the download service",
@@ -43,6 +44,7 @@ export default function DownloadAttention({
           </p>
           <p>
             <strong>What to do</strong>
+            <br />
             {next}
           </p>
           <div className="actions">

@@ -595,6 +595,7 @@ async def plan_ready(db, row, selection, inspection, approver, destination, curr
         }
     choices, held, unresolved, skipped = [], [], [], []
     release_rejection = False
+    needs_file_review = False
     covered_by_existing = set()
     requested_works = [await canonical_work(db, work_id) for work_id in works]
     requested_titles = [work.title for work in requested_works]
@@ -673,30 +674,46 @@ async def plan_ready(db, row, selection, inspection, approver, destination, curr
             reason = reason or match.message
             if not reason or reason == match.message:
                 titles = match.evidence.titles or []
-                requested = [(await canonical_work(db, work_id)).title for work_id in works]
-                # Files that name a different book are the wrong release: try the next one.
+                # A verified series annotation is not a wrong-book rejection.
                 if (
                     not continuation
                     and len(members) == 1
                     and titles
-                    and requested
+                    and requested_works
                     and not any(
                         compatible_title(title, expected)
                         for title in titles
-                        for expected in requested
+                        for expected in requested_titles
                     )
                 ):
-                    release_rejection = True
-                    reason = f"File title “{titles[0]}” does not match the requested book"
-                # Nothing in the catalogue fits these files at all: also the wrong release.
-                elif (
+                    from app.importing.linked_download import file_match
+
+                    decision = await file_match(
+                        db, requested_works[0], selection, inspection, group
+                    )
+                    if not decision.titles:
+                        release_rejection = True
+                        reason = f"File title “{titles[0]}” does not match the requested book"
+                if (
                     not continuation
                     and len(members) == 1
+                    and len(groups) == 1
+                    and group.medium == selection.frozen["requirements"]["medium"]
+                    and not selection.frozen.get("collection_review")
                     and match.status == "unmatched"
                     and not match.candidates
                     and not match.truncated
+                    and not release_rejection
                 ):
-                    release_rejection = True
+                    from app.importing.linked_download import file_match
+
+                    review = await file_match(db, requested_works[0], selection, inspection, group)
+                    reason = next(iter(review.conflicts), None) or (
+                        "The file could not be verified against the requested edition."
+                    )
+                    needs_file_review = not review.conflicts or review.conflicts == [
+                        "The files use a different language"
+                    ]
         elif candidate.work_id not in works:
             release_rejection = True
             reason = "Additional collection titles need an authorized acquisition scope"
@@ -805,10 +822,9 @@ async def plan_ready(db, row, selection, inspection, approver, destination, curr
         )
         return
     if not choices:
-        # Whenever a completed single-book download cannot be automatically imported
-        # (wrong book, corrupt/encrypted file, incomplete, ambiguous, or missing files),
-        # reject it so Bookadarr automatically moves on to the next candidate release.
-        if not continuation:
+        # Preserve review access for a sound file missing edition evidence.
+        # Reject bad releases so automatic replacement can continue.
+        if not continuation and not needs_file_review:
             release_rejection = True
         if release_rejection:
             row.evidence = {**row.evidence, "release_rejection": True}

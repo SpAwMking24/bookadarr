@@ -1,5 +1,7 @@
 import { expect, test } from "../fixtures";
 
+test.use({ serviceWorkers: "block" });
+
 test("unreadable ebooks explain the file failure and offer reinspection", async ({
   page,
 }) => {
@@ -68,6 +70,10 @@ test("unreadable ebooks explain the file failure and offer reinspection", async 
       data = [];
     return route.fulfill({ json: data });
   });
+  // This review is still blocked after the automatic check for this session.
+  await page.addInitScript(() =>
+    sessionStorage.setItem("bookadarr-auto-retry:unreadable", "1"),
+  );
   await page.goto("/organization/inspections?inspection=unreadable");
   await expect(page.getByRole("heading", { name: "The Harbor" })).toBeVisible();
   await expect(
@@ -76,12 +82,10 @@ test("unreadable ebooks explain the file failure and offer reinspection", async 
   await expect(
     page.getByText(/These files may contain several books/),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "View files" }).click();
-  const files = page.getByRole("dialog", { name: "Downloaded files" });
+  const files = page.getByRole("list", { name: "Downloaded files" });
   await expect(files).toContainText("Needs attention");
   await expect(files).toContainText("Invalid media metadata");
   await expect(files).not.toContainText("Extra file");
-  await files.getByRole("button", { name: "Close downloaded files" }).click();
   await page.getByRole("button", { name: "Check files again" }).click();
   await expect.poll(() => retried).toBe(true);
   await expect(

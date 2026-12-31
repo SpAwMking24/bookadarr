@@ -957,6 +957,7 @@ function RequestCard({
     : request.description;
   const [withdrawReason, setWithdrawReason] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [guided, setGuided] = useState<string | null>(null);
   const withdrawals: RowAction[] =
     request.can_withdraw &&
     request.targets.some((target) => target.state !== "satisfied")
@@ -990,7 +991,10 @@ function RequestCard({
           canManage,
           admin,
           onTransfer,
-          () => setExpanded(isExpanded ? null : target.slot),
+          () =>
+            rowState(request, target) === "Needs attention"
+              ? setGuided(target.slot)
+              : setExpanded(isExpanded ? null : target.slot),
         );
         const more = [
           ...plan.more,
@@ -1121,21 +1125,18 @@ function RequestCard({
                       title={`${request.work_title} · ${mediumLabel(target.slot)}`}
                       reason={attention.reason}
                       next={attention.next}
-                    >
-                      {(close) =>
+                      key={target.attempt_id || target.slot}
+                      active={guided === target.slot}
+                      onOpen={() => setGuided(target.slot)}
+                      onClose={() => setGuided(null)}
+                      review={
                         plan.reviewable ? (
-                          <button
-                            type="button"
-                            className="primary"
-                            disabled={busy}
-                            onClick={() => {
-                              close();
-                              setExpanded(target.slot);
-                            }}
-                          >
-                            Review
-                          </button>
-                        ) : target.can_repair && target.attempt_id ? (
+                          <RequestReview target={target} onSettled={refresh} />
+                        ) : undefined
+                      }
+                    >
+                      {() =>
+                        target.can_repair && target.attempt_id ? (
                           <DownloadRepair attemptId={target.attempt_id} />
                         ) : attention.settings ? (
                           <ContextLink

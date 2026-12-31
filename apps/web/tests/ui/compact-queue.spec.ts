@@ -238,6 +238,7 @@ test("filters show matching previews before slow detail responses", async ({
     "No matching audiobook release was found.",
   );
   await expect(dialog).toContainText("choose a matching release");
+  await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(
     dialog.getByRole("link", { name: "Manual selection" }),
   ).toHaveAttribute("href", /request=review&slot=audio/);
@@ -357,12 +358,14 @@ test("opening blocked imports and magazines is read-only on mobile", async ({
     .getByRole("button", { name: /Needs attention: Both blocked · Ebook/ })
     .click();
   await expect(dialog).not.toContainText("Ask an administrator");
+  await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(
     dialog.getByRole("link", { name: /Review book details/ }),
   ).toHaveAttribute("href", "/books/dual?tab=manage");
   await expect(
     dialog.getByRole("link", { name: "Find another download" }),
   ).toHaveAttribute("href", /slot=ebook/);
+  await dialog.getByRole("button", { name: "Back", exact: true }).click();
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await page
     .getByRole("button", { name: /Needs attention: Sample book/ })
@@ -376,6 +379,7 @@ test("opening blocked imports and magazines is read-only on mobile", async ({
     .getByRole("button", { name: /Needs attention: Sample magazine/ })
     .click();
   await expect(dialog).toContainText("Source unavailable");
+  await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(
     dialog.getByRole("link", { name: "Download sources" }),
   ).toHaveAttribute("href", "/settings#sources");

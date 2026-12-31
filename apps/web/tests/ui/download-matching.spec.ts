@@ -107,9 +107,36 @@ for (const scenario of [
       else if (path === "/api/setup/onboarding") data = { status: "completed" };
       else if (path === "/api/requests")
         data = {
-          items: [{ targets: [{ inspection_id: "next-download" }] }],
+          items:
+            scenario === "language"
+              ? [
+                  {
+                    id: "review",
+                    work_id: "book",
+                    work_title: title,
+                    approval_status: "approved",
+                    specification: { mode: "ebook" },
+                    reasons: [
+                      { active: true, label: "Your request", kind: "manual" },
+                    ],
+                    targets: [
+                      {
+                        slot: "ebook",
+                        state: "wanted",
+                        attempt_state: "complete",
+                        attempt_id: "attempt",
+                        needs_review: true,
+                        inspection_id: "download",
+                        review_message: "The files use a different language",
+                      },
+                    ],
+                  },
+                ]
+              : [{ targets: [{ inspection_id: "next-download" }] }],
           total: 1,
         };
+      else if (path === "/api/requests/counts") data = { active: 1, review: 1 };
+      else if (path === "/api/magazines/downloads") data = [];
       else if (path === "/api/organization/inspections/download")
         data = {
           id: "download",
@@ -281,7 +308,15 @@ for (const scenario of [
         data = [];
       await route.fulfill({ json: data });
     });
-    await page.goto("/organization/inspections?inspection=download");
+    if (scenario === "language") {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto("/requests");
+      await page.getByRole("button", { name: /Needs attention: / }).click();
+      const guide = page.getByRole("dialog", { name: "Needs attention" });
+      await expect(guide).toContainText("Step 1 of 3");
+      await guide.getByRole("button", { name: "Review", exact: true }).click();
+      await expect(guide).toContainText("Step 2 of 3");
+    } else await page.goto("/organization/inspections?inspection=download");
     const review = page.getByRole("region", {
       name: "Download next step",
     });
@@ -309,13 +344,27 @@ for (const scenario of [
     if (scenario === "language") {
       await expect(review).toContainText("File: French · Catalogue: English");
       const accept = review.getByRole("button", { name: "Import anyway" });
-      await expect(accept).toBeDisabled();
+      await expect(accept).toHaveCount(0);
       await page.getByRole("button", { name: "Preview file" }).click();
       const dialog = page.getByRole("dialog", { name: "File preview" });
       await expect(
         dialog.getByRole("button", { name: "Next page" }),
       ).toBeVisible();
       await dialog.getByRole("button", { name: "Back to review" }).click();
+      const guide = page.getByRole("dialog", { name: "Needs attention" });
+      const proceed = review.getByRole("button", {
+        name: "Continue to confirmation",
+      });
+      await proceed.click();
+      await expect(guide).toContainText("Step 3 of 3");
+      await expect(accept).toBeDisabled();
+      await review.getByRole("checkbox").check();
+      await review.getByRole("button", { name: "Back to review" }).click();
+      await proceed.click();
+      await expect(accept).toBeDisabled();
+      expect(
+        await guide.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
       expect(automaticRetries + editions + plans + submissions.length).toBe(0);
       await review.getByRole("checkbox").check();
       await accept.click();
@@ -404,16 +453,23 @@ for (const scenario of [
       path: testInfo.outputPath("download-review-mobile.png"),
       fullPage: true,
     });
-    await page.getByRole("button", { name: "View files", exact: true }).click();
+    await expect(page.getByRole("button", { name: "View files" })).toHaveCount(
+      0,
+    );
     await expect(
-      page
-        .getByRole("dialog", { name: "Downloaded files" })
-        .getByText(files[0], { exact: true }),
-    ).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(
-      page.getByRole("button", { name: "View files", exact: true }),
-    ).toBeFocused();
+      review.locator("dt").filter({ hasText: /^(Files|Library folder)$/ }),
+    ).toHaveCount(0);
+    if (files.length > 1) {
+      const list = page.getByRole("list", { name: "Downloaded files" });
+      await expect(list.getByText(files[0], { exact: true })).toBeVisible();
+      await expect(list.getByRole("button", { name: "Preview" })).toHaveCount(
+        files.length,
+      );
+    } else {
+      await expect(
+        page.getByRole("button", { name: "Preview file" }),
+      ).toBeVisible();
+    }
     await review.getByLabel("These files contain the complete book").check();
     await review.getByRole("button", { name: "Add to library" }).click();
     if (scenario === "retry") {

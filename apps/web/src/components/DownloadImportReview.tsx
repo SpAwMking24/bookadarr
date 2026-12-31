@@ -10,7 +10,6 @@ import DownloadMatchReview from "./DownloadMatchReview";
 import { ContextLink } from "./NavigationContinuity";
 import { transferSize } from "../pages/DownloadConstraints";
 import BookCover from "./BookCover";
-import BookDialog from "./BookDialog";
 import DownloadPreview from "./DownloadPreview";
 
 type Inspection = components["schemas"]["InspectionView"];
@@ -28,7 +27,6 @@ export default function DownloadImportReview({
   const split = download.title.length > 80 && colon > 5 && colon < 90;
   const title = split ? download.title.slice(0, colon) : download.title;
   const subtitle = split ? download.title.slice(colon + 2) : null;
-  const [showFiles, setShowFiles] = useState(false);
   const [preview, setPreview] = useState<number | null>(null);
   const selected =
     preview === null ? null : inspection.snapshot?.files[preview];
@@ -154,12 +152,6 @@ export default function DownloadImportReview({
             Preview file
           </button>
         )}
-        <button
-          className="download-view-files"
-          onClick={() => setShowFiles(true)}
-        >
-          View files
-        </button>
       </div>
       {needsDecision ? (
         <DownloadMatchReview
@@ -220,13 +212,14 @@ export default function DownloadImportReview({
           close={() => setPreview(null)}
         />
       )}
-      {showFiles && !selected && (
-        <BookDialog title="Downloaded files" close={() => setShowFiles(false)}>
-          <p className="muted">
-            Files stay in the download folder while a library copy is added.
-          </p>
-          <ul className="download-file-list">
-            {files.map((file) => (
+      {(readable.length > 1 || files.some((file) => file.reason)) && (
+        <ul className="download-file-list" aria-label="Downloaded files">
+          {files
+            .filter(
+              (file) =>
+                file.reason || (readable.length > 1 && readable.includes(file)),
+            )
+            .map((file) => (
               <li key={file.path}>
                 <span>{file.path}</span>
                 {readable.includes(file) && (
@@ -277,8 +270,7 @@ export default function DownloadImportReview({
                 )}
               </li>
             ))}
-          </ul>
-        </BookDialog>
+        </ul>
       )}
     </section>
   );

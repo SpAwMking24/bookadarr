@@ -473,7 +473,7 @@ function Shell({ auth }: { auth: Auth }) {
           <div className="brand-row">
             <NavLink to="/" className="brand" aria-label="Bookadarr home">
               <img
-                src="/assets/bookadarr-mark.png?v=4"
+                src="/assets/bookadarr-sidebar.svg"
                 width="40"
                 height="40"
                 alt=""

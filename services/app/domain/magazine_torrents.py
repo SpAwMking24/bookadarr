@@ -58,11 +58,11 @@ def issue_key(name, title):
     if number and int(number[1]):
         return int(number[1]), f"Issue {int(number[1])}"
     tail = re.sub(r"^(?:issue|no) \d+ ", "", tail)
-    numeric = re.fullmatch(r"(20\d\d) (\d\d?)(?: (\d\d?))?", tail)
+    numeric = re.fullmatch(r"((?:19|20)\d\d) (\d\d?)(?: (\d\d?))?", tail)
     if numeric:
         year, month, day = numeric.groups()
     else:
-        match = re.fullmatch(r"(?:(\d\d?) )?([a-z]+)(?: (\d\d?))? (20\d\d)", tail)
+        match = re.fullmatch(r"(?:(\d\d?) )?([a-z]+)(?: (\d\d?))? ((?:19|20)\d\d)", tail)
         if not match or (match[1] and match[3]):
             return None
         day, year = match[1] or match[3], match[4]
@@ -380,11 +380,14 @@ async def alternative_issue(uid, lease, actor, name, wanted):
     async with session_factory()() as db:
         await active(db, uid, lease)
         await check_actor(db, actor, admin=True)
-    if name in magazines.ARCHIVES or name in magazines.COMICS:
+    if name in magazines.ARCHIVES:
         try:
             listing = await asyncio.to_thread(magazines.archive, name, fresh_only=True)
             issue = next((i for i in listing if i["title"] == wanted), None)
-            if issue:
+            if issue and issue.get("pdf"):
+                async with session_factory()() as db:
+                    await active(db, uid, lease)
+                    await check_actor(db, actor, admin=True)
                 await asyncio.to_thread(magazines.save_issue, name, issue)
                 return True
         except HTTPException as exc:
@@ -396,16 +399,40 @@ async def alternative_issue(uid, lease, actor, name, wanted):
     rows = await catalog.snapshot(
         "back:archive:" + phrase.casefold(), lambda: catalog.archive_issues(phrase)
     )
+    if not wanted:
+        # One-off "latest" requests must never silently accept a historical scan.
+        # Only consider an explicit recent issue date in the publication title.
+        recent = []
+        today = datetime.now(UTC).date()
+        for row in rows:
+            key = issue_key(name, row["title"])
+            if not key or key[0] < 1000000:
+                continue
+            issued = datetime.strptime(str(key[0]), "%Y%m%d").date()
+            if today - timedelta(days=62) <= issued <= today:
+                recent.append((key, row))
+        if not recent:
+            return False
+        newest = max(key for key, _ in recent)
+        wanted = newest[1]
+        rows = [row for key, row in recent if key == newest]
     seen = set()
     for row in rows:
         match = catalog.back_issue(name, row)
         if not match:
             continue
         entry = match[1]
-        if entry["title"].casefold() != wanted.casefold() and not (
-            entry["date"] == wanted
-            and "Issue " not in entry["title"]
-            and re.fullmatch(r"\d{4}-\d{2}(?:-\d{2})?", wanted)
+        exact = issue_key(name, row["title"])
+        if exact and exact[1] != wanted:
+            continue
+        if (
+            not exact
+            and entry["title"].casefold() != wanted.casefold()
+            and not (
+                entry["date"] == wanted
+                and "Issue " not in entry["title"]
+                and re.fullmatch(r"\d{4}-\d{2}(?:-\d{2})?", wanted)
+            )
         ):
             continue
         link = re.fullmatch(r"https://archive\.org/details/(\w[\w.-]{0,155})", entry["url"], re.A)
@@ -467,12 +494,37 @@ async def advance(uid, lease, name, cursor, route):
             if not row or (row.torrent or {}).get("pending"):
                 raise
         missing, result = exc, None
-    if wanted and (
-        not missing or isinstance(missing, HTTPException) and missing.status_code in {404, 409}
-    ):
-        if await alternative_issue(uid, lease, actor, name, wanted):
-            return "Saved · " + wanted, cursor, 0
-    fallback = await magazine_soulseek.start(uid, lease, name, cursor, route, actor)
+    # Independent sources do not share the indexer's cooldown. Each source
+    # still checks its own limits before doing any work.
+    if wanted or route.get("mode") == "once":
+        saved = await alternative_issue(uid, lease, actor, name, wanted)
+        if saved:
+            return "Saved · " + (wanted or "Latest issue"), cursor, 0
+    try:
+        fallback = await magazine_soulseek.start(uid, lease, name, cursor, route, actor)
+    except AdapterError as exc:
+        if exc.kind in {FailureKind.RATE_LIMIT, FailureKind.TIMEOUT, FailureKind.UNAVAILABLE}:
+            route["_independent_pause"] = True
+            busy = AdapterError(
+                exc.kind,
+                "A magazine source is busy. Bookadarr will try again.",
+                retry_after=exc.retry_after,
+            )
+            busy.resume_at = exc.resume_at
+            raise busy from exc
+        raise
+    except HTTPException as exc:
+        if (
+            exc.status_code == 404
+            and missing
+            and (
+                isinstance(missing, AdapterError)
+                or isinstance(missing, HTTPException)
+                and missing.status_code == 429
+            )
+        ):
+            raise missing from exc
+        raise
     if fallback:
         return fallback
     if missing:
@@ -790,7 +842,11 @@ async def refresh_torrents():
                         continue
                 row.torrent = updated
                 row.last_issue = number
-            elif not paused and row.torrent.get("queue") and not row.torrent.get("pending"):
+            elif (
+                (not paused or route.get("_independent_pause"))
+                and row.torrent.get("queue")
+                and not row.torrent.get("pending")
+            ):
                 # An issue nobody has must not hold up the ones queued behind it.
                 queued = [*row.torrent["queue"]]
                 if row.torrent.get("wanted"):
@@ -806,7 +862,7 @@ async def refresh_torrents():
             elif paused:
                 # Keep the same issue and any existing transfer identity. A pause
                 # isn't a miss, and the ordinary error delay shouldn't apply.
-                resume = await background_pause()
+                resume = None if route.get("_independent_pause") else await background_pause()
                 row.next_check = max(
                     resume or row.checked_at,
                     row.checked_at + timedelta(seconds=max(15, retry_seconds)),
@@ -820,6 +876,12 @@ async def refresh_torrents():
                     misses = int(row.torrent.get("misses", 0)) + 1
                     wait = BACK_OFF[min(misses, len(BACK_OFF)) - 1]
                     if row.torrent.get("queue"):
-                        wait = min(wait, 120)
+                        # Give every requested issue a turn before backing off the batch.
+                        count = len(row.torrent["queue"]) + 1
+                        wait = (
+                            5
+                            if misses % count
+                            else min(120, BACK_OFF[min(misses // count, len(BACK_OFF)) - 1])
+                        )
                     row.torrent = {**row.torrent, "misses": misses}
                     row.next_check = row.checked_at + timedelta(minutes=wait)

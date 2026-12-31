@@ -1,3 +1,131 @@
+.book-dialog.attention-guide {
+  width: min(680px, calc(100vw - 24px));
+  max-height: 90dvh;
+  overflow-wrap: anywhere;
+}
+.attention-guide .book-dialog-content {
+  padding: clamp(16px, 4vw, 28px);
+}
+.attention-guide h2 {
+  font-size: 1.22rem;
+  line-height: 1.35;
+  margin: 0;
+  outline: none;
+}
+.attention-guide h3 {
+  font-size: 1.15rem;
+  margin: 0 0 10px;
+}
+.guide-progress {
+  display: flex;
+  list-style: none;
+  align-items: center;
+  padding: 0 0 20px;
+  margin: 20px 0;
+  border-bottom: 1px solid var(--line);
+}
+.guide-progress li {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 13px;
+  gap: 7px;
+}
+.guide-progress li:not(:last-child) {
+  flex: 1;
+}
+.guide-progress li:not(:last-child)::after {
+  content: "";
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+  margin: 0 10px 0 3px;
+}
+.guide-progress li span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}
+.guide-progress li[aria-current],
+.guide-progress li.passed {
+  color: var(--accent);
+}
+.guide-progress li:is([aria-current], .passed) span {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: currentColor;
+}
+.guide-counter {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.guide-message,
+.guide-next p {
+  line-height: 1.55;
+  margin: 6px 0 0;
+  font-size: 14px;
+}
+.guide-next {
+  margin-top: 20px;
+  padding: 16px;
+  border-left: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border-radius: 6px;
+  font-size: 14px;
+}
+.guide-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 22px;
+}
+.guide-actions > button:first-child {
+  margin-right: auto;
+}
+.attention-guide .download-review {
+  margin: 10px 0 0;
+}
+.attention-guide .download-attention {
+  padding: 18px;
+}
+.attention-guide .download-review-status {
+  padding: 12px 18px;
+  justify-content: space-between;
+}
+.attention-guide .download-import-state.is-held {
+  display: none;
+}
+.attention-guide .edition-compare {
+  display: block;
+  overflow-x: auto;
+  max-width: 100%;
+}
+@media (max-width: 520px) {
+  .guide-progress li {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .guide-progress li span {
+    width: 21px;
+    height: 21px;
+  }
+  .guide-progress li:not(:last-child)::after {
+    margin: 0 4px 0 0;
+  }
+  .guide-actions > * {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+  .attention-guide .download-attention {
+    padding: 14px;
+  }
+}
 .import-review-page {
   max-width: 900px;
   margin-inline: auto;
@@ -134,9 +262,6 @@
   border-block: 1px solid var(--line);
   font-size: 13px;
 }
-.download-view-files {
-  margin-left: auto;
-}
 .download-attention {
   padding: 28px 32px 32px;
 }
@@ -189,8 +314,10 @@
   margin-top: 20px;
 }
 .download-file-list {
-  padding: 0;
-  margin: 24px 0 0;
+  max-height: 16rem;
+  overflow: auto;
+  padding: 0 20px;
+  margin: 0;
   list-style: none;
 }
 .download-file-list li {
@@ -221,7 +348,7 @@
   min-width: 0;
 }
 .download-file-list small {
-  white-space: nowrap;
+  white-space: normal;
   color: var(--muted);
 }
 .download-file-title {

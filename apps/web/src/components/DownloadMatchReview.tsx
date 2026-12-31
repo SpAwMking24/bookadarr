@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { ReviewGuide } from "./ReviewGuide";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, result } from "../api/client";
 import type { components } from "../api/schema";
@@ -29,6 +30,7 @@ export default function DownloadMatchReview({
   retrying: boolean;
 }) {
   const download = inspection.download!;
+  const guide = useContext(ReviewGuide);
   const cache = useQueryClient();
   const [destinationId, setDestinationId] = useState("");
   const [complete, setComplete] = useState(false);
@@ -152,6 +154,7 @@ export default function DownloadMatchReview({
   // The "Continue automatically" prompt never waits for a click: re-check once
   // unless the user genuinely has to choose between catalogue editions.
   const autoContinue =
+    !guide &&
     (multipleGroups || download.can_retry) &&
     !choosing &&
     !download.file_conflicts?.length;
@@ -400,103 +403,127 @@ export default function DownloadMatchReview({
           </>
         ) : (
           <>
-            <h3>
-              {languageOnly
-                ? "The file language differs"
-                : "Do these files contain the whole book?"}
-            </h3>
-            <p>
-              {languageOnly
-                ? "Preview the download to check the language and contents before importing."
-                : "Automatic checks could not tell whether every chapter is here. Check the file list, then confirm."}
-            </p>
-            <dl className="import-evidence">
-              {languageOnly && (
-                <div>
-                  <dt>Language</dt>
-                  <dd>
-                    File: {languageName(language)} · Catalogue:{" "}
-                    {languageName(download.catalog_language)}
-                  </dd>
+            {guide?.confirming ? (
+              <>
+                <h3>Confirm import</h3>
+                <p>
+                  {languageOnly
+                    ? `The file is tagged ${languageName(language)}. Confirm only if this is the language you want.`
+                    : "Confirm that the file contains the complete book before adding it to your library."}
+                </p>
+              </>
+            ) : (
+              <>
+                <h3>
+                  {languageOnly
+                    ? "The file language differs"
+                    : "Do these files contain the whole book?"}
+                </h3>
+                <p>
+                  {languageOnly
+                    ? "Preview the download to check the language and contents before importing."
+                    : "Automatic checks could not tell whether every chapter is here. Preview the download, then confirm."}
+                </p>
+                <dl className="import-evidence">
+                  {languageOnly && (
+                    <div>
+                      <dt>Language</dt>
+                      <dd>
+                        File: {languageName(language)} · Catalogue:{" "}
+                        {languageName(download.catalog_language)}
+                      </dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt>Edition</dt>
+                    <dd>
+                      {candidate && !languageOnly
+                        ? candidate.version_title || candidate.title
+                        : "Taken from the files"}
+                    </dd>
+                  </div>
+                </dl>
+              </>
+            )}
+            {guide && !guide.confirming ? (
+              <div className="actions">
+                <button className="primary" onClick={guide.advance}>
+                  Continue to confirmation
+                </button>
+                <Link to={`/books/${download.work_id}?tab=sources`}>
+                  Find another download
+                </Link>
+              </div>
+            ) : (
+              <>
+                <label className="download-complete-check">
+                  <input
+                    type="checkbox"
+                    checked={complete}
+                    disabled={confirm.isPending || !!prepared.current}
+                    onChange={(event) => setComplete(event.target.checked)}
+                  />
+                  <span>
+                    {languageOnly
+                      ? `This is the complete book. Accept the file tagged ${languageName(language)}.`
+                      : "These files contain the complete book"}
+                  </span>
+                </label>
+                {needsDestination && (
+                  <label className="download-destination">
+                    Library folder
+                    <select
+                      value={destinationId}
+                      onChange={(event) => setDestinationId(event.target.value)}
+                    >
+                      <option value="">Choose a library folder</option>
+                      {destinations.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.backend_path}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {(!destinations.length ||
+                  (download.destination_id && !destination)) && (
+                  <p>
+                    Connect a library folder in{" "}
+                    <Link to="/settings#naming">Library settings</Link> to
+                    continue.
+                  </p>
+                )}
+                <div className="actions">
+                  {guide && (
+                    <button
+                      disabled={confirm.isPending || !!prepared.current}
+                      onClick={() => {
+                        setComplete(false);
+                        guide.back();
+                      }}
+                    >
+                      Back to review
+                    </button>
+                  )}
+                  <button
+                    className="primary"
+                    disabled={!destination || !complete || confirm.isPending}
+                    onClick={() => confirm.mutate()}
+                  >
+                    {confirm.isPending
+                      ? "Adding to library…"
+                      : prepared.current
+                        ? "Retry import"
+                        : languageOnly
+                          ? "Import anyway"
+                          : "Add to library"}
+                  </button>
+                  <Link to={`/books/${download.work_id}?tab=sources`}>
+                    Find another download
+                  </Link>
                 </div>
-              )}
-              <div>
-                <dt>Files</dt>
-                <dd>
-                  {group?.files.length || 0}{" "}
-                  {download.medium === "audio" ? "audio" : "ebook"}{" "}
-                  {group?.files.length === 1 ? "file" : "files"}
-                </dd>
-              </div>
-              <div>
-                <dt>Edition</dt>
-                <dd>
-                  {candidate && !languageOnly
-                    ? candidate.version_title || candidate.title
-                    : "Taken from the files"}
-                </dd>
-              </div>
-              <div>
-                <dt>Library folder</dt>
-                <dd>
-                  {destination?.backend_path || "Choose a library folder below"}
-                </dd>
-              </div>
-            </dl>
-            <label className="download-complete-check">
-              <input
-                type="checkbox"
-                checked={complete}
-                disabled={confirm.isPending || !!prepared.current}
-                onChange={(event) => setComplete(event.target.checked)}
-              />
-              <span>
-                {languageOnly
-                  ? `This is the complete book. Accept the file tagged ${languageName(language)}.`
-                  : "These files contain the complete book"}
-              </span>
-            </label>
-            {needsDestination && (
-              <label className="download-destination">
-                Library folder
-                <select
-                  value={destinationId}
-                  onChange={(event) => setDestinationId(event.target.value)}
-                >
-                  <option value="">Choose a library folder</option>
-                  {destinations.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.backend_path}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              </>
             )}
-            {(!destinations.length ||
-              (download.destination_id && !destination)) && (
-              <p>
-                Connect a library folder in{" "}
-                <Link to="/settings#naming">Library settings</Link> to continue.
-              </p>
-            )}
-            <div className="actions">
-              <button
-                className="primary"
-                disabled={!destination || !complete || confirm.isPending}
-                onClick={() => confirm.mutate()}
-              >
-                {confirm.isPending
-                  ? "Adding to library…"
-                  : prepared.current
-                    ? "Retry import"
-                    : languageOnly
-                      ? "Import anyway"
-                      : "Add to library"}
-              </button>
-              <Link to={`/books/${download.work_id}?tab=sources`}>
-                Find another download
-              </Link>
-            </div>
           </>
         )
       ) : null}

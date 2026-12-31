@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <g fill="none" stroke="#ebcda7" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
+    <!-- headband -->
+    <path d="M118 246V212a138 138 0 0 1 276 0v34"/>
+    <!-- open book -->
+    <path d="M256 410c-28-24-66-32-112-26v-70c46-6 84 2 112 26 28-24 66-32 112-26v70c-46-6-84 2-112 26z"/>
+    <path d="M256 340v70"/>
+  </g>
+  <!-- ear cups -->
+  <rect x="96" y="220" width="44" height="70" rx="18" fill="#ebcda7"/>
+  <rect x="372" y="220" width="44" height="70" rx="18" fill="#ebcda7"/>
+  <!-- play -->
+  <path d="M238 186l56 32-56 32z" fill="#ebcda7" stroke="#ebcda7" stroke-width="12" stroke-linejoin="round"/>
+</svg>

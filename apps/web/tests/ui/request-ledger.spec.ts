@@ -307,6 +307,7 @@ test("requests show transfer telemetry, review actions and counts in compact row
     path: testInfo.outputPath("request-details-desktop.png"),
     fullPage: true,
   });
+  await page.keyboard.press("Escape");
   await downloading.getByRole("button", { name: "Cancel request" }).click();
   await dialog
     .getByRole("button", { name: "Yes, cancel request", exact: true })

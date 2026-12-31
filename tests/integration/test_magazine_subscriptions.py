@@ -403,6 +403,92 @@ async def test_prowlarr_to_qbit_then_shared_shelf(
     assert (await client.delete(path)).status_code == 204
 
 
+@pytest.mark.parametrize("latest", [False, True])
+async def test_archive_during_search_pause_reaches_reader(
+    client, admin, database, monkeypatch, tmp_path, latest
+):
+    from unittest.mock import AsyncMock
+
+    from pypdf import PdfWriter
+
+    from app.api import magazine_search
+    from app.domain import magazine_torrents as mt
+
+    monkeypatch.setattr(magazines, "ROOT", tmp_path / "magazines")
+    monkeypatch.setattr(mt, "defaults", AsyncMock(return_value={"torrent": "1"}))
+    monkeypatch.setattr(mt, "from_indexers", AsyncMock(side_effect=HTTPException(429, "Paused")))
+    name = "Example Monthly"
+    wanted = datetime.now(UTC).strftime("%Y-%m") if latest else "1986-08"
+    listing = [
+        {"title": name + " " + label, "date": "", "url": "https://archive.org/details/" + key}
+        for label, key in [("1986-07", "wrong"), (wanted, "right")]
+    ]
+    monkeypatch.setattr(magazine_search, "snapshot", AsyncMock(return_value=listing))
+
+    async def direct(publication, title, identifier):
+        if not identifier:
+            return None
+        assert identifier == "right" and title == wanted
+        return {
+            "id": magazines.key(magazines.Path(name, title + ".pdf")),
+            "title": title,
+            "pdf": "test.pdf",
+        }
+
+    monkeypatch.setattr(magazine_search, "direct_issue", direct)
+
+    def write(url, output):
+        pdf = PdfWriter()
+        pdf.add_blank_page(width=400, height=600)
+        pdf.write(output)
+
+    monkeypatch.setattr(magazines, "download", write)
+    response = await client.post(
+        "/api/magazines/search/download",
+        json={"publication": name, "title": "" if latest else wanted},
+    )
+    assert response.json() == {"state": "queued"}
+    await mt.refresh_torrents()
+    assert (await client.get("/api/magazines/downloads")).json() == []
+    [issue] = (await client.get("/api/magazines")).json()
+    assert issue["title"] == wanted
+    assert (await client.get("/api/magazines/" + issue["id"] + "/reader")).json()["pages"] == 1
+
+
+async def test_busy_magazine_source_does_not_inherit_indexer_pause(
+    client, admin, database, monkeypatch
+):
+    from datetime import timedelta
+    from unittest.mock import AsyncMock
+
+    from app.adapters.contracts import AdapterError, FailureKind
+    from app.domain import magazine_soulseek
+    from app.domain import magazine_torrents as mt
+
+    monkeypatch.setattr(mt, "defaults", AsyncMock(return_value={"torrent": "1"}))
+    monkeypatch.setattr(
+        mt, "background_pause", AsyncMock(return_value=datetime.now(UTC) + timedelta(hours=1))
+    )
+    monkeypatch.setattr(mt, "from_indexers", AsyncMock(side_effect=HTTPException(429, "Paused")))
+    monkeypatch.setattr(mt, "alternative_issue", AsyncMock(return_value=False))
+    monkeypatch.setattr(
+        magazine_soulseek,
+        "start",
+        AsyncMock(side_effect=AdapterError(FailureKind.RATE_LIMIT, "Busy", retry_after=45)),
+    )
+    for title in ["2026-04", "2026-05"]:
+        result = await client.post(
+            "/api/magazines/search/download",
+            json={"publication": "Example Monthly", "title": title},
+        )
+        assert result.json() == {"state": "queued"}
+    await mt.refresh_torrents()
+    [row] = (await client.get("/api/magazines/subscriptions")).json()
+    assert row["wanted"] == ["2026-05", "2026-04"]
+    wait = datetime.fromisoformat(row["next_check"]) - datetime.fromisoformat(row["checked_at"])
+    assert wait == timedelta(seconds=45)
+
+
 async def test_missing_issue_recovers_exact_alternative(client, admin, database, monkeypatch):
     from unittest.mock import AsyncMock, Mock
 

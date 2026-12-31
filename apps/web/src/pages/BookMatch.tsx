@@ -7,7 +7,6 @@ import type { components } from "../api/schema";
 import { Notice } from "../components";
 import BookCover from "../components/BookCover";
 import BookDialog from "../components/BookDialog";
-import { basisLabel } from "../components/FollowRelease";
 import ProviderSearch, { Preview } from "./ProviderSearch";
 
 type Source = components["schemas"]["SourceView"];
@@ -60,122 +59,127 @@ export default function BookMatch({
     updated();
   };
   return (
-    <section className="book-match" aria-label="Book match">
-      <div className="book-match-heading">
-        <div>
-          <span className="eyebrow">CATALOG MATCH</span>
-          <h2>{source ? "Matched" : "Choose the right book"}</h2>
-          <p className="muted">
-            {source
-              ? "Description, authors and reviews come from this book."
-              : "Connect your library copy to its description, authors and reviews."}
-          </p>
-        </div>
-        {admin && (
-          <button
-            onClick={() => setSearching(!searching)}
-            aria-expanded={searching}
-          >
-            <Search size={16} /> {source ? "Change match" : "Search books"}
-          </button>
-        )}
-      </div>
-      {source && (
-        <div className="book-match-connected">
-          <Check size={18} />
-          <strong>{source.title}</strong>
-          <span className="muted">Match ID {source.external_id}</span>
-        </div>
-      )}
-      {!source && !searching && (
-        <>
-          {match.isFetching && (
-            <p role="status" className="muted">
-              Finding matching books…
-            </p>
-          )}
-          <Notice error={match.error || save.error} />
-          {!match.isFetching && choices.length > 1 && (
-            <p className="muted">
-              These records may fit. Compare the details before choosing.
-            </p>
-          )}
-          <div className="book-match-choices">
-            {choices.map((book) => (
-              <article
-                className="book-match-choice"
-                key={`${book.provider}:${book.external_id}`}
-              >
-                <div className="book-match-cover">
-                  <BookCover title={book.title} cover={book.cover_url} />
-                </div>
-                <div className="book-match-copy">
-                  <h3>{book.title}</h3>
-                  <p>{(book.authors || []).join(", ")}</p>
-                  <small className="muted">
-                    {[book.publication_year, `ID ${book.external_id}`]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </small>
-                  {book.description && (
-                    <p className="book-match-description">
-                      {bookDescription(book.description)}
-                    </p>
-                  )}
-                  {admin &&
-                    (match.data?.status === "matched" ? (
-                      <button
-                        className="primary"
-                        disabled={save.isPending}
-                        onClick={() => save.mutate()}
-                      >
-                        {save.isPending ? "Connecting…" : "Use verified match"}
-                      </button>
-                    ) : (
-                      <button onClick={() => setSelected(book)}>
-                        Compare this book
-                      </button>
-                    ))}
-                </div>
-              </article>
-            ))}
-          </div>
-          {!match.isFetching && !choices.length && !match.error && (
-            <p className="muted">
-              {match.data?.status === "disabled"
-                ? "Automatic matching is off for this book. Search to choose a match."
-                : "No verified match yet. Search by title, author or ISBN to choose the correct book."}
-            </p>
-          )}
-        </>
-      )}
-      {searching && (
-        <BookDialog
-          title="Find the right book"
-          close={() => setSearching(false)}
-        >
-          <ProviderSearch
-            canEdit={admin}
-            matchWorkId={work.id}
-            initialQuery={`${work.title} ${work.authors[0] || ""}`}
-            onMatched={done}
-          />
-        </BookDialog>
-      )}
-      {selected && (
-        <Preview
-          provider={selected.provider}
-          externalId={selected.external_id}
-          canEdit={admin}
-          matchWorkId={work.id}
-          onMatched={done}
-          onClose={() => setSelected(null)}
-        />
-      )}
+    <>
       {!source && work.availability.audio && (
         <PreRelease work={work} admin={admin} updated={updated} />
       )}
-    </section>
+      <section className="book-match" aria-label="Book match">
+        <div className="book-match-heading">
+          <div>
+            <span className="eyebrow">CATALOG MATCH</span>
+            <h2>{source ? "Matched" : "Choose the right book"}</h2>
+            <p className="muted">
+              {source
+                ? "Description, authors and reviews come from this book."
+                : "Connect your library copy to its description, authors and reviews."}
+            </p>
+          </div>
+          {admin && (
+            <button
+              onClick={() => setSearching(!searching)}
+              aria-expanded={searching}
+            >
+              <Search size={16} /> {source ? "Change match" : "Search books"}
+            </button>
+          )}
+        </div>
+        {source && (
+          <div className="book-match-connected">
+            <Check size={18} />
+            <strong>{source.title}</strong>
+            <span className="muted">Match ID {source.external_id}</span>
+          </div>
+        )}
+        {!source && !searching && (
+          <>
+            {match.isFetching && (
+              <p role="status" className="muted">
+                Finding matching books…
+              </p>
+            )}
+            <Notice error={match.error || save.error} />
+            {!match.isFetching && choices.length > 1 && (
+              <p className="muted">
+                These records may fit. Compare the details before choosing.
+              </p>
+            )}
+            <div className="book-match-choices">
+              {choices.map((book) => (
+                <article
+                  className="book-match-choice"
+                  key={`${book.provider}:${book.external_id}`}
+                >
+                  <div className="book-match-cover">
+                    <BookCover title={book.title} cover={book.cover_url} />
+                  </div>
+                  <div className="book-match-copy">
+                    <h3>{book.title}</h3>
+                    <p>{(book.authors || []).join(", ")}</p>
+                    <small className="muted">
+                      {[book.publication_year, `ID ${book.external_id}`]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                    {book.description && (
+                      <p className="book-match-description">
+                        {bookDescription(book.description)}
+                      </p>
+                    )}
+                    {admin &&
+                      (match.data?.status === "matched" ? (
+                        <button
+                          className="primary"
+                          disabled={save.isPending}
+                          onClick={() => save.mutate()}
+                        >
+                          {save.isPending
+                            ? "Connecting…"
+                            : "Use verified match"}
+                        </button>
+                      ) : (
+                        <button onClick={() => setSelected(book)}>
+                          Compare this book
+                        </button>
+                      ))}
+                  </div>
+                </article>
+              ))}
+            </div>
+            {!match.isFetching &&
+              !choices.length &&
+              !match.error &&
+              match.data?.status === "disabled" && (
+                <p className="muted">
+                  Automatic matching is off. Search to choose a book.
+                </p>
+              )}
+          </>
+        )}
+        {searching && (
+          <BookDialog
+            title="Find the right book"
+            close={() => setSearching(false)}
+          >
+            <ProviderSearch
+              canEdit={admin}
+              matchWorkId={work.id}
+              initialQuery={`${work.title} ${work.authors[0] || ""}`}
+              onMatched={done}
+            />
+          </BookDialog>
+        )}
+        {selected && (
+          <Preview
+            provider={selected.provider}
+            externalId={selected.external_id}
+            canEdit={admin}
+            matchWorkId={work.id}
+            onMatched={done}
+            onClose={() => setSelected(null)}
+          />
+        )}
+      </section>
+    </>
   );
 }
 
@@ -224,37 +228,49 @@ function PreRelease({
       if (value.status === "matched") updated();
     },
   });
-  const view = search.data || query.data;
+  const view = query.data;
   if (view?.status === "skipped") return null;
-  const candidates = view?.candidates || [];
+  const matched = view?.status === "matched";
+  const candidates = matched ? [] : view?.candidates || [];
   return (
-    <div className="book-match-prerelease">
-      <h3>Pre-release audiobook</h3>
-      <p className="muted">
-        Search when this audiobook has no catalogue match. A unique ISBN match
-        is applied. A title match waits until you confirm it.
-      </p>
-      {view?.release_date && (
-        <p>
-          {basisLabel(view.basis)} · {view.release_date}
-        </p>
-      )}
-      {view?.message && (
-        <p className="muted" role="status">
-          {view.message}
-        </p>
-      )}
+    <section
+      className="book-match audio-edition"
+      aria-label="Audiobook edition"
+    >
+      <div className="book-match-heading">
+        <div>
+          <h2>Audiobook edition</h2>
+          <p className="muted" role="status">
+            {query.isError
+              ? "Could not load editions."
+              : matched
+                ? "Audiobook details saved."
+                : candidates.length
+                  ? "Check the narrator and ISBN before choosing an edition."
+                  : query.isLoading
+                    ? "Looking up editions…"
+                    : "No matching audiobook edition found."}
+          </p>
+        </div>
+        {admin && !matched && (
+          <button
+            type="button"
+            disabled={search.isPending || confirm.isPending}
+            onClick={() => {
+              confirm.reset();
+              search.mutate();
+            }}
+          >
+            <Search size={16} />{" "}
+            {search.isPending
+              ? "Searching…"
+              : candidates.length
+                ? "Search again"
+                : "Find audiobook"}
+          </button>
+        )}
+      </div>
       <Notice error={query.error || search.error || confirm.error} />
-      {admin && (
-        <button
-          type="button"
-          disabled={search.isPending || confirm.isPending}
-          onClick={() => search.mutate()}
-        >
-          <Search size={16} />{" "}
-          {search.isPending ? "Searching…" : "Search pre-release"}
-        </button>
-      )}
       {candidates.length > 0 && (
         <div className="book-match-choices">
           {candidates.map((candidate) => (
@@ -271,28 +287,34 @@ function PreRelease({
                 <p>{candidate.authors.join(", ") || "Author unknown"}</p>
                 <small className="muted">
                   {[
-                    (candidate.narrators || []).join(", "),
+                    candidate.narrators?.length &&
+                      "Narrated by " + candidate.narrators.join(", "),
                     `ISBN ${candidate.isbn}`,
                     candidate.coming_soon && "Coming soon",
                   ]
                     .filter(Boolean)
                     .join(" · ")}
                 </small>
-                {admin && (
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={confirm.isPending || search.isPending}
-                    onClick={() => confirm.mutate(candidate.isbn)}
-                  >
-                    {confirm.isPending ? "Applying…" : "Use this audiobook"}
-                  </button>
-                )}
               </div>
+              {admin && (
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={confirm.isPending || search.isPending}
+                  onClick={() => {
+                    search.reset();
+                    confirm.mutate(candidate.isbn);
+                  }}
+                >
+                  {confirm.isPending && confirm.variables === candidate.isbn
+                    ? "Saving…"
+                    : "Use this edition"}
+                </button>
+              )}
             </article>
           ))}
         </div>
       )}
-    </div>
+    </section>
   );
 }

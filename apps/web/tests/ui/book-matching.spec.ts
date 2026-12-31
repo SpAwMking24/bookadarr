@@ -1,5 +1,7 @@
 import { test, expect } from "../fixtures";
 
+test.use({ serviceWorkers: "block" });
+
 test("book matching shows choices and keeps search in metadata until saved", async ({
   page,
 }) => {
@@ -18,6 +20,7 @@ test("book matching shows choices and keeps search in metadata until saved", asy
     subjects: [],
   };
   let linked = false;
+  let savedAudio = false;
   let searches = 0;
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -56,7 +59,26 @@ test("book matching shows choices and keeps search in metadata until saved", asy
           in_collection: false,
         },
       };
-    else if (path === `/api/metadata/works/${id}`)
+    else if (path.startsWith(`/api/releases/works/${id}`)) {
+      if (path.endsWith("/confirm")) {
+        expect(route.request().postDataJSON()).toEqual({
+          isbn: "9781405925389",
+        });
+        savedAudio = true;
+      }
+      data = savedAudio
+        ? { status: "matched", candidates: [] }
+        : {
+            status: "confirm",
+            candidates: [
+              {
+                ...book,
+                isbn: "9781405925389",
+                narrators: ["Sample narrator"],
+              },
+            ],
+          };
+    } else if (path === `/api/metadata/works/${id}`)
       data = {
         sources: linked
           ? [
@@ -122,6 +144,18 @@ test("book matching shows choices and keeps search in metadata until saved", asy
     await route.fulfill({ json: data });
   });
   await page.goto(`/books/${id}?tab=manage`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const audio = page.getByRole("region", { name: "Audiobook edition" });
+  await audio.getByRole("button", { name: "Search again" }).click();
+  const choose = audio.getByRole("button", { name: "Use this edition" });
+  await expect(choose).toBeEnabled();
+  expect(await audio.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await choose.click();
+  await expect(audio).toContainText("Audiobook details saved.");
+  await expect(choose).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 900 });
   await expect(
     page.getByRole("heading", { name: "Choose the right book" }),
   ).toBeVisible();
@@ -154,7 +188,7 @@ test("book matching shows choices and keeps search in metadata until saved", asy
     .getByRole("button", { name: "Use this book", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Connected to Hardcover" }),
+    page.getByRole("heading", { name: "Matched", exact: true }),
   ).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({

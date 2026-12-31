@@ -159,9 +159,6 @@ export default function BookMetadata({
       <header className="metadata-page-heading">
         <div>
           <h2>Book metadata</h2>
-          <p className="muted">
-            Keep the right match, details and cover for this book.
-          </p>
         </div>
         {!admin && <span className="status">Read-only</span>}
       </header>
@@ -231,7 +228,9 @@ export default function BookMetadata({
                     [
                       "language",
                       "Language",
-                      languageName(work.language) || "Not supplied",
+                      work.language === "root"
+                        ? "Not supplied"
+                        : languageName(work.language) || "Not supplied",
                     ],
                   ] as const
                 ).map(([field, label, value]) => (

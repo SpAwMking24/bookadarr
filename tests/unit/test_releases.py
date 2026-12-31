@@ -288,6 +288,75 @@ async def test_a_locked_title_stays_when_a_pre_release_match_is_applied():
     assert work.metadata_fields["release"]["date"] == "2026-10-27"
 
 
+@pytest.mark.parametrize("change", ["none", "isbn", "author"])
+async def test_explicit_audiobook_coauthor_confirmation(monkeypatch, change):
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+
+    from fastapi import HTTPException
+
+    from app.adapters.librofm import LibroHit
+    from app.api import releases
+    from app.domain.libro_enrichment import agrees
+
+    hit = LibroHit(
+        title="The Race", authors=["Clive Cussler", "Justin Scott"], isbn="9781405925389"
+    )
+    evidence = MatchEvidence(title="The Race", authors=["Clive Cussler"])
+    assert not agrees(evidence, hit)
+    work = SimpleNamespace(
+        title=evidence.title,
+        authors=evidence.authors,
+        language="root",
+        metadata_fields={
+            "libro": {
+                "candidates": [
+                    hit.model_dump(),
+                    {**hit.model_dump(), "title": "Different book", "isbn": "9781405925388"},
+                    {**hit.model_dump(), "authors": ["Someone Else"], "isbn": "9781405925387"},
+                ]
+            }
+        },
+    )
+    assert [row.isbn for row in releases._pre_release(work).candidates] == [hit.isbn]
+    context = {
+        "medium": "audio",
+        "title": work.title,
+        "authors": work.authors,
+        "language": "root",
+        "identifiers": [],
+    }
+    monkeypatch.setattr(releases, "accessible_work", AsyncMock(return_value=work))
+    monkeypatch.setattr(releases, "audio_context", AsyncMock(return_value=context))
+    finish = AsyncMock()
+    monkeypatch.setattr(releases, "_finish_lookup", finish)
+
+    async def fetch(ctx):
+        async def search(query, isbn):
+            assert isbn and query == hit.isbn
+            updates = {
+                "none": {},
+                "isbn": {"isbn": "9781405925388"},
+                "author": {"authors": ["Clive Cussler"]},
+            }
+            return [hit.model_copy(update=updates[change])]
+
+        return await lookup(ctx, search=search, publication=AsyncMock())
+
+    monkeypatch.setattr(releases, "_open_lookup", fetch)
+    request = releases.confirm_pre_release(
+        uuid4(), releases.ConfirmInput(isbn=hit.isbn), SimpleNamespace(id=uuid4()), AsyncMock()
+    )
+    if change == "none":
+        await request
+        finish.assert_awaited_once()
+    else:
+        with pytest.raises(HTTPException) as error:
+            await request
+        assert error.value.status_code == 409
+        finish.assert_not_awaited()
+
+
 async def test_unique_pre_release_hit_fills_the_work_and_the_library_item():
     written = {}
 

@@ -272,7 +272,37 @@
 
 /* Metadata uses the same compact sections and controls as the reader tabs. */
 .book-management {
-  max-width: 980px;
+  width: 100%;
+  max-width: none;
+}
+.audio-edition .book-match-choices {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 14px;
+}
+.audio-edition .book-match-choice {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 16px;
+  overflow-wrap: anywhere;
+}
+.audio-edition .book-match-cover {
+  width: 64px;
+}
+@media (max-width: 680px) {
+  .audio-edition .book-match-choice {
+    grid-template-columns: 54px minmax(0, 1fr);
+  }
+  .audio-edition .book-match-cover {
+    width: 54px;
+  }
+  .audio-edition .book-match-choice > button {
+    grid-column: 1 / -1;
+  }
+  .audio-edition .book-match-heading {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
 }
 .book-management .metadata-workflow {
   margin: 0;

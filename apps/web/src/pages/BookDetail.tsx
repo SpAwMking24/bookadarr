@@ -363,11 +363,7 @@ function BookDetailContent({
             provider.error ||
             community.error
           }
-          unmatched={
-            !acceptedHardcover &&
-            match.data?.status === "unmatched" &&
-            !match.error
-          }
+          unmatched={false}
           busy={
             metadata.isFetching ||
             match.isFetching ||

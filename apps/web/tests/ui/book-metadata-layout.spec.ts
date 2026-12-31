@@ -1,5 +1,7 @@
 import { expect, test } from "../fixtures";
 
+test.use({ serviceWorkers: "block" });
+
 test("metadata edits, cover choices and read-only layout", async ({
   page,
 }, testInfo) => {

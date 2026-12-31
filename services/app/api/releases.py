@@ -27,8 +27,8 @@ from app.db.models import (
 from app.domain.acquisition import RequestOptions
 from app.domain.availability import availability_for
 from app.domain.catalog_bindings import displayed_provider_works
-from app.domain.hardcover_matching import MatchEvidence
-from app.domain.libro_enrichment import agrees, field_locked, stage
+from app.domain.hardcover_matching import MatchEvidence, authors_key
+from app.domain.libro_enrichment import field_locked, selectable, stage
 from app.domain.libro_library import _cover, _open_lookup, _write_item, audio_context, store
 from app.domain.operations import transaction_lock
 from app.domain.quick_add import begin
@@ -49,6 +49,7 @@ from app.domain.release_monitor import (
     stop,
     sync_monitor,
 )
+from app.domain.title_matching import exact_title_key
 from app.domain.visibility import visible_work
 from app.domain.work_graph import canonical_work
 
@@ -545,9 +546,14 @@ def _pre_release(work) -> PreReleaseView:
     libro = fields.get("libro") or {}
     release = fields.get("release") or {}
     candidates = []
+    evidence = MatchEvidence(title=work.title, authors=work.authors)
+    seen = set()
     for item in libro.get("candidates") or []:
         try:
-            candidates.append(PreReleaseCandidate.model_validate(item))
+            hit = LibroHit.model_validate(item)
+            if hit.isbn not in seen and selectable(evidence, hit):
+                candidates.append(PreReleaseCandidate.model_validate(item))
+                seen.add(hit.isbn)
         except ValidationError:
             continue
     status = "matched" if libro.get("confirmed") else libro.get("status") or "unmatched"
@@ -649,15 +655,24 @@ async def confirm_pre_release(work_id: UUID, body: ConfirmInput, user: Member, d
         language=work.language,
         identifiers=context["identifiers"],
     )
-    if not agrees(evidence, hit):
+    if not selectable(evidence, hit):
         raise HTTPException(409, "That match no longer agrees with this book's title and author")
     user_id = user.id
-    confirmed = {**context, "identifiers": [("isbn", hit.isbn)]}
+    # Only this explicit selection supplies the full credit to the strict lookup.
+    confirmed = {**context, "authors": hit.authors, "identifiers": [("isbn", hit.isbn)]}
     await db.rollback()
     try:
         result = await _open_lookup(confirmed)
     except AdapterError as error:
         raise adapter_http_error(error) from error
-    if result.get("status") != "matched":
-        raise HTTPException(409, "That audiobook is no longer a single matching ISBN")
+    fresh = result.get("hit")
+    if (
+        result.get("status") != "matched"
+        or not fresh
+        or fresh.isbn != hit.isbn
+        or exact_title_key(fresh.title) != exact_title_key(hit.title)
+        or authors_key(fresh.authors) != authors_key(hit.authors)
+        or not selectable(evidence, fresh)
+    ):
+        raise HTTPException(409, "The audiobook details changed. Search again before confirming.")
     return await _finish_lookup(db, user_id, work_id, context, result)

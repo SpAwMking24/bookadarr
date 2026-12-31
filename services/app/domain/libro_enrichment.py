@@ -8,8 +8,9 @@ do not replace narrators that are already known.
 import re
 from types import SimpleNamespace
 
-from app.domain.hardcover_matching import compatible
+from app.domain.hardcover_matching import authors_key, compatible
 from app.domain.release_dates import assign_release
+from app.domain.title_matching import exact_title_key
 
 _ISBN = re.compile(r"\d{10}|\d{13}")
 
@@ -24,6 +25,25 @@ def agrees(evidence, hit):
     return compatible(
         evidence,
         SimpleNamespace(title=hit.title, authors=hit.authors, language=None, editions=[]),
+    )
+
+
+def selectable(evidence, hit):
+    """A reader can confirm an additional coauthor, not a different book."""
+    if agrees(evidence, hit):
+        return True
+    known = authors_key(evidence.authors)
+    title = exact_title_key(evidence.title)
+    return bool(
+        title
+        and title == exact_title_key(hit.title)
+        and known
+        and known < authors_key(hit.authors)
+        and compatible(
+            evidence,
+            SimpleNamespace(title=hit.title, authors=hit.authors, language=None, editions=[]),
+            identified=True,
+        )
     )
 
 

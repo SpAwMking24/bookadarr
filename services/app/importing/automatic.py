@@ -708,20 +708,32 @@ async def plan_ready(
                     and len(groups) == 1
                     and group.medium == selection.frozen["requirements"]["medium"]
                     and not selection.frozen.get("collection_review")
-                    and match.status == "unmatched"
-                    and not match.candidates
+                    and not selection.frozen["requirements"].get("version_id")
                     and not match.truncated
                     and not release_rejection
                 ):
                     from app.importing.linked_download import file_match
 
                     review = await file_match(db, requested_works[0], selection, inspection, group)
-                    reason = next(iter(review.conflicts), None) or (
-                        "The file could not be verified against the requested edition."
+                    # A known edition can have the same language discrepancy
+                    # as an unlisted file. Never override a competing identity.
+                    identified = [item for item in match.candidates if item.identifier_match]
+                    language_only = (
+                        review.conflicts == ["The files use a different language"]
+                        and len(match.evidence.languages) == 1
+                        and not match.evidence.issues
+                        and len(identified) <= 1
+                        and all(
+                            item.work_id == requested_works[0].id
+                            and not set(item.conflicts) - {"Language differs"}
+                            for item in identified
+                        )
                     )
-                    needs_file_review = not review.conflicts or review.conflicts == [
-                        "The files use a different language"
-                    ]
+                    if language_only or (match.status == "unmatched" and not match.candidates):
+                        reason = next(iter(review.conflicts), None) or (
+                            "The file could not be verified against the requested edition."
+                        )
+                        needs_file_review = not review.conflicts or language_only
         elif candidate.work_id not in works:
             release_rejection = True
             reason = "Additional collection titles need an authorized acquisition scope"
@@ -814,7 +826,10 @@ async def plan_ready(
 
         # Reconsideration is atomic. A fresh catalogue job would be rolled back
         # along with the saved-file review if the planner awaits its result.
-        if not (review_saved and needs_file_review) and await schedule(db, row, unresolved):
+        if not (
+            needs_file_review
+            and (review_saved or held[0]["reason"] == "The files use a different language")
+        ) and await schedule(db, row, unresolved):
             return
     row.evidence = {
         **row.evidence,

@@ -38,6 +38,60 @@ from tests.media_fixtures import epub
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.parametrize("medium", ["audio", "ebook"])
+async def test_language_only_known_edition_preserves_download_for_preview(
+    client, admin, database, ready_route, review_account, monkeypatch, medium
+):
+    from app.db.models import AutomaticImport, Work
+    from app.domain.reconsider_imports import LANGUAGE_ONLY
+    from tests.integration import test_automatic_acquisition as acquisition
+    from tests.media_fixtures import audio
+
+    work_id = UUID(ready_route["plan"]["document"]["groups"][0]["work_id"])
+    async with database() as db, db.begin():
+        (await db.get(Work, work_id)).language = "en"
+    prepare = acquisition.prepare_audio_route
+
+    async def other_audio(client, database, route, work_id, source):
+        await prepare(client, database, route, work_id, source)
+        source.unlink()
+        audio(source, tags={"isbn": "9781234567897", "language": "fr"})
+
+    def other_ebook(path, **options):
+        epub(path, language="fr", **options)
+
+    monkeypatch.setattr(acquisition, "prepare_audio_route", other_audio)
+    monkeypatch.setattr(acquisition, "epub", other_ebook)
+    await original_import(
+        client,
+        admin,
+        database,
+        ready_route,
+        review_account,
+        monkeypatch,
+        medium,
+        False,
+        False,
+        expect_rejected=True,
+    )
+    async with database() as db:
+        receipt = await db.scalar(select(AutomaticImport))
+        assert receipt.message == LANGUAGE_ONLY, receipt.message
+        assert not receipt.evidence.get("release_rejection")
+        assert not await db.scalar(select(DownloadRecovery.id))
+        selection = await db.scalar(select(AcquisitionSelection))
+        reviewer = review_account[0]
+        target = (await reviewer.get(f"/api/requests/{selection.intent_id}")).json()["targets"][0]
+        assert target["needs_review"] and target["inspection_id"], target
+        base = f"/api/organization/inspections/{target['inspection_id']}"
+        review = (await reviewer.get(base)).json()
+        assert review["download"]["file_conflicts"] == [LANGUAGE_ONLY]
+        preview = f"{base}/preview/0?revision={review['snapshot']['revision']}"
+        response = await reviewer.get(preview, headers={"Range": "bytes=0-0"})
+        assert response.status_code == 206
+        assert len(response.content) == 1
+
+
 @pytest.mark.parametrize("case", ["review", "changed", "wrong"])
 async def test_expired_edition_rejection_rechecks_file_before_replacement(
     client, admin, database, ready_route, review_account, monkeypatch, case
@@ -111,7 +165,9 @@ async def test_expired_edition_rejection_rechecks_file_before_replacement(
         assert (await client.get(preview)).status_code == 403
 
 
-@pytest.mark.parametrize("case", ["match", "language", "changed", "previously_checked"])
+@pytest.mark.parametrize(
+    "case", ["match", "language", "changed", "previously_checked", "missing", "restored"]
+)
 async def test_reconsider_numbered_series_prefix_without_new_transfer(
     client, admin, database, ready_route, review_account, monkeypatch, case
 ):
@@ -213,6 +269,50 @@ async def test_reconsider_numbered_series_prefix_without_new_transfer(
             base = f"/api/organization/inspections/{target['inspection_id']}"
             review = (await reviewer.get(base)).json()
             assert review["download"]["file_conflicts"] == [reconsider_imports.LANGUAGE_ONLY]
+            if case in {"missing", "restored"}:
+                from app.db.models import AutomaticImport
+
+                contents = source.read_bytes()
+                source.unlink()
+                async with database() as check, check.begin():
+                    receipt = await check.scalar(select(AutomaticImport))
+                    receipt.evidence = {**receipt.evidence, "preview_checked": None}
+                await reconsider_imports.reconsider()
+                card = (await reviewer.get(f"/api/requests/{intent_id}")).json()
+                queued = next(t for t in card["targets"] if t["slot"] == "ebook")
+                assert not queued["needs_review"] and not queued["inspection_id"], queued
+                assert queued["selection_status"] == "waiting"
+                counts = (await reviewer.get("/api/requests/counts")).json()
+                assert counts["review"] == counts["importing"] == 0, counts
+                async with database() as check, check.begin():
+                    receipt = await check.scalar(select(AutomaticImport))
+                    assert receipt.evidence["preview_missing_since"]
+                    past = (datetime.now(UTC) - timedelta(minutes=6)).isoformat()
+                    receipt.evidence = {
+                        **receipt.evidence,
+                        "preview_checked": past,
+                        "preview_missing_since": past,
+                    }
+                if case == "restored":
+                    source.write_bytes(contents)
+                await reconsider_imports.reconsider()
+                async with database() as check:
+                    recovered = await check.scalar(select(DownloadRecovery))
+                    assert (await check.scalar(select(ReleaseBlock))).active
+                    assert not await check.scalar(select(ImportEntry.id))
+                    if case == "missing":
+                        assert recovered.state == "queued" and recovered.evidence["retry_at"]
+                    else:
+                        assert recovered.state == "reconsidered"
+                        assert not (await check.scalar(select(AutomaticImport))).evidence.get(
+                            "preview_unavailable"
+                        )
+                return
+            if case == "previously_checked":
+                # The review can be reopened after storage was restored or remounted.
+                restored = source.with_suffix(".restored")
+                restored.write_bytes(source.read_bytes())
+                restored.replace(source)
             preview = f"{base}/preview/0?revision={review['snapshot']['revision']}"
             assert (await reviewer.get(preview)).content == source.read_bytes()
             assert (await client.get(preview)).status_code == 403

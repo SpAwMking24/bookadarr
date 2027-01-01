@@ -7,25 +7,68 @@ export default function DownloadPreview({
   path,
   audio,
   close,
+  onBlocked,
 }: {
   url: string;
   path: string;
   audio: boolean;
   close: () => void;
+  onBlocked?: (blocked: boolean) => void;
 }) {
   const mount = useRef<HTMLDivElement>(null);
   const reader = useRef<FoliateViewElement | null>(null);
   const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [pdf, setPdf] = useState("");
   useEffect(() => {
-    if (audio) return;
+    if (!failure) return;
+    const timer = window.setTimeout(
+      () => {
+        setFailure("");
+        setReady(false);
+        setPdf("");
+        setAttempt((value) => value + 1);
+      },
+      Math.min(30000, 2000 * 2 ** attempt),
+    );
+    return () => window.clearTimeout(timer);
+  }, [failure, attempt]);
+  useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     let objectUrl = "";
     async function open() {
-      const response = await fetch(url, { signal, cache: "no-store" });
-      if (!response.ok) throw new Error("Preview unavailable");
+      // Native media errors hide the status. Check one byte, not the whole
+      // audiobook, before offering the player. Never start playback here.
+      const response = await fetch(url, {
+        signal,
+        cache: "no-store",
+        headers: audio ? { Range: "bytes=0-0" } : undefined,
+      });
+      if (signal.aborted) return;
+      if (!response.ok) {
+        if (response.status === 409 || response.status === 404) {
+          setFailure(
+            "The file isn’t available to check yet. Bookadarr will try again automatically.",
+          );
+          onBlocked?.(true);
+          return;
+        }
+        throw new Error("Preview unavailable");
+      }
+      if (audio) {
+        await response.body?.cancel();
+        if (signal.aborted) return;
+        if (
+          response.status !== 206 ||
+          !response.headers.get("content-type")?.startsWith("audio/")
+        )
+          throw new Error("Preview unavailable");
+        setReady(true);
+        onBlocked?.(false);
+        return;
+      }
       const blob = await response.blob();
       if (signal.aborted) return;
       if (blob.type === "application/pdf") {
@@ -49,10 +92,18 @@ export default function DownloadPreview({
         reader.current = view;
         await view.init({ showTextStart: true });
       }
-      if (!signal.aborted) setReady(true);
+      if (!signal.aborted) {
+        setReady(true);
+        onBlocked?.(false);
+      }
     }
     void open().catch(() => {
-      if (!signal.aborted) setFailed(true);
+      if (!signal.aborted) {
+        setFailure(
+          "The preview didn’t load. Bookadarr will try again automatically.",
+        );
+        onBlocked?.(true);
+      }
     });
     return () => {
       controller.abort();
@@ -60,30 +111,38 @@ export default function DownloadPreview({
       reader.current = null;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [url, path, audio]);
+  }, [url, path, audio, attempt, onBlocked]);
   return (
     <BookDialog title="File preview" className="download-preview" close={close}>
-      <p>{path}</p>
-      {failed ? (
-        <p role="alert">
-          Could not open this file. Check that it is still available and refresh
-          the review.
+      <p style={{ overflowWrap: "anywhere" }}>{path}</p>
+      {!failure && !ready && (
+        <p role="status">
+          {audio ? "Checking audio file…" : "Opening preview…"}
         </p>
+      )}
+      {failure ? (
+        <p role="alert">{failure}</p>
       ) : audio ? (
-        <audio
-          controls
-          preload="none"
-          src={url}
-          onError={() => setFailed(true)}
-        />
+        ready && (
+          <audio
+            controls
+            preload="none"
+            src={url}
+            onError={() => {
+              setFailure(
+                "The audio didn’t load. Bookadarr will check it again automatically.",
+              );
+              onBlocked?.(true);
+            }}
+          />
+        )
+      ) : pdf ? (
+        <iframe title="PDF preview" src={pdf} />
       ) : (
-        <>
-          {!ready && <p role="status">Opening preview…</p>}
-          {pdf ? <iframe title="PDF preview" src={pdf} /> : <div ref={mount} />}
-        </>
+        <div ref={mount} />
       )}
       <div className="actions">
-        {ready && !pdf && !failed && (
+        {ready && !audio && !pdf && !failure && (
           <>
             <button onClick={() => void reader.current?.prev()}>
               Previous page
@@ -93,7 +152,7 @@ export default function DownloadPreview({
             </button>
           </>
         )}
-        <button className="primary" onClick={close}>
+        <button className={failure ? undefined : "primary"} onClick={close}>
           Back to review
         </button>
       </div>

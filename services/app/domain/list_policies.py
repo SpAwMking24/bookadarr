@@ -433,6 +433,9 @@ async def lock_authority(db, proof):
         )
 
 
+LIST_AUTHORITY_HOLD = "List acquisition is paused or its policy changed"
+
+
 async def require_authority(db, owner_id, proof, *, intent_id=None):
     if not proof:
         return
@@ -450,7 +453,7 @@ async def require_authority(db, owner_id, proof, *, intent_id=None):
             or policy.configuration["mode"] != "automatic"
         )
     ):
-        raise HTTPException(409, "List acquisition is paused or its policy changed")
+        raise HTTPException(409, LIST_AUTHORITY_HOLD)
     book = await db.get(ListAcquisitionBook, UUID(proof["book_id"]), populate_existing=True)
     if (
         not book

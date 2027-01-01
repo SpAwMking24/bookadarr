@@ -1,4 +1,5 @@
 import asyncio
+import os
 import threading
 from datetime import UTC, datetime
 from uuid import UUID
@@ -20,7 +21,7 @@ from app.db.models import (
 )
 from app.importing import workflow
 from app.jobs.queue import enqueue, get_queue
-from tests.media_fixtures import epub
+from tests.media_fixtures import audio, epub
 
 pytestmark = pytest.mark.integration
 
@@ -43,6 +44,55 @@ async def submit(client, key="inspect-test", path="pack"):
 
 async def run_worker():
     await asyncio.wait_for(get_queue().run_worker_async(wait=False, concurrency=1), timeout=15)
+
+
+@pytest.mark.parametrize("single", [False, True])
+async def test_saved_m4b_preview_revalidates_bytes_before_serving_ranges(
+    client, admin, tmp_path, monkeypatch, single
+):
+    from app.importing import filesystem
+
+    root = tmp_path.resolve()
+    file = root / "pack/21. First Harbor.m4b"
+    audio(file)
+    original = file.read_bytes()
+    monkeypatch.setattr(get_settings(), "import_sources", {"fixture": root})
+    request = await submit(client, path="pack/" + file.name if single else "pack")
+    await run_worker()
+    base = f"/api/organization/inspections/{request.json()['id']}"
+    snapshot = (await client.get(base)).json()["snapshot"]
+    url = f"{base}/preview/0?revision={snapshot['revision']}"
+    checks = []
+    digest = filesystem.digest
+
+    def counted(fd, deadline):
+        checks.append(True)
+        return digest(fd, deadline)
+
+    monkeypatch.setattr(filesystem, "digest", counted)
+    # A different inode with the same bytes must play; even a seek must use
+    # the checked descriptor and not re-read the entire audiobook.
+    replacement = root / "copy.m4b"
+    replacement.write_bytes(original)
+    replacement.replace(file)
+    for span, content in [("0-31", original[:32]), ("-16", original[-16:])]:
+        response = await client.get(url, headers={"Range": f"bytes={span}"})
+        assert response.status_code == 206, response.text
+        assert response.headers["content-type"] == "audio/mp4"
+        assert response.headers["content-disposition"] == "inline"
+        assert response.content == content
+    assert len(checks) == 1
+    assert (await client.get(base)).json()["snapshot"] == snapshot
+    # A same-length edit outside the requested range must invalidate the check.
+    prior = file.stat()
+    file.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+    os.utime(file, ns=(prior.st_atime_ns, prior.st_mtime_ns + 1000000000))
+    assert (await client.get(url, headers={"Range": "bytes=0-31"})).status_code == 409
+    assert len(checks) == 2
+    file.unlink()
+    file.symlink_to(root / "other.m4b")
+    (root / "other.m4b").write_bytes(original)
+    assert (await client.get(url)).status_code == 409
 
 
 async def test_inspection_worker_snapshot_and_frozen_plan_survive_replay(

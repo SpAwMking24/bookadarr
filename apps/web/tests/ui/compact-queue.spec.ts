@@ -12,8 +12,14 @@ for (const role of ["admin", "member"]) {
       ["Waiting for replacement approval", "downloaders"],
       ["Download client unavailable", "downloaders"],
       ["The destination folder is unavailable", "libraries"],
-      ["An unexpected error stopped the check", "logs"],
+      ["An unexpected error stopped the check", ""],
+      ["List acquisition is paused or its policy changed", ""],
+      [
+        "No releases were found on this search page. Try another search or source.",
+        "",
+      ],
     ];
+    const actionable = cases.filter(([, section]) => section).length;
     const items = cases.map(([message], index) => ({
       id: "request-" + index,
       work_id: "book-" + index,
@@ -25,10 +31,18 @@ for (const role of ["admin", "member"]) {
       targets: [
         {
           slot: "audio",
-          state: "paused",
+          state: message.startsWith("No releases") ? "wanted" : "paused",
           selection_status: "held",
           message,
-          next_action: "none",
+          next_action: message.startsWith("No releases") ? "search" : "none",
+          ...(message.startsWith("List acquisition")
+            ? {
+                needs_review: true,
+                import_state: "held",
+                attempt_state: "held",
+                review_message: message,
+              }
+            : {}),
         },
         {
           slot: "ebook",
@@ -64,7 +78,7 @@ for (const role of ["admin", "member"]) {
       if (path === "/api/requests/counts")
         json = {
           active: cases.length,
-          review: cases.length,
+          review: actionable,
           waiting: cases.length,
         };
       if (path === "/api/requests")
@@ -76,25 +90,36 @@ for (const role of ["admin", "member"]) {
     const queued = page.locator(
       '.request-ledger-row[data-state="Queued"]:visible',
     );
-    await expect(queued).toHaveCount(items.length);
+    await expect(queued).toHaveCount(items.length + 1);
+    await expect(
+      page.locator('.request-ledger-row[data-state="Paused"]:visible'),
+    ).toHaveCount(2);
     await expect(
       queued.locator(".attention-trigger, .control-action"),
     ).toHaveCount(0);
     if (role === "member") {
       await expect(page.getByText("Waiting for an administrator")).toHaveCount(
-        items.length,
+        actionable,
       );
       await expect(page.locator(".attention-trigger")).toHaveCount(0);
     } else {
       await page
         .getByRole("button", {
-          name: "Needs attention " + items.length,
+          name: "Needs attention " + actionable,
           exact: true,
         })
         .click();
       await expect(queued).toHaveCount(0);
       const dialog = page.getByRole("dialog", { name: "Needs attention" });
       for (const [index, [message, section]] of cases.entries()) {
+        if (!section) {
+          await expect(
+            page
+              .locator(".request-ledger-row:visible")
+              .filter({ hasText: "Review sample " + index }),
+          ).toHaveCount(0);
+          continue;
+        }
         await page
           .getByRole("button", {
             name: "Needs attention: Review sample " + index + " · Audiobook",
@@ -320,7 +345,9 @@ test("filters show matching previews before slow detail responses", async ({
             state: "wanted",
             selection_status: "held",
             message:
-              "No release qualified for automatic download. Audio filenames do not establish one numbered track sequence",
+              p.group === "waiting"
+                ? "No release qualified for automatic download. Audio filenames do not establish one numbered track sequence"
+                : "Choose a release yourself.",
             next_action: "search",
             retry_at: p.group === "waiting" ? "2030-01-01T00:00:00Z" : null,
             retry_reason: p.group === "waiting" ? "no_match" : null,
@@ -377,9 +404,7 @@ test("filters show matching previews before slow detail responses", async ({
   await expect(trigger).toHaveCSS("font-weight", "500");
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "Needs attention" });
-  await expect(dialog).toContainText(
-    "The file names don’t show whether all the tracks are there and in the right order.",
-  );
+  await expect(dialog).toContainText("Choose a release yourself.");
   await expect(dialog).toContainText("Nothing downloads until you confirm.");
   await expect(dialog).not.toContainText("numbered track sequence");
   await dialog.getByRole("button", { name: "Continue" }).click();

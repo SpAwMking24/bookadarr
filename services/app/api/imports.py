@@ -1,5 +1,4 @@
 import asyncio
-import os
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
@@ -24,7 +23,7 @@ from app.db.models import (
 )
 from app.domain.operations import transaction_lock
 from app.importing.file_editions import attach_file_edition
-from app.importing.filesystem import relative_parts
+from app.importing.filesystem import open_verified_file, relative_parts
 from app.importing.folder_status import entry_message
 from app.importing.inspection import InspectionSnapshot
 from app.importing.naming import (
@@ -322,7 +321,6 @@ async def preview_download(
     inspection_id: UUID, index: int, revision: str, request: Request, admin: Admin, db: Database
 ):
     from app.api.listen import _range
-    from app.importing.filesystem import beneath, directory, identity, source_scope
     from app.importing.workflow import source_matches
 
     row = await owned_inspection(db, admin.id, inspection_id)
@@ -359,16 +357,13 @@ async def preview_download(
     partial = _range(request.headers.get("range"), size)
     start, end = partial or (0, size - 1)
     try:
-        with (
-            directory(roots[row.source_key]) as root,
-            source_scope(
-                root, row.relative_path, snapshot.get("source_kind", "directory")
-            ) as folder,
-            beneath(folder, item["path"]) as fd,
-        ):
-            if identity(os.fstat(fd)) != item["identity"]:
-                raise HTTPException(409, "File changed. Refresh the review.")
-            stream = os.fdopen(os.dup(fd), "rb")
+        stream = await asyncio.to_thread(
+            open_verified_file,
+            roots[row.source_key],
+            row.relative_path,
+            snapshot.get("source_kind", "directory"),
+            item,
+        )
     except (ValueError, OSError) as exc:
         raise HTTPException(409, "The inspected file is no longer available") from exc
 
@@ -386,7 +381,7 @@ async def preview_download(
     headers = {
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
-        "Content-Disposition": "attachment",
+        "Content-Disposition": "inline" if mime.startswith("audio/") else "attachment",
         "Accept-Ranges": "bytes",
         "Content-Length": str(end - start + 1),
     }
@@ -443,7 +438,15 @@ async def create_file_edition(
 
 @router.post("/inspections/{inspection_id}/plans", response_model=FrozenPlanView, status_code=201)
 async def freeze_plan(inspection_id: UUID, body: FreezeInput, admin: Admin, db: Database):
-    row = await plan_import_command(db, admin, inspection_id, body)
+    # A saved language review can outlive a remount. Bind the plan to current
+    # identities only after the complete original manifest checks out again.
+    row = await plan_import_command(
+        db,
+        admin,
+        inspection_id,
+        body,
+        recheck=any(selection.reviewed_language for selection in body.selections),
+    )
     await db.commit()
     return row
 

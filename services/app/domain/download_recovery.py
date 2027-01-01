@@ -243,6 +243,7 @@ async def failed(
     blocklist=True,
     excluded_source_ids=None,
     recovery_message=None,
+    resume_review=False,
 ):
     """Caller holds download-members + all member work locks (downloads.locked)."""
     config = await configuration(db)
@@ -253,6 +254,18 @@ async def failed(
             select(DownloadRecovery).where(DownloadRecovery.selection_id == selection.id)
         )
         if existing:
+            # Reconsideration temporarily re-commits a blocked selection for
+            # file review. Reuse its one recovery rather than inserting a second.
+            if (
+                resume_review
+                and existing.state == "reconsidered"
+                and not existing.evidence.get("reported")
+            ):
+                existing.reason = reason[:300]
+                wait_for_copy(existing, reason)
+                selection.state, selection.message = "cancelled", reason[:300]
+                reservation = await db.get(AcquisitionReservation, selection.reservation_id)
+                reservation.state = "released"
             rows.append(existing)
             continue
         if actor_id is None and not policy_for(config, selection).enabled:

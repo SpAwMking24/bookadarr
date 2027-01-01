@@ -1,7 +1,8 @@
 """Re-evaluate saved inspections once per matcher revision, without dispatching a transfer."""
 
+import asyncio
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import and_, func, or_, select
@@ -160,10 +161,161 @@ async def _held_files(factory):
             logger.exception("Could not check held import %s", identifier)
 
 
+def _check_review_files(root, relative, snapshot):
+    from app.importing.filesystem import FileChanged, directory, open_verified_file
+
+    try:
+        with directory(root):
+            # A disconnected mount is not evidence against an individual release.
+            for item in snapshot["files"]:
+                if item["state"] != "inspected" or item["medium"] not in {"audio", "ebook"}:
+                    continue
+                try:
+                    with open_verified_file(
+                        root, relative, snapshot.get("source_kind", "directory"), item
+                    ):
+                        pass
+                except (FileChanged, FileNotFoundError):
+                    return "missing"
+    except (ValueError, OSError):
+        return "offline"
+    return "available"
+
+
+async def _review_files(factory):
+    """Recheck saved reviews independently of any reader opening the preview."""
+    from app.importing.storage import import_sources
+    from app.importing.workflow import source_matches
+
+    now = datetime.now(UTC)
+    checked = AutomaticImport.evidence["preview_checked"].astext
+    async with factory() as db:
+        roots = await import_sources(db)
+        candidates = (
+            await db.execute(
+                select(AutomaticImport.id, AutomaticImport.attempt_id, DownloadInspection)
+                .join(DownloadInspection, DownloadInspection.id == AutomaticImport.inspection_id)
+                .join(DownloadAttempt, DownloadAttempt.id == AutomaticImport.attempt_id)
+                .where(
+                    AutomaticImport.state == "held",
+                    AutomaticImport.import_run_id.is_(None),
+                    AutomaticImport.message.in_(
+                        [
+                            LANGUAGE_ONLY,
+                            "The file could not be verified against the requested edition.",
+                        ]
+                    ),
+                    AutomaticImport.evidence["release_rejection"].as_boolean().is_not(True),
+                    DownloadAttempt.state == "complete",
+                    DownloadInspection.state == "ready",
+                    or_(checked.is_(None), checked <= (now - timedelta(minutes=5)).isoformat()),
+                )
+                .order_by(checked.asc().nulls_first(), AutomaticImport.id)
+                .limit(10)
+            )
+        ).all()
+    for identifier, attempt_id, saved in candidates:
+        try:
+            status = "offline"
+            if saved.snapshot and source_matches(saved, roots):
+                status = await asyncio.to_thread(
+                    _check_review_files,
+                    roots[saved.source_key],
+                    saved.relative_path,
+                    saved.snapshot,
+                )
+            async with factory() as db, db.begin():
+                attempt, selection = await download_attempts.locked(db, attempt_id)
+                await transaction_lock(db, f"automatic-import:{identifier}")
+                receipt = await db.get(AutomaticImport, identifier)
+                if (
+                    not receipt
+                    or receipt.state != "held"
+                    or receipt.import_run_id
+                    or receipt.inspection_id != saved.id
+                    or receipt.evidence.get("release_rejection")
+                    or not attempt
+                    or attempt.state != "complete"
+                    or attempt.inspection_id != saved.id
+                    or selection.state != "committed"
+                ):
+                    continue
+                previous = receipt.evidence.get("preview_missing_since")
+                receipt.evidence = {**receipt.evidence, "preview_checked": now.isoformat()}
+                if not saved.snapshot or not source_matches(saved, roots):
+                    continue
+                if status == "available":
+                    receipt.evidence = {
+                        k: v
+                        for k, v in receipt.evidence.items()
+                        if k not in {"preview_unavailable", "preview_missing_since"}
+                    }
+                    continue
+                try:
+                    inspection = await _untouched_inspection(db, receipt)
+                except NoMatch:
+                    continue
+                if (
+                    inspection.snapshot["revision"] != saved.snapshot["revision"]
+                    or not source_matches(inspection, await import_sources(db))
+                    or selection.frozen.get("collection_review")
+                    or len(await download_memberships.for_attempt(db, attempt.id)) != 1
+                ):
+                    continue
+                receipt.evidence = {
+                    **receipt.evidence,
+                    "preview_unavailable": True,
+                    "preview_missing_since": (previous or now.isoformat())
+                    if status == "missing"
+                    else None,
+                }
+                if (
+                    not previous
+                    or status != "missing"
+                    or datetime.fromisoformat(previous) > now - timedelta(minutes=5)
+                ):
+                    continue
+                if (selection.frozen.get("automatic_selection") or {}).get(
+                    "chosen_by_user"
+                ) or not download_recovery.policy_for(
+                    await download_recovery.configuration(db), selection
+                ).enabled:
+                    continue
+                recovery = await db.scalar(
+                    select(DownloadRecovery).where(DownloadRecovery.selection_id == selection.id)
+                )
+                if recovery and (
+                    recovery.state != "reconsidered" or recovery.evidence.get("reported")
+                ):
+                    continue
+                try:
+                    await require_current(db, "selection", selection.id)
+                    if recovery:
+                        await require_current(db, "selection", recovery.root_selection_id)
+                    await automatic.check_policy(db, receipt)
+                    await download_reviews.requester_authority(db, selection)
+                except HTTPException:
+                    # Keep the check timestamp so one withdrawn or paused
+                    # request cannot indefinitely starve the rest of the batch.
+                    continue
+                target = await db.get(AcquisitionTarget, selection.target_id)
+                if target.state != "wanted" or target.reservation_id != selection.reservation_id:
+                    continue
+                reason = "Inspected release rejected: saved file missing or changed"
+                await download_recovery.failed(db, attempt, reason, resume_review=True)
+                receipt.message = reason
+                receipt.evidence = {**receipt.evidence, "release_rejection": True}
+        except HTTPException:
+            logger.info("Retaining protected review %s", identifier)
+        except Exception:
+            logger.exception("Could not verify saved review %s", identifier)
+
+
 async def reconsider():
     if get_settings().recovery_mode:
         return
     factory = session_factory()
+    await _review_files(factory)
     await _held_files(factory)
     last = aliased(DownloadRecovery)
     async with factory() as db:
@@ -460,8 +612,6 @@ async def _publish_match(
         and not selection.frozen.get("collection_review")
         and not selection.frozen["requirements"].get("version_id")
     ):
-        import asyncio
-
         from app.importing.planning import recheck_download
 
         await asyncio.to_thread(recheck_download, inspection)

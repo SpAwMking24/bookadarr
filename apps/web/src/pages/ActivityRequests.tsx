@@ -145,27 +145,56 @@ function localDay(value?: string | null) {
     .slice(0, 10);
 }
 
+function automaticWait(target: Target) {
+  if (
+    target.inspection_id ||
+    target.review_asset_id ||
+    target.can_claim ||
+    target.can_repair
+  )
+    return false;
+  return (
+    target.retry_reason === "no_match" ||
+    [target.review_message, target.message, target.attempt_message].some(
+      (message) =>
+        /^(No releases were found|No release qualified for automatic download|No eligible release found|No suitable copy|List acquisition is paused or its policy changed|Waiting for automatic list downloads)/i.test(
+          message || "",
+        ),
+    )
+  );
+}
+
 function rowState(request: Request, target: Target, admin: boolean) {
   if (request.can_decide || request.approval_status === "pending")
     return "Pending";
+  if (automaticWait(target))
+    return target.state === "paused" ? "Paused" : "Queued";
   const actionable =
-    admin ||
+    (admin &&
+      (target.review_asset_id ||
+        target.inspection_id ||
+        (target.can_claim && target.attempt_id && target.review_revision) ||
+        settingsAction(target) ||
+        (target.can_recheck && target.attempt_id) ||
+        (request.can_open_book &&
+          (target.state === "wanted" ||
+            /choose a release yourself/i.test(target.message || ""))))) ||
     (target.can_repair && target.attempt_id) ||
     (target.next_action === "search" &&
       request.can_open_book &&
       !settingsAction(target) &&
       !target.needs_review &&
       target.import_state !== "held");
-  const blocked = actionable ? "Needs attention" : "Pending";
-  if (
-    target.retry_reason === "no_match" &&
-    target.retry_at &&
-    !target.review_asset_id &&
-    !target.inspection_id &&
-    !target.can_claim &&
-    target.state === "wanted"
-  )
-    return "Queued";
+  const blocked = actionable
+    ? "Needs attention"
+    : !admin &&
+        (settingsAction(target) ||
+          target.needs_review ||
+          target.import_state === "held")
+      ? "Pending"
+      : target.state === "paused"
+        ? "Paused"
+        : "Queued";
   if (
     (target.attempt_state === "held" && target.client_state === "stalledDL") ||
     (target.attempt_state === "downloading" &&
@@ -759,6 +788,7 @@ function targetPlan(
   const more: RowAction[] = [];
   if (
     target.state === "satisfied" ||
+    automaticWait(target) ||
     rowState(request, target, admin) === "Pending"
   )
     return { more, reviewable: false };
@@ -871,7 +901,7 @@ function blocker(
   settings?: string;
   label?: string;
   recheck?: boolean;
-} {
+} | null {
   const reason =
     target.review_message ||
     (target.state === "paused" ? target.message : target.attempt_message) ||
@@ -917,12 +947,7 @@ function blocker(
       next: "Check the existing transfer again without starting another download.",
       recheck: true,
     };
-  return {
-    reason,
-    next: "Open the activity log to see which check failed and the error Bookadarr recorded.",
-    settings: "/settings#logs",
-    label: "View logs",
-  };
+  return null;
 }
 
 function ActionButton({

@@ -15,6 +15,7 @@ from app.db.models import (
     AcquisitionReservation,
     AcquisitionSelection,
     AcquisitionTarget,
+    DownloadRecovery,
     ListAcquisitionBook,
     ListAcquisitionPolicy,
     Operation,
@@ -484,6 +485,128 @@ async def advance_target(db, user, policy, book, target, progress, now, *, serie
     )
 
 
+async def _resume_list_replacements(db, user, policy, books, now):
+    """Retire obsolete replacement commands, never re-authorize their old selections."""
+    from app.domain import download_recovery
+    from app.domain.recovery_approvals import denial
+
+    candidates = {
+        book.intent_id: book
+        for book in books
+        if book.intent_id and not book.progress.get("series_request_id")
+    }
+    if not candidates:
+        return
+    targets = await db.scalars(
+        select(AcquisitionTarget)
+        .where(
+            AcquisitionTarget.intent_id.in_(candidates),
+            AcquisitionTarget.state == "paused",
+            AcquisitionTarget.message == list_policies.LIST_AUTHORITY_HOLD,
+            exists().where(
+                AcquisitionReason.intent_id == AcquisitionTarget.intent_id,
+                AcquisitionReason.reference == list_policies.reason_reference(policy),
+                AcquisitionReason.kind == "list",
+                AcquisitionReason.active,
+                AcquisitionReason.approval_status == "approved",
+            ),
+        )
+        .order_by(AcquisitionTarget.intent_id, AcquisitionTarget.slot)
+    )
+    config = None
+    resumed = 0
+    for target in targets:
+        book = candidates[target.intent_id]
+        await acquisition_lock(db, book.work_id)
+        latest = (
+            await db.execute(
+                select(AcquisitionSelection, DownloadRecovery)
+                .outerjoin(
+                    DownloadRecovery, DownloadRecovery.selection_id == AcquisitionSelection.id
+                )
+                .where(AcquisitionSelection.target_id == target.id)
+                .order_by(AcquisitionSelection.created_at.desc(), AcquisitionSelection.id.desc())
+                .limit(1)
+            )
+        ).first()
+        if not latest:
+            continue
+        selected, recovery = latest
+        if (
+            selected.state != "cancelled"
+            or not recovery
+            or recovery.state != "held"
+            or recovery.message != list_policies.LIST_AUTHORITY_HOLD
+            or not recovery.reason.startswith("Inspected release rejected:")
+            or recovery.evidence.get("reported")
+            or recovery.evidence.get("observed_stall")
+            or recovery.evidence.get("excluded_source_ids")
+        ):
+            continue
+        if recovery.replacement_id:
+            replacement = await db.get(Operation, recovery.replacement_id)
+            if not replacement or replacement.status not in {"held", "failed"}:
+                continue
+            command = replacement.payload.get("command") or {}
+            if (
+                replacement.owner_id != user.id
+                or replacement.payload.get("selection_id")
+                or replacement.payload.get("download_id")
+                or command.get("result_id")
+                or command.get("chosen_by_user")
+            ):
+                continue
+        root = await db.get(AcquisitionSelection, recovery.root_selection_id)
+        if not root or root.target_id != target.id:
+            continue
+        previous = (root.frozen.get("automatic_selection") or {}).get("list_authority") or {}
+        if (
+            previous.get("policy_id") != str(policy.id)
+            or previous.get("list_id") != str(policy.list_id)
+            or previous.get("book_id") != str(book.id)
+            or previous.get("generation", policy.generation + 1) > policy.generation
+        ):
+            continue
+        config = config or await download_recovery.configuration(db)
+        if (
+            any(
+                item.owner_id != user.id
+                or (item.frozen.get("automatic_selection") or {}).get("chosen_by_user")
+                or not download_recovery.policy_for(config, item).enabled
+                for item in (root, selected)
+            )
+            or await denial(db, "selection", root.id)
+            or await denial(db, "selection", selected.id)
+        ):
+            continue
+        try:
+            async with db.begin_nested():
+                await list_policies.require_authority(
+                    db, user.id, proof(policy, book), intent_id=book.intent_id
+                )
+                recovery.state = "superseded"
+                recovery.message = "The current list settings replace this search."
+                progress = dict(book.progress)
+                progress.pop("exhausted", None)
+                progress[target.slot] = {"round": progress.get(target.slot, {}).get("round", 0)}
+                book.progress = progress
+                book.state, book.message, book.next_check_at = (
+                    "wanted",
+                    "Queued for a fresh search",
+                    now,
+                )
+                await db.flush()
+                await acquisition.evaluate(
+                    db, user, await db.get(AcquisitionIntent, book.intent_id)
+                )
+        except HTTPException:
+            await db.refresh(book)
+            continue
+        resumed += 1
+        if resumed >= BLOCK_SIZE:
+            break
+
+
 async def advance_book(db, user, policy, book, now, *, queue_only=False):
     from app.domain.follows import source, wait_for_release
 
@@ -642,6 +765,7 @@ async def run(identifier):
         all_books = list(
             await db.scalars(base.order_by(ListAcquisitionBook.created_at, ListAcquisitionBook.id))
         )
+        await _resume_list_replacements(db, user, policy, all_books, now)
         horizon = now + timedelta(hours=2)
         # One format could park the entire book. Only revive a current,
         # approved list request with a genuinely retryable search.
@@ -653,6 +777,12 @@ async def run(identifier):
                 and not item.progress.get("series_request_id")
             ):
                 retry = item.message == automatic_selection.EXPIRED_RESULTS
+                # Older empty searches may have no per-format progress left.
+                if (item.message or "").startswith(OLD_MISSES) and not any(
+                    item.progress.get(slot, {}).get("selection_id")
+                    for slot in ("ebook", "audio", "either")
+                ):
+                    retry = True
                 for slot in ("ebook", "audio", "either"):
                     progress = item.progress.get(slot, {})
                     if selection_id := progress.get("selection_id"):

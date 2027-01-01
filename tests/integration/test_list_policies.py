@@ -128,7 +128,8 @@ async def tick(database, policy, *, worker=True, force_books=False):
 
 
 @pytest.mark.parametrize("legacy", [False, True])
-async def test_track_order_miss_stays_queued(client, database, policy_fixture, legacy):
+@pytest.mark.parametrize("empty", [False, True])
+async def test_track_order_miss_stays_queued(client, database, policy_fixture, legacy, empty):
     from app.domain.selection_feedback import OLD_MISSES, TRACK_MESSAGE, TRACK_ORDER
 
     f = policy_fixture
@@ -144,9 +145,11 @@ async def test_track_order_miss_stays_queued(client, database, policy_fixture, l
             status="held",
             payload={
                 "command": {"intent_id": str(book.intent_id), "slot": "audio"},
-                "decisions": [{"reasons": [TRACK_ORDER]}],
+                "decisions": [] if empty else [{"reasons": [TRACK_ORDER]}],
             },
-            message=f"{OLD_MISSES[0]} {TRACK_ORDER}",
+            message=f"{OLD_MISSES[1]} Try another search or source."
+            if empty
+            else f"{OLD_MISSES[0]} {TRACK_ORDER}",
             idempotency_key="track-order",
         )
         db.add(op)
@@ -160,11 +163,18 @@ async def test_track_order_miss_stays_queued(client, database, policy_fixture, l
             book.state, book.next_check_at = "held", None
             book.message = op.message
         intent_id = book.intent_id
+    before = (await client.get(f"/api/requests/{intent_id}")).json()["targets"][0]
+    assert not before["needs_review"] and before["next_action"] == "none", before
+    assert (await client.get("/api/requests/counts")).json()["review"] == 0
     await tick(database, saved, worker=False, force_books=True)
     target = (await client.get(f"/api/requests/{intent_id}")).json()["targets"][0]
     assert target["selection_status"] == "waiting" and target["next_action"] == "none"
     assert target["retry_at"] and target["retry_reason"] == "no_match"
-    assert TRACK_MESSAGE in target["message"] and TRACK_ORDER not in target["message"]
+    if empty:
+        assert "keep looking automatically" in target["message"]
+        assert "Try another search" not in target["message"]
+    else:
+        assert TRACK_MESSAGE in target["message"] and TRACK_ORDER not in target["message"]
 
 
 @pytest.mark.parametrize("legacy", [False, True])

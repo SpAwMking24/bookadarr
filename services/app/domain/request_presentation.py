@@ -101,6 +101,7 @@ async def list_progress(db, intent, reasons, targets):
                     continue
             if progress.get("search_id") and not progress.get("selection_id"):
                 target.selection_status = "searching"
+                target.retry_reason = target.retry_at = None
                 target.message = "Searching sources for this format"
                 await search_retry(db, target, progress["search_id"])
             else:
@@ -165,7 +166,7 @@ async def series_progress(db, intent, reasons, target):
             continue
         progress = book.get("progress", {}).get(target.slot, {})
         if progress.get("selection_id"):
-            if book.get("next_at") and target.selection_status == "held":
+            if book.get("next_at") and target.selection_status in {"held", "waiting"}:
                 from app.domain.selection_feedback import no_match
 
                 operation = await db.get(Operation, UUID(progress["selection_id"]))
@@ -178,6 +179,7 @@ async def series_progress(db, intent, reasons, target):
             continue
         if progress.get("search_id"):
             target.selection_status = "searching"
+            target.retry_reason = target.retry_at = None
             target.message = "Searching sources for this format"
             await search_retry(db, target, progress["search_id"])
         elif progress.get("next_at"):

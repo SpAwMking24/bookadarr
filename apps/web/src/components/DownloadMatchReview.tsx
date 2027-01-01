@@ -22,10 +22,12 @@ function languageName(code?: string | null) {
 /** A saved download needs a decision about its files, not another catalog workflow. */
 export default function DownloadMatchReview({
   inspection,
+  previewBlocked,
   retry,
   retrying,
 }: {
   inspection: Inspection;
+  previewBlocked: boolean;
   retry: () => void;
   retrying: boolean;
 }) {
@@ -341,7 +343,11 @@ export default function DownloadMatchReview({
       {context.isPending ? (
         <Loading />
       ) : data ? (
-        choosing ? (
+        previewBlocked && languageOnly ? (
+          <p role="status">
+            The file isn’t available to check yet. Nothing has been imported.
+          </p>
+        ) : choosing ? (
           <>
             <h3>Which edition is this?</h3>
             <p>

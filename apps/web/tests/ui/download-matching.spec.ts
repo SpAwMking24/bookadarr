@@ -10,6 +10,8 @@ for (const scenario of [
   "occupied-retry",
   "identified",
   "language",
+  "language-audio",
+  "language-unavailable",
   "untagged",
   "ambiguous",
   "retry",
@@ -25,6 +27,9 @@ for (const scenario of [
     page,
   }, testInfo) => {
     let imported = false;
+    const languageReview = scenario.startsWith("language");
+    const audioPreview = languageReview && scenario !== "language";
+    let previewReads = 0;
     let checking = scenario === "folder-check";
     let automaticRetries = 0;
     let plans = 0;
@@ -49,9 +54,13 @@ for (const scenario of [
         ? ["01.mp3", "02.mp3"]
         : series
           ? ["Modern Childhood, Book 2.m4b"]
-          : ["The Anxious Generation.epub"];
+          : [
+              audioPreview
+                ? "The Anxious Generation.m4b"
+                : "The Anxious Generation.epub",
+            ];
     const medium =
-      scenario === "untagged" || series || occupied || existing
+      scenario === "untagged" || series || occupied || existing || audioPreview
         ? "audio"
         : "ebook";
     const group = {
@@ -176,7 +185,7 @@ for (const scenario of [
       } else if (path === "/api/requests")
         data = {
           items:
-            scenario === "language" || existing
+            languageReview || existing
               ? [
                   {
                     id: "review",
@@ -199,7 +208,7 @@ for (const scenario of [
                             review_asset_id: "existing",
                           }
                         : {
-                            slot: "ebook",
+                            slot: medium,
                             state: "wanted",
                             attempt_state: "complete",
                             attempt_id: "attempt",
@@ -260,15 +269,14 @@ for (const scenario of [
               : imported
                 ? "complete"
                 : "held",
-            can_retry: scenario === "automatic" || scenario === "language",
+            can_retry: scenario === "automatic" || languageReview,
             catalog_language: "en",
             destination_id: "destination",
-            file_conflicts:
-              scenario === "language"
-                ? ["The files use a different language"]
-                : scenario === "unknown-conflict"
-                  ? ["The files name a different book"]
-                  : [],
+            file_conflicts: languageReview
+              ? ["The files use a different language"]
+              : scenario === "unknown-conflict"
+                ? ["The files name a different book"]
+                : [],
             message:
               scenario === "untagged"
                 ? "Audio files need a complete numbered sequence or matching track totals"
@@ -276,6 +284,21 @@ for (const scenario of [
           },
         };
       else if (path.endsWith("/preview/0")) {
+        if (audioPreview) {
+          expect(route.request().headers().range).toBe("bytes=0-0");
+          previewReads++;
+          if (scenario === "language-unavailable" && previewReads === 1)
+            return route.fulfill({
+              status: 409,
+              json: { detail: "File changed" },
+            });
+          return route.fulfill({
+            status: 206,
+            contentType: "audio/mp4",
+            headers: { "Content-Range": "bytes 0-0/5242880" },
+            body: "a",
+          });
+        }
         return route.fulfill({
           contentType: "application/epub+zip",
           body: buildSampleEpub(),
@@ -322,7 +345,7 @@ for (const scenario of [
               status: "review",
               revision: "match-revision",
               evidence: {
-                languages: scenario === "language" ? ["fr"] : [],
+                languages: languageReview ? ["fr"] : [],
                 issues: [],
                 titles:
                   scenario === "conflict"
@@ -333,7 +356,7 @@ for (const scenario of [
                 authors: [],
               },
               candidates:
-                scenario === "language" ||
+                languageReview ||
                 scenario === "untagged" ||
                 scenario === "unknown-conflict" ||
                 scenario === "series-unidentified"
@@ -451,7 +474,7 @@ for (const scenario of [
       expect(errors).toEqual([]);
       return;
     }
-    if (scenario === "language") {
+    if (languageReview) {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto("/requests");
       await page
@@ -467,6 +490,31 @@ for (const scenario of [
         .getByRole("button", { name: "View file", exact: true })
         .click();
       const preview = page.getByRole("dialog", { name: "File preview" });
+      if (audioPreview) {
+        await expect(preview).toContainText("The Anxious Generation.m4b");
+        if (scenario === "language-unavailable") {
+          await expect(preview).toContainText("try again automatically");
+          await expect(preview.locator("audio")).toHaveCount(0);
+          await expect(
+            preview.getByRole("button", { name: /Try preview|Find another/ }),
+          ).toHaveCount(0);
+        }
+        const player = preview.locator("audio[controls]");
+        await expect(player).toBeVisible();
+        expect(
+          await player.evaluate(
+            (el: HTMLAudioElement) =>
+              el.paused && !el.autoplay && el.preload === "none",
+          ),
+        ).toBe(true);
+        await preview.getByRole("button", { name: "Back to review" }).click();
+        await expect(
+          guide.getByRole("button", { name: "The language is correct" }),
+        ).toBeVisible();
+        expect(writes).toEqual([]);
+        expect(errors).toEqual([]);
+        return;
+      }
       await expect(
         preview.getByRole("button", { name: "Next page" }),
       ).toBeVisible();

@@ -339,6 +339,104 @@ async def test_scheduler_deadline_does_not_skip_the_next_minute_for_worker_jitte
         assert policy.operation_id != first
 
 
+@pytest.mark.parametrize("case", ["automatic", "paused", "manual", "withdrawn"])
+async def test_rejected_copy_only_restarts_under_current_list_approval(
+    client, database, policy_fixture, case
+):
+    from app.db.models import (
+        AcquisitionReason,
+        AcquisitionSelection,
+        AcquisitionTarget,
+        DownloadRecovery,
+        ListAcquisitionPolicy,
+        ReleaseBlock,
+    )
+    from app.domain import download_recovery, list_policies
+
+    f = policy_fixture
+    await add(client, f)
+    saved = await activate(client, f, await preview(client, f, include_work_ids=[f["work"]]))
+    await tick(database, saved, worker=False)
+    async with database() as db:
+        book = await db.scalar(select(ListAcquisitionBook))
+        search_id = UUID(book.progress["audio"]["search_id"])
+    await book_sources.run(search_id, "mam")
+    await tick(database, saved, worker=False, force_books=True)
+    async with database() as db:
+        auto = await db.scalar(select(Operation).where(Operation.kind == automatic_selection.KIND))
+    await automatic_selection.run(auto.id)
+    async with database() as db, db.begin():
+        attempt = await db.scalar(select(DownloadAttempt))
+        [recovery] = await download_recovery.failed(
+            db, attempt, "Inspected release rejected: wrong book, language, or incomplete content"
+        )
+        await download_recovery.hold(db, recovery, list_policies.LIST_AUTHORITY_HOLD)
+        if case == "manual":
+            recovery.evidence = {**recovery.evidence, "reported": True}
+        # A route-only change creates a new list generation, not a different
+        # book request. Both the old and the current reasons use one intent.
+        policy = await db.get(ListAcquisitionPolicy, UUID(saved["id"]))
+        policy.configuration = {**policy.configuration, "downloader_generation": 99}
+    changed = await activate(
+        client,
+        f,
+        await preview(
+            client,
+            f,
+            expected_revision=saved["revision"],
+            include_work_ids=[f["work"]],
+        ),
+    )
+    await tick(database, changed, worker=False, force_books=True)
+    async with database() as db:
+        book = await db.scalar(select(ListAcquisitionBook))
+        intent_id = book.intent_id
+        reasons = list(
+            await db.scalars(
+                select(AcquisitionReason).where(
+                    AcquisitionReason.intent_id == intent_id,
+                    AcquisitionReason.list_id == UUID(f["list"]),
+                )
+            )
+        )
+        assert sorted(r.active for r in reasons) == [False, True]
+        assert (await db.scalar(select(DownloadRecovery))).state == "held"
+    before = (await client.get(f"/api/requests/{intent_id}")).json()["targets"][0]
+    assert not before["needs_review"] and before["next_action"] == "none", before
+    assert (await client.get("/api/requests/counts")).json()["review"] == 0
+    if case == "paused":
+        await client.post(
+            f"/api/lists/{f['list']}/acquisition/pause",
+            json={"expected_revision": changed["revision"]},
+        )
+    if case == "withdrawn":
+        async with database() as db, db.begin():
+            reason = await db.scalar(
+                select(AcquisitionReason).where(
+                    AcquisitionReason.active, AcquisitionReason.list_id == UUID(f["list"])
+                )
+            )
+            reason.active = False
+    await tick(database, changed, worker=False, force_books=True)
+    async with database() as db:
+        book = await db.scalar(select(ListAcquisitionBook))
+        held = await db.scalar(select(DownloadRecovery))
+        assert (await db.scalar(select(ReleaseBlock))).active
+        assert (await db.scalar(select(AcquisitionSelection))).state == "cancelled"
+        assert f["source"]["qbit"].calls.count("submit") == 0
+        if case != "automatic":
+            assert held.state == "held"
+            return
+        assert held.state == "superseded", (book.message, book.state)
+        assert (await db.scalar(select(AcquisitionTarget))).state == "wanted"
+        assert book.progress["audio"]["search_id"] != str(search_id)
+        intent_id = book.intent_id
+    card = (await client.get(f"/api/requests/{intent_id}")).json()["targets"][0]
+    assert not card["needs_review"] and not card["attempt_id"]
+    assert card["selection_status"] in {"searching", "waiting"}
+    assert (await client.get("/api/requests/counts")).json()["review"] == 0
+
+
 async def test_changed_policy_does_not_hide_a_held_previous_generation_transfer(
     client, database, policy_fixture
 ):

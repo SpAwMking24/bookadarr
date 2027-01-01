@@ -51,6 +51,7 @@ from app.domain.acquisition import (
 from app.domain.availability import owned_coverage
 from app.domain.display_requests import ExistingCopyHint, existing_copy_hints
 from app.domain.existing_files import REVIEW_COPY
+from app.domain.list_policies import LIST_AUTHORITY_HOLD
 from app.domain.list_series import SeriesPlanView
 from app.domain.permissions import (
     AUTO_APPROVE,
@@ -304,6 +305,15 @@ def _import_entries(*states):
     )
 
 
+def _checking_files():
+    return exists().where(
+        AutomaticImport.attempt_id == DownloadAttempt.id,
+        AutomaticImport.state == "held",
+        AutomaticImport.import_run_id.is_(None),
+        AutomaticImport.evidence["preview_unavailable"].as_boolean().is_(True),
+    )
+
+
 def _review_clause():
     """Completed transfers still waiting for an administrator import review."""
     active_handoff = exists().where(
@@ -322,6 +332,7 @@ def _review_clause():
     )
     return and_(
         DownloadAttempt.state == "complete",
+        ~_checking_files(),
         or_(
             committed_member,
             select(AcquisitionSelection.id)
@@ -698,29 +709,34 @@ async def _import_progress(db, run_id, work_id, target: TargetView):
 async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None:
     if not row:
         return
-    selection_id = await db.scalar(
-        select(AcquisitionSelection.id)
-        .where(
-            or_(
-                AcquisitionSelection.target_id == row.id,
-                # Two requests for one book share a download, so both show its progress.
-                (AcquisitionSelection.reservation_id == row.reservation_id)
-                & (AcquisitionSelection.state == "committed")
-                & (AcquisitionSelection.owner_id == intent.owner_id),
-            ),
-            or_(
-                AcquisitionSelection.state.in_(["prepared", "committed", "fulfilled"]),
-                exists().where(DownloadRecovery.selection_id == AcquisitionSelection.id),
-            ),
+    current = (
+        await db.execute(
+            select(AcquisitionSelection.id, DownloadRecovery.state)
+            .outerjoin(DownloadRecovery, DownloadRecovery.selection_id == AcquisitionSelection.id)
+            .where(
+                or_(
+                    AcquisitionSelection.target_id == row.id,
+                    # Two requests for one book share a download, so both show its progress.
+                    (AcquisitionSelection.reservation_id == row.reservation_id)
+                    & (AcquisitionSelection.state == "committed")
+                    & (AcquisitionSelection.owner_id == intent.owner_id),
+                ),
+                or_(
+                    AcquisitionSelection.state.in_(["prepared", "committed", "fulfilled"]),
+                    DownloadRecovery.id.is_not(None),
+                ),
+            )
+            .order_by(
+                (AcquisitionSelection.state == "committed").desc(),
+                AcquisitionSelection.created_at.desc(),
+            )
+            .limit(1)
         )
-        .order_by(
-            (AcquisitionSelection.state == "committed").desc(),
-            AcquisitionSelection.created_at.desc(),
-        )
-        .limit(1)
-    )
-    if not selection_id:
+    ).first()
+    # Do not decorate a fresh list search with the rejected download's old hold.
+    if not current or current.state == "superseded":
         return
+    selection_id = current.id
     attempt = await db.scalar(
         select(DownloadAttempt)
         .join(DownloadMembership, DownloadMembership.attempt_id == DownloadAttempt.id)
@@ -782,6 +798,16 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
     if automatic:
         target.import_state = automatic.state
         if target.state != "satisfied":
+            if (
+                attempt.state == "complete"
+                and automatic.state == "held"
+                and not automatic.import_run_id
+                and automatic.evidence.get("preview_unavailable")
+            ):
+                target.import_state = target.attempt_state = None
+                target.next_action, target.selection_status = "none", "waiting"
+                target.message = "Bookadarr will check the downloaded files again."
+                return
             target.message = automatic.message
             if automatic.state == "importing" and automatic.import_run_id:
                 await _import_progress(db, automatic.import_run_id, intent.work_id, target)
@@ -857,6 +883,18 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
         from app.domain.download_recovery import OPEN
 
         own_recovery = recovering and recovering.selection_id == selection_id
+        if (
+            own_recovery
+            and recovering.state == "held"
+            and recovering.message == LIST_AUTHORITY_HOLD
+            and recovering.reason.startswith("Inspected release rejected:")
+        ):
+            target.needs_review = False
+            target.import_state = target.review_message = None
+            target.next_action = "none"
+            target.selection_status = "waiting"
+            target.message = target.attempt_message = "Waiting for automatic list downloads."
+            return
         replacing = own_recovery and recovering.state in OPEN
         if own_recovery and recovering.state == "approval":
             target.message = target.review_message = recovering.message
@@ -1293,14 +1331,14 @@ async def view(db, user, intent, *, related=None):
                         target.message = selection_feedback(selected)[0]
                         from app.domain.selection_feedback import no_match, queued_message
 
-                        if (
-                            target.retry_reason == "no_match"
-                            and target.retry_at
-                            and no_match(selected)
+                        if no_match(selected) and (
+                            not target.retry_at or target.retry_reason == "no_match"
                         ):
                             target.message = queued_message(target.message or "")
                             target.selection_status = "waiting"
-                            target.next_action = "none"
+                            target.retry_reason = "no_match"
+                            if target.retry_at:
+                                target.next_action = "none"
                         if selected.status in {"queued", "running"}:
                             target.next_action = "none"
                             retry = selected.payload.get("retry_at")
@@ -1345,6 +1383,8 @@ async def view(db, user, intent, *, related=None):
     await list_progress(db, intent, reasons, targets)
     for target in targets:
         await series_progress(db, intent, reasons, target)
+        if target.selection_status == "waiting" and target.retry_reason == "no_match":
+            target.next_action = "none"
     work_id = intent.work_id
     cover_url = None
     authors: list[str] = []
@@ -1667,7 +1707,7 @@ async def _automatic_targets(db, user):
             Reason.reference
             == func.concat("policy:", Policy.list_id, ":", Policy.id, ":", Policy.generation),
             Book.generation == Policy.generation,
-            Book.next_check_at.is_not(None),
+            or_(Book.next_check_at.is_not(None), Book.state == "held"),
             Book.state.in_(["wanted", "searching", "selecting", "held", "pending"]),
             Policy.active,
             Policy.owner_id == Intent.owner_id,
@@ -1775,6 +1815,7 @@ async def _queue_members(user, db, *, newest=False):
             AcquisitionTarget.intent_id == AcquisitionIntent.id,
             AcquisitionTarget.state == "paused",
             ~AcquisitionTarget.quota_waiting,
+            AcquisitionTarget.message.is_distinct_from(LIST_AUTHORITY_HOLD),
             ~select(DownloadRecovery.id)
             .join(AcquisitionSelection, AcquisitionSelection.id == DownloadRecovery.selection_id)
             .where(
@@ -1810,7 +1851,10 @@ async def _queue_members(user, db, *, newest=False):
         current(DownloadAttempt.state == "downloading", client_state.in_(stopped)), monitored_stall
     )
     importing = current(
-        DownloadAttempt.state == "complete", ~_review_clause(), ~_partial_collection_member()
+        DownloadAttempt.state == "complete",
+        ~_checking_files(),
+        ~_review_clause(),
+        ~_partial_collection_member(),
     )
     held = current(
         DownloadAttempt.state == "held",

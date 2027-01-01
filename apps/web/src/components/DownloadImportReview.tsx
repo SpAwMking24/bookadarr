@@ -30,6 +30,7 @@ export default function DownloadImportReview({
   const title = split ? download.title.slice(0, colon) : download.title;
   const subtitle = split ? download.title.slice(colon + 2) : null;
   const [preview, setPreview] = useState<number | null>(null);
+  const [previewBlocked, setPreviewBlocked] = useState(false);
   const guide = useContext(ReviewGuide);
   const cache = useQueryClient();
   const plan = useQuery({
@@ -183,6 +184,7 @@ export default function DownloadImportReview({
         <DownloadMatchReview
           key={inspection.snapshot?.revision}
           inspection={inspection}
+          previewBlocked={previewBlocked && readable.length === 1}
           retry={() => retry.mutate()}
           retrying={retry.isPending}
         />
@@ -247,9 +249,11 @@ export default function DownloadImportReview({
       )}
       {selected && (
         <DownloadPreview
+          key={`${inspection.snapshot!.revision}:${previewIndex}`}
           url={`/api/organization/inspections/${inspection.id}/preview/${previewIndex}?revision=${inspection.snapshot!.revision}`}
           path={selected.path}
           audio={selected.medium === "audio"}
+          onBlocked={setPreviewBlocked}
           close={() => {
             setPreview(null);
             guide?.previewClosed?.();

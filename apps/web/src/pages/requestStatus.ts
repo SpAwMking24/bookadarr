@@ -20,6 +20,7 @@ type StatusTarget = {
   client_state?: string | null;
   selection_status?: string | null;
   retry_at?: string | null;
+  retry_reason?: string | null;
   next_action?: string | null;
   needs_review?: boolean;
   import_state?: string | null;
@@ -89,6 +90,14 @@ export function statusLabel(request: StatusRequest, target: StatusTarget) {
   )
     return "Pending";
   if (target.state === "satisfied") return "In library";
+  if (
+    target.state === "paused" &&
+    target.selection_status === "waiting" &&
+    !target.retry_at
+  )
+    return "Paused";
+  if (target.retry_reason === "no_match" && !target.needs_review)
+    return "Queued";
   // A rejected release is replaced automatically; only an exhausted search needs a person.
   if (
     !/^Tried \d+ other releases/.test(target.message || "") &&

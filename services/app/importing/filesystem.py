@@ -5,8 +5,10 @@ import hashlib
 import os
 import stat
 import time
+from collections import OrderedDict
 from contextlib import contextmanager
 from pathlib import Path
+from threading import Lock
 
 from app.importing.naming import PlannedSourceFile
 
@@ -131,6 +133,44 @@ def digest(fd, deadline):
         result.update(block)
     os.lseek(fd, 0, os.SEEK_SET)
     return result.hexdigest()
+
+
+class FileChanged(InspectionError):
+    pass
+
+
+# A player may seek several times just to read the M4B header and chapter table.
+# Reuse only a successful byte check for the exact same observed file metadata.
+_preview_checks = OrderedDict()
+_preview_lock = Lock()
+
+
+def open_verified_file(root_path, relative_path, kind, item):
+    """Pin the opened file, verifying bytes if storage metadata changed."""
+    with (
+        directory(root_path) as root,
+        source_scope(root, relative_path, kind) as folder,
+        beneath(folder, item["path"]) as fd,
+    ):
+        current = identity(os.fstat(fd))
+        if current != item["identity"]:
+            changed = FileChanged("Inspected file changed")
+            if current["size"] != item["identity"]["size"] or not item.get("sha256"):
+                raise changed
+            key = (item["sha256"], tuple(sorted(current.items())))
+            with _preview_lock:
+                verified = _preview_checks.get(key, 0) > time.monotonic()
+            if not verified:
+                if digest(fd, time.monotonic() + 60) != item["sha256"]:
+                    raise changed
+                if identity(os.fstat(fd)) != current:
+                    raise changed
+                with _preview_lock:
+                    _preview_checks[key] = time.monotonic() + 300
+                    _preview_checks.move_to_end(key)
+                    if len(_preview_checks) > 128:
+                        _preview_checks.popitem(last=False)
+        return os.fdopen(os.dup(fd), "rb")
 
 
 def enumerate_files(root, *, max_entries=10000, max_depth=20):

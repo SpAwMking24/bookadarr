@@ -9,6 +9,7 @@ OLD_MISSES = (
     "No release qualified for automatic download.",
     "No releases were found on this search page.",
     "No eligible release found within this page",
+    NO_MATCH,
 )
 
 
@@ -23,6 +24,10 @@ def no_match(operation):
         and not payload.get("selection_id")
         and not payload.get("download_id")
         and (payload.get("no_match") or (operation.message or "").startswith(OLD_MISSES))
+        and not any(
+            marker in (operation.message or "").lower()
+            for marker in ("download route", "access denied")
+        )
         and not any(
             "download route" in reason.lower() or "access denied" in reason.lower()
             for item in payload.get("decisions", [])

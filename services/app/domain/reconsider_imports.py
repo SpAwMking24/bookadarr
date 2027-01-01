@@ -39,7 +39,7 @@ from app.importing.grouping import latest_grouping
 logger = logging.getLogger(__name__)
 TITLE_REJECTION = "Inspected release rejected: File title "
 EDITION_REJECTION = "Inspected release rejected: No catalog edition of this format matches"
-SERIES_RULES = 2
+SERIES_RULES = 3  # Revisit legacy title holds with the saved-file review path.
 LANGUAGE_ONLY = "The files use a different language"
 FILE_REASONS = {
     "The files name a different author",

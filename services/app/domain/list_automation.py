@@ -11,6 +11,7 @@ from sqlalchemy.orm import load_only
 from app.config import get_settings
 from app.db.models import (
     AcquisitionIntent,
+    AcquisitionReason,
     AcquisitionReservation,
     AcquisitionSelection,
     AcquisitionTarget,
@@ -29,7 +30,7 @@ from app.domain import (
 )
 from app.domain.acquisition import RequestReason, RequestSpec
 from app.domain.list_requests import owner_context
-from app.domain.selection_feedback import no_match, queued_message
+from app.domain.selection_feedback import OLD_MISSES, no_match, queued_message
 from app.domain.work_graph import acquisition_lock, canonical_work
 from app.jobs.queue import enqueue
 
@@ -560,9 +561,9 @@ async def advance_book(db, user, policy, book, now, *, queue_only=False):
     priority = {
         "searching": 0,
         "selecting": 1,
-        "held": 2,
-        # A transfer for one format must not park a queued search for the other.
-        "wanted": 3,
+        # Neither a hold nor a transfer should park a search for the other format.
+        "wanted": 2,
+        "held": 3,
         "pending": 4,
         "available": 5,
     }
@@ -570,7 +571,7 @@ async def advance_book(db, user, policy, book, now, *, queue_only=False):
     stuck = [t for t, o in zip(targets, outcomes, strict=True) if o[0] == "wanted"]
     if (
         stuck
-        and all(o[0] in {"wanted", "available"} for o in outcomes)
+        and all(o[0] in {"wanted", "available", "held"} for o in outcomes)
         and all(progress.get(t.slot, {}).get("exhausted") for t in stuck)
     ):
         progress["exhausted"] = True
@@ -642,17 +643,38 @@ async def run(identifier):
             await db.scalars(base.order_by(ListAcquisitionBook.created_at, ListAcquisitionBook.id))
         )
         horizon = now + timedelta(hours=2)
-        # Earlier versions parked an entire list book if results expired
-        # between the initial date check and selection. Re-enter the normal
-        # worker for current, active list members only.
+        # One format could park the entire book. Only revive a current,
+        # approved list request with a genuinely retryable search.
         for item in all_books:
             if (
                 item.state == "held"
                 and item.next_check_at is None
-                and item.message == automatic_selection.EXPIRED_RESULTS
                 and item.intent_id
                 and not item.progress.get("series_request_id")
             ):
+                retry = item.message == automatic_selection.EXPIRED_RESULTS
+                for slot in ("ebook", "audio", "either"):
+                    progress = item.progress.get(slot, {})
+                    if selection_id := progress.get("selection_id"):
+                        op = await db.get(Operation, UUID(selection_id))
+                        if op and op.owner_id == policy.owner_id and no_match(op):
+                            retry = True
+                    elif progress.get("next_at") or (
+                        progress
+                        and (item.message or "").startswith(OLD_MISSES)
+                        and not progress.get("search_id")
+                    ):
+                        retry = True
+                if not retry or not await db.scalar(
+                    select(AcquisitionReason.id).where(
+                        AcquisitionReason.intent_id == item.intent_id,
+                        AcquisitionReason.kind == "list",
+                        AcquisitionReason.reference == list_policies.reason_reference(policy),
+                        AcquisitionReason.active,
+                        AcquisitionReason.approval_status == "approved",
+                    )
+                ):
+                    continue
                 item.state, item.next_check_at = "wanted", now
                 item.message = "Queued for a fresh search"
                 item.progress = {k: v for k, v in item.progress.items() if k != "exhausted"}

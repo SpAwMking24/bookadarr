@@ -25,6 +25,7 @@ from app.db.models import (
 from app.domain.operations import transaction_lock
 from app.importing.file_editions import attach_file_edition
 from app.importing.filesystem import relative_parts
+from app.importing.folder_status import entry_message
 from app.importing.inspection import InspectionSnapshot
 from app.importing.naming import (
     StrictModel,
@@ -262,7 +263,7 @@ async def inspection(inspection_id: UUID, admin: Admin, db: Database):
                 (item for item in entries if item.state in {"held", "cancel-held"}), None
             )
             if blocked:
-                state, message = "held", blocked.message
+                state, message = "held", entry_message(blocked)
             elif all(item.state in {"confirmed", "skipped"} for item in entries):
                 state, message = "complete", "Imported and available in your library."
             elif all(item.state == "cancelled" for item in entries):
@@ -276,7 +277,7 @@ async def inspection(inspection_id: UUID, admin: Admin, db: Database):
                     ),
                     entries[0],
                 )
-                state, message = current.state, current.message
+                state, message = current.state, entry_message(current)
     value.download = DownloadContext(
         catalog_language=work.language,
         attempt_id=attempt.id,

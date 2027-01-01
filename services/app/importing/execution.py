@@ -22,6 +22,7 @@ from sqlalchemy import select, update
 from app.adapters.audiobookshelf import Audiobookshelf
 from app.adapters.contracts import AdapterError, FailureKind
 from app.adapters.grimmory import FORMAT_TYPES, Grimmory
+from app.adapters.local_library import is_local, published_item
 from app.config import get_settings
 from app.db.models import (
     AuditEvent,
@@ -48,6 +49,7 @@ from app.importing.covers import CoverError, fetch_cover
 from app.importing.destinations import destination_configuration
 from app.importing.failures import import_failure
 from app.importing.filesystem import beneath, digest, directory
+from app.importing.folder_status import CHECKING, MISSING, display_message
 from app.importing.naming import AUDIO, EBOOK
 from app.importing.ownership import already_owned
 from app.importing.publication import (
@@ -616,6 +618,20 @@ async def record_metadata_handoff(entry_id, token, item, persistence):
         current.receipt = {**current.receipt, "grimmory_metadata": handoff}
 
 
+def find_folder_item(entry, library_id):
+    from app.adapters.audiobookshelf import parse_item
+
+    root = Path(entry.configuration["destination"]["backend_path"])
+    raw = published_item(library_id, root, entry.specification["folder"])
+    if raw is None:
+        return None
+    item = parse_item(raw)
+    if item.library_id != library_id or not _same_files(entry, item):
+        raise PublicationError("The saved files don’t match the selected library folder.")
+    _same_metadata(entry, item)
+    return item
+
+
 async def find_item(adapter, entry, library_external_id, *, before_metadata=None):
     page, expected_total, found = 0, None, []
     folder = str(
@@ -717,7 +733,13 @@ async def confirm_observation(db, current, integration, library, item, observed_
     namespace = (
         f"grimmory:{integration.id}" if integration.kind == "grimmory" else f"abs:{integration.id}"
     )
-    library_name = "Grimmory" if integration.kind == "grimmory" else "Audiobookshelf"
+    library_name = (
+        "Bookadarr"
+        if is_local(integration.base_url)
+        else "Grimmory"
+        if integration.kind == "grimmory"
+        else "Audiobookshelf"
+    )
     link = await db.scalar(
         select(ProviderObject)
         .where(
@@ -799,7 +821,9 @@ async def confirm_observation(db, current, integration, library, item, observed_
         }
     current.state, current.message, current.run_token, current.next_check_at = (
         "confirmed",
-        f"Available in {library_name}",
+        "Available in your library"
+        if is_local(integration.base_url)
+        else f"Available in {library_name}",
         None,
         None,
     )
@@ -907,6 +931,7 @@ async def execute(operation_id: UUID, *, client_factory=None, checkpoint=lambda 
         await cancel(operation_id, checkpoint=checkpoint)
         return
     stage = "Checking import configuration"
+    local = False
     try:
         async with session_factory()() as db:
             entry = await db.get(ImportEntry, entry_id)
@@ -914,6 +939,7 @@ async def execute(operation_id: UUID, *, client_factory=None, checkpoint=lambda 
             secrets = decrypt_secrets(integration.encrypted_secrets)
             secret = secrets if integration.kind == "grimmory" else secrets["token"]
             url, external_library = integration.base_url, library.external_id if library else None
+            local = is_local(url)
             bookdrop = entry.configuration["destination"].get("workflow") == "bookdrop"
             factory = client_factory or (
                 Grimmory if integration.kind == "grimmory" else Audiobookshelf
@@ -1033,7 +1059,9 @@ async def execute(operation_id: UUID, *, client_factory=None, checkpoint=lambda 
                     current.receipt, current.published_at = receipt, datetime.now(UTC)
                     current.state, current.message = (
                         "awaiting-library",
-                        f"Published; waiting for {library_name} to confirm the item",
+                        CHECKING
+                        if local
+                        else f"Published; waiting for {library_name} to confirm the item",
                     )
                     current.next_check_at = datetime.now(UTC) + timedelta(minutes=1)
                     await capacity.release_import(db, current)
@@ -1045,7 +1073,7 @@ async def execute(operation_id: UUID, *, client_factory=None, checkpoint=lambda 
                         )
                     )
             stage = "Confirming the library copy"
-            if capabilities["scan_capable"] and published_now:
+            if not local and capabilities["scan_capable"] and published_now:
                 await adapter.scan(external_library)
 
             async def before_metadata(item, persistence):
@@ -1058,10 +1086,13 @@ async def execute(operation_id: UUID, *, client_factory=None, checkpoint=lambda 
             )
             if item is None:
                 await asyncio.to_thread(verify_published_media, spec, receipt)
-                item = await find_item(
-                    adapter, entry, external_library, before_metadata=before_metadata
-                )
-            if item is None and capabilities["scan_capable"] and not published_now:
+                if local:
+                    item = await asyncio.to_thread(find_folder_item, entry, external_library)
+                else:
+                    item = await find_item(
+                        adapter, entry, external_library, before_metadata=before_metadata
+                    )
+            if not local and item is None and capabilities["scan_capable"] and not published_now:
                 await adapter.scan(external_library)
                 item = await find_item(
                     adapter, entry, external_library, before_metadata=before_metadata
@@ -1086,7 +1117,9 @@ async def execute(operation_id: UUID, *, client_factory=None, checkpoint=lambda 
                     entry_id,
                     token,
                     "held" if overdue else "awaiting-library",
-                    (
+                    (MISSING if overdue else CHECKING)
+                    if local
+                    else (
                         f"{library_name} has not detected the expected item; "
                         "check the saved folder mapping, library-server file access, "
                         "and scan settings, then retry detection"
@@ -1135,6 +1168,8 @@ async def execute(operation_id: UUID, *, client_factory=None, checkpoint=lambda 
             if isinstance(error, (PublicationError, AdapterError))
             else import_failure(error, stage)
         )
+        if local:
+            message = display_message(url, message)
         logger.warning(
             "Import %s failed during %s (%s, errno=%s)",
             entry_id,

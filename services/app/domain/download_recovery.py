@@ -11,11 +11,13 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
+from sqlalchemy.orm import aliased
 
 from app.config import get_settings
 from app.db.models import (
     AcquisitionIntent,
+    AcquisitionReason,
     AcquisitionReservation,
     AcquisitionSelection,
     AcquisitionTarget,
@@ -30,12 +32,12 @@ from app.db.models import (
 from app.db.session import session_factory
 from app.domain import download_memberships, release_blocklist
 from app.domain.operations import transaction_lock
-from app.domain.selection_feedback import no_match, queued_message
+from app.domain.selection_feedback import OLD_MISSES, no_match, queued_message
 from app.jobs.queue import enqueue
 
 KIND = "acquisition.recover-download"
 OPEN = {"queued", "searching", "selecting"}
-# After the original release, at most this many replacements are tried automatically.
+# Limit immediate replacements. Unsuitable files then wait for a fresh search.
 AUTOMATIC_REPLACEMENTS = 5
 
 
@@ -297,7 +299,15 @@ async def failed(
         await event(
             db, row, "stalled" if reason.startswith(("No seeders", "No progress")) else "failed"
         )
-        if exhausted:
+        if (
+            exhausted
+            and AUTOMATIC_REPLACEMENTS > 0
+            and reason.startswith("Inspected release rejected:")
+            and not (selection.frozen.get("automatic_selection") or {}).get("chosen_by_user")
+        ):
+            row.evidence = {**row.evidence, "misses": tried - AUTOMATIC_REPLACEMENTS + 1}
+            wait_for_copy(row, reason)
+        elif exhausted:
             await hold(
                 db,
                 row,
@@ -573,7 +583,12 @@ async def run(identifier):
                 row.message = "Selecting the next eligible release with the original constraints"
         except HTTPException as error:
             await db.refresh(row)
-            if error.status_code == 409 and error.detail == automatic_selection.EXPIRED_RESULTS:
+            if (
+                error.status_code == 409
+                and error.detail == automatic_selection.EXPIRED_RESULTS
+                and not row.evidence.get("reported")
+                and not (root.frozen.get("automatic_selection") or {}).get("chosen_by_user")
+            ):
                 wait_for_copy(row, str(error.detail))
                 return
             await hold(db, row, str(error.detail))
@@ -583,41 +598,101 @@ async def schedule():
     if get_settings().recovery_mode:
         return
     from app.domain.automatic_selection import EXPIRED_RESULTS
-    from app.domain.reconsider_imports import EDITION_REJECTION
+    from app.domain.reconsider_imports import EDITION_REJECTION, SERIES_RULES, TITLE_REJECTION
 
     async with session_factory()() as db, db.begin():
-        # Older releases left expired replacement searches paused indefinitely.
-        # Give saved edition checks first refusal; never resurrect a superseded attempt.
-        expired = await db.execute(
-            select(DownloadRecovery, AcquisitionSelection, AcquisitionTarget)
+        # Older searches stopped on empty results, blocked releases or a burst
+        # limit. Keep the block and original constraints; only renew the search.
+        root = aliased(AcquisitionSelection)
+        newer = aliased(AcquisitionSelection)
+        retryable = await db.execute(
+            select(DownloadRecovery, AcquisitionSelection, AcquisitionTarget, root)
             .join(AcquisitionSelection, AcquisitionSelection.id == DownloadRecovery.selection_id)
+            .join(root, root.id == DownloadRecovery.root_selection_id)
             .join(AcquisitionTarget, AcquisitionTarget.id == AcquisitionSelection.target_id)
+            .join(User, User.id == AcquisitionSelection.owner_id)
             .where(
+                User.active,
+                User.role != "viewer",
+                select(AcquisitionReason.id)
+                .where(
+                    AcquisitionReason.intent_id == AcquisitionTarget.intent_id,
+                    AcquisitionReason.active,
+                    AcquisitionReason.approval_status == "approved",
+                )
+                .correlate(AcquisitionTarget)
+                .exists(),
                 DownloadRecovery.state == "held",
-                DownloadRecovery.message == EXPIRED_RESULTS,
+                or_(
+                    DownloadRecovery.message == EXPIRED_RESULTS,
+                    *(DownloadRecovery.message.startswith(prefix) for prefix in OLD_MISSES),
+                    DownloadRecovery.reason.startswith("Inspected release rejected:")
+                    & DownloadRecovery.message.like(
+                        "Tried % other releases and none could be imported.%"
+                    ),
+                ),
                 DownloadRecovery.evidence["reported"].as_boolean().is_not(True),
+                DownloadRecovery.evidence["observed_stall"].astext.is_(None),
+                root.frozen["automatic_selection"]["chosen_by_user"].as_boolean().is_not(True),
+                AcquisitionSelection.frozen["automatic_selection"]["chosen_by_user"]
+                .as_boolean()
+                .is_not(True),
                 AcquisitionSelection.state == "cancelled",
                 AcquisitionTarget.state == "paused",
-                AcquisitionTarget.message == EXPIRED_RESULTS,
+                AcquisitionTarget.message == DownloadRecovery.message,
+                ~select(newer.id)
+                .where(
+                    newer.target_id == AcquisitionTarget.id,
+                    or_(
+                        newer.created_at > AcquisitionSelection.created_at,
+                        (newer.created_at == AcquisitionSelection.created_at)
+                        & (newer.id > AcquisitionSelection.id),
+                        newer.state.in_(["prepared", "committed", "fulfilled"]),
+                    ),
+                )
+                .correlate(AcquisitionTarget, AcquisitionSelection)
+                .exists(),
             )
+            .order_by(DownloadRecovery.created_at)
             .limit(25)
-            .with_for_update(of=DownloadRecovery, skip_locked=True)
+            .with_for_update(of=[DownloadRecovery, AcquisitionTarget], skip_locked=True)
         )
-        for row, selection, target in expired:
+        config = await configuration(db)
+        from app.domain.recovery_approvals import denial
+
+        for row, selection, target, original in retryable:
             if (
                 row.reason.startswith(EDITION_REJECTION)
                 and not row.evidence.get("edition_review_checked")
-            ) or (selection.frozen.get("automatic_selection") or {}).get("chosen_by_user"):
+            ) or (
+                row.reason.startswith(TITLE_REJECTION)
+                and row.evidence.get("series_rules", 0) < SERIES_RULES
+            ):
                 continue
-            latest = await db.scalar(
-                select(AcquisitionSelection.id)
-                .where(AcquisitionSelection.target_id == target.id)
-                .order_by(AcquisitionSelection.created_at.desc(), AcquisitionSelection.id.desc())
-                .limit(1)
-            )
-            if latest == selection.id and policy_for(await configuration(db), selection).enabled:
-                wait_for_copy(row, EXPIRED_RESULTS)
-                target.state, target.message = "wanted", row.message
+            if (
+                not policy_for(config, selection).enabled
+                or not policy_for(config, original).enabled
+            ):
+                continue
+            if await denial(db, "selection", original.id) or await denial(
+                db, "selection", selection.id
+            ):
+                continue
+            if row.replacement_id:
+                operation = await db.get(Operation, row.replacement_id)
+                if not operation or (
+                    operation.status != "held"
+                    or operation.payload.get("selection_id")
+                    or operation.payload.get("download_id")
+                    or (operation.payload.get("command") or {}).get("result_id")
+                    or (operation.payload.get("command") or {}).get("chosen_by_user")
+                    or (row.message.startswith(OLD_MISSES) and not no_match(operation))
+                ):
+                    continue
+            if "download route" in row.message.lower() or "access denied" in row.message.lower():
+                continue
+            wait_for_copy(row, row.message)
+            target.state, target.message = "wanted", row.message
         rows = await db.scalars(
             select(DownloadRecovery)
             .where(

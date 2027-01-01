@@ -127,7 +127,8 @@ async def tick(database, policy, *, worker=True, force_books=False):
         await list_automation.run(row.operation_id)
 
 
-async def test_track_order_miss_stays_queued(client, database, policy_fixture):
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_track_order_miss_stays_queued(client, database, policy_fixture, legacy):
     from app.domain.selection_feedback import OLD_MISSES, TRACK_MESSAGE, TRACK_ORDER
 
     f = policy_fixture
@@ -155,6 +156,9 @@ async def test_track_order_miss_stays_queued(client, database, policy_fixture):
             "audio": {**book.progress["audio"], "selection_id": str(op.id), "refined": True},
         }
         book.state = "selecting"
+        if legacy:
+            book.state, book.next_check_at = "held", None
+            book.message = op.message
         intent_id = book.intent_id
     await tick(database, saved, worker=False, force_books=True)
     target = (await client.get(f"/api/requests/{intent_id}")).json()["targets"][0]

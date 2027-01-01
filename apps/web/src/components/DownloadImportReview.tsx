@@ -197,7 +197,9 @@ export default function DownloadImportReview({
           </h3>
           <p>
             {inspection.state === "failed"
-              ? "Check that the download finished and its files are accessible, then try again."
+              ? download.can_retry
+                ? "Check that the download finished and its files are accessible, then try again."
+                : "Check the completed downloads folder in Download clients."
               : "Your book is already selected. File checks and library preparation happen automatically."}
           </p>
           {download.can_retry && (
@@ -208,6 +210,14 @@ export default function DownloadImportReview({
             >
               Check download again
             </button>
+          )}
+          {inspection.state === "failed" && !download.can_retry && (
+            <ContextLink to="/settings#downloaders">
+              Download clients
+            </ContextLink>
+          )}
+          {inspection.state === "failed" && guide?.search && (
+            <button onClick={guide.search}>Find another download</button>
           )}
         </div>
       ) : (
@@ -230,6 +240,11 @@ export default function DownloadImportReview({
         </div>
       )}
       <Notice error={retry.error || plan.error} />
+      {plan.isError && (
+        <button disabled={plan.isFetching} onClick={() => void plan.refetch()}>
+          Reload import details
+        </button>
+      )}
       {selected && (
         <DownloadPreview
           url={`/api/organization/inspections/${inspection.id}/preview/${previewIndex}?revision=${inspection.snapshot!.revision}`}

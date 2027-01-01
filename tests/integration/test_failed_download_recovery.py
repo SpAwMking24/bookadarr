@@ -101,6 +101,64 @@ async def test_held_stall_observed_then_recovered_without_resubmission(
     assert counts["downloading"] == 1 and not counts["stalled"]
 
 
+@pytest.mark.parametrize(
+    "case", ["blocked", "exhausted", "manual", "withdrawn", "access", "reported"]
+)
+async def test_only_automatic_misses_reopen(client, database, failed_source, case):
+    from app.db.models import AcquisitionReason
+
+    identifier = failed_source["recovery_id"]
+    async with database() as db, db.begin():
+        row = await db.get(DownloadRecovery, identifier)
+        selection = await db.get(AcquisitionSelection, row.selection_id)
+        intent_id = selection.intent_id
+        row.reason = "Inspected release rejected: Incomplete copy"
+        message = "No release qualified for automatic download. This release is blocklisted"
+        if case == "exhausted":
+            message = (
+                "Tried 5 other releases and none could be imported. Choose a release yourself."
+            )
+        if case == "reported":
+            row.evidence = {**row.evidence, "reported": True}
+        if case == "withdrawn":
+            for reason in await db.scalars(
+                select(AcquisitionReason).where(AcquisitionReason.intent_id == intent_id)
+            ):
+                reason.active = False
+        if case != "exhausted":
+            op = Operation(
+                owner_id=selection.owner_id,
+                kind="acquisition.auto-select",
+                status="held",
+                payload={
+                    "command": {"chosen_by_user": case == "manual"},
+                    "decisions": [
+                        {"reasons": ["Access denied" if case == "access" else "Blocked"]}
+                    ],
+                },
+                message=message,
+                idempotency_key="legacy-search",
+            )
+            db.add(op)
+            await db.flush()
+            row.replacement_id = op.id
+        await download_recovery.hold(db, row, message)
+    await download_recovery.schedule()
+    await download_recovery.schedule()
+    async with database() as db:
+        row = await db.get(DownloadRecovery, identifier)
+        assert (await db.scalar(select(ReleaseBlock))).active
+        if case not in {"blocked", "exhausted"}:
+            assert row.state == "held"
+            return
+        assert row.state == "queued" and row.evidence["misses"] == 1
+        assert not row.replacement_id and not row.search_id
+    target = (await client.get(f"/api/requests/{intent_id}")).json()["targets"][0]
+    assert target["retry_reason"] == "no_match" and target["retry_at"]
+    assert not target["needs_review"]
+    assert (await client.get("/api/requests/counts")).json()["review"] == 0
+
+
 @pytest.mark.parametrize("expired", [False, True])
 async def test_replacement_miss_waits_for_fresh_results(database, failed_source, expired):
     identifier = failed_source["recovery_id"]
@@ -333,6 +391,7 @@ async def test_report_requires_approval_and_is_idempotent(client, database, sour
     assert card["targets"][0]["attempt_id"] == response.json()["id"]
     assert card["targets"][0]["can_view_download_history"]
     assert not card["targets"][0]["can_recheck"]
+    assert card["targets"][0]["review_message"] == "Waiting for replacement approval"
     await download_recovery.run(identifier)
     async with database() as db:
         row = await db.get(DownloadRecovery, identifier)
@@ -543,8 +602,9 @@ async def test_recovery_continues_beyond_three_distinct_attempts(
         assert await db.scalar(select(func.count()).select_from(ReleaseBlock)) == 4
 
 
-async def test_automatic_replacements_stop_and_ask_the_user(
-    client, database, failed_source, monkeypatch
+@pytest.mark.parametrize("rejected", [False, True])
+async def test_automatic_replacement_limit_distinguishes_bad_files_from_client_errors(
+    client, database, failed_source, monkeypatch, rejected
 ):
     monkeypatch.setattr(download_recovery, "AUTOMATIC_REPLACEMENTS", 1)
     result_id, artifact_id, release = await additional_candidate(
@@ -567,7 +627,15 @@ async def test_automatic_replacements_stop_and_ask_the_user(
         attempt, _ = await download_attempts.locked(
             db, UUID(row.evidence["replacement_attempt_id"])
         )
-        rows = await download_recovery.failed(db, attempt, "Downloader reported failed")
+        rows = await download_recovery.failed(
+            db,
+            attempt,
+            "Inspected release rejected: Incomplete" if rejected else "Downloader reported failed",
+        )
+        if rejected:
+            assert rows[0].state == "queued" and not rows[0].job_id
+            assert datetime.fromisoformat(rows[0].evidence["retry_at"]) > datetime.now(UTC)
+            return
         assert rows[0].state == "held"
         assert "Choose a release yourself" in rows[0].message
         assert rows[0].job_id is None

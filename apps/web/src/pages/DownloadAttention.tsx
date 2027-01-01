@@ -58,15 +58,18 @@ export default function DownloadAttention({
       heading.current?.closest("dialog")?.scrollTo(0, 0);
     }
   }, [open, step, alternate]);
+  const action = open && !review ? children?.(close) : null;
   const steps = review
     ? ["Issue", choice || alternate ? "Select" : "Review", "Confirm"]
-    : ["Issue", "Next action"];
+    : action
+      ? ["Issue", "Next action"]
+      : ["Issue"];
   const message = plainSource(reason).replace(
     /\b(prowlarr|qbittorrent|soulseek)\b/gi,
     "the download service",
   );
-  const occupied = occupiedFolder(message);
-  const language = /different language/i.test(message) && !choice;
+  const occupied = !!review && !choice && occupiedFolder(message);
+  const language = !!review && /different language/i.test(message) && !choice;
   return (
     <>
       {!hideTrigger && (
@@ -118,7 +121,7 @@ export default function DownloadAttention({
             <div aria-live="polite" className="guide-counter">
               Step {step + 1} of {steps.length}
             </div>
-            {step === 0 && (
+            {(step === 0 || (!action && !review)) && (
               <>
                 <h3>
                   {existingCopy
@@ -152,23 +155,26 @@ export default function DownloadAttention({
                 </div>
                 <div className="guide-actions">
                   <button onClick={close}>Close</button>
-                  <button
-                    className="primary"
-                    onClick={() => {
-                      setPreviewRequested(language && !!review);
-                      setStep(1);
-                    }}
-                  >
-                    {language && review
-                      ? "View file"
-                      : choice || !review
-                        ? "Continue"
-                        : "Review"}
-                  </button>
+                  {(review || action) && (
+                    <button
+                      className="primary"
+                      onClick={() => {
+                        setPreviewRequested(language && !!review);
+                        setStep(1);
+                      }}
+                    >
+                      {language && review
+                        ? "View file"
+                        : choice || !review
+                          ? "Continue"
+                          : "Review"}
+                    </button>
+                  )}
                 </div>
               </>
             )}
             {step > 0 &&
+              !!(review || action) &&
               (review ? (
                 <ReviewGuide.Provider
                   value={{
@@ -203,7 +209,7 @@ export default function DownloadAttention({
                   <p className="guide-message">{next}</p>
                   <div className="guide-actions">
                     <button onClick={() => setStep(0)}>Back</button>
-                    {children?.(close)}
+                    {action}
                   </div>
                 </>
               ))}

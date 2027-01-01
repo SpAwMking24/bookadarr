@@ -339,7 +339,9 @@ def _review_clause():
                     AutomaticImport.attempt_id == DownloadAttempt.id,
                     AutomaticImport.state.in_(["queued", "inspecting", "importing", "complete"]),
                 ),
-                ~_import_entries("queued", "publishing", "awaiting-library", "cancelling"),
+                ~_import_entries(
+                    "queued", "publishing", "awaiting-library", "cancelling", "confirmed"
+                ),
                 or_(
                     DownloadAttempt.inspection_id.is_(None),
                     active_handoff,
@@ -609,6 +611,8 @@ def _chip(card, target) -> str:
         return "pending"
     if target.state != "satisfied" and getattr(target, "needs_review", False):
         return "review"
+    if getattr(target, "retry_at", None) or getattr(target, "selection_status", None) == "waiting":
+        return "preparing-download"
     if target.attempt_state in _LIVE_DOWNLOADS:
         return "downloading"
     if target.state == "awaiting-inventory":
@@ -854,6 +858,9 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
 
         own_recovery = recovering and recovering.selection_id == selection_id
         replacing = own_recovery and recovering.state in OPEN
+        if own_recovery and recovering.state == "approval":
+            target.message = target.review_message = recovering.message
+            target.needs_review = True
         if replacing and target.state == "wanted":
             # A rejected inspection is intentionally closed. Its old import hold
             # is not an action for the reader while another search is pending.
@@ -863,7 +870,13 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
         if own_recovery and recovering.state == "held" and target.needs_review:
             from app.domain.reconsider_imports import TITLE_REJECTION, recheck_message
 
-            if recovering.reason.startswith(TITLE_REJECTION):
+            # The replacement can be blocked on access or a route even when
+            # the rejected file itself had a different problem.
+            if not recovering.message.startswith(
+                ("Tried ", "No release", "No suitable", "No eligible")
+            ):
+                target.message = target.review_message = recovering.message
+            elif recovering.reason.startswith(TITLE_REJECTION):
                 message = recheck_message(recovering.recheck_reason)
                 if message:
                     target.message = target.review_message = message
@@ -899,8 +912,34 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
     queued = await db.scalar(
         select(DownloadAttempt.id).where(DownloadAttempt.id == attempt.id, _review_clause())
     )
-    if not queued and not target.needs_review:
-        return
+    if not queued:
+        if automatic and automatic.state == "held" and automatic.inspection_id:
+            # A manual import can supersede the original automatic hold. Match
+            # this book and format, not a sibling in the same collection.
+            entry = await db.scalar(
+                select(ImportEntry)
+                .join(Version, Version.id == ImportEntry.version_id)
+                .join(ImportRun, ImportRun.id == ImportEntry.run_id)
+                .join(FrozenImportPlan, FrozenImportPlan.id == ImportRun.plan_id)
+                .where(
+                    FrozenImportPlan.inspection_id == automatic.inspection_id,
+                    Version.work_id.in_(family_ids(intent.work_id)),
+                    Version.medium == target.slot if target.slot != "either" else True,
+                    ImportEntry.state.in_(
+                        ["queued", "publishing", "awaiting-library", "confirmed", "cancelling"]
+                    ),
+                )
+                .limit(1)
+            )
+            if entry:
+                target.needs_review, target.review_message = False, None
+                target.import_state = "complete" if entry.state == "confirmed" else "importing"
+                target.message = (
+                    "Import confirmed" if entry.state == "confirmed" else "Import in progress"
+                )
+                await _import_progress(db, entry.run_id, intent.work_id, target)
+        if not target.needs_review:
+            return
     target.needs_review = True
     if automatic and automatic.import_run_id:
         blocked = await db.scalar(
@@ -913,7 +952,9 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
         )
         if blocked:
             target.import_state = "held"
-            target.review_message = blocked.message
+            from app.importing.folder_status import entry_message
+
+            target.review_message = entry_message(blocked)
     if user.role != "admin":
         target.review_message = (
             target.review_message or "An administrator needs to review this download"
@@ -1048,7 +1089,7 @@ async def _projected_page(db, user, listing, counted, order, status, offset, lim
 
 async def _request_relations(db, intents):
     """Read display-only reasons/targets once for this bounded page, never cache authority."""
-    related = {intent.id: ([], {}) for intent in intents}
+    related = {intent.id: ([], {}, {}) for intent in intents}
     if not related:
         return related
     for reason in await db.scalars(
@@ -1061,13 +1102,26 @@ async def _request_relations(db, intents):
         select(AcquisitionTarget).where(AcquisitionTarget.intent_id.in_(related))
     ):
         related[target.intent_id][1][target.slot] = target
+    # One lookup per page instead of per format. Scope the latest search to
+    # the exact owner and intent, even for an administrator's mixed queue.
+    key = Operation.payload["intent_id"].astext
+    for op in await db.scalars(
+        select(Operation)
+        .where(
+            Operation.kind == "acquisition.quick-add",
+            tuple_(Operation.owner_id, key).in_([(i.owner_id, str(i.id)) for i in intents]),
+        )
+        .distinct(Operation.owner_id, key)
+        .order_by(Operation.owner_id, key, Operation.created_at.desc(), Operation.id.desc())
+    ):
+        related[UUID(op.payload["intent_id"])][2]["quick"] = op
     return related
 
 
 async def view(db, user, intent, *, related=None):
     # Refresh only the display projection here; dispatch must evaluate under the work lock.
     spec = RequestSpec.model_validate(intent.specification)
-    reasons, saved_targets = (
+    reasons, saved_targets, operations = (
         related if related is not None else (await _request_relations(db, [intent]))[intent.id]
     )
     active = any(reason.active and reason.approval_status == "approved" for reason in reasons)
@@ -1176,16 +1230,7 @@ async def view(db, user, intent, *, related=None):
                             "downloads" if selection.state == "committed" else "selected-release"
                         )
                 else:
-                    quick = await db.scalar(
-                        select(Operation)
-                        .where(
-                            Operation.owner_id == intent.owner_id,
-                            Operation.kind == "acquisition.quick-add",
-                            Operation.payload["intent_id"].astext == str(intent.id),
-                        )
-                        .order_by(Operation.created_at.desc())
-                        .limit(1)
-                    )
+                    quick = operations.get("quick")
                     if quick and quick.status in {"queued", "running", "held", "failed"}:
                         target.message = quick.message
                         if quick.status in {"queued", "running"}:
@@ -1608,26 +1653,32 @@ async def _automatic_targets(db, user):
         .join(Intent, Intent.id == Target.intent_id)
         .where(scope, Target.state == "wanted")
     )
-    automatic = set(
-        await db.scalars(
-            targets.join(Book, Book.intent_id == Intent.id)
-            .join(Policy, Policy.id == Book.policy_id)
-            .join(Reason, Reason.intent_id == Intent.id)
-            .where(
-                Reason.active,
-                Reason.approval_status == "approved",
-                Reason.kind == "list",
-                Reason.reference
-                == func.concat("policy:", Policy.list_id, ":", Policy.id, ":", Policy.generation),
-                Book.generation == Policy.generation,
-                Book.next_check_at.is_not(None),
-                Book.state.in_(["wanted", "searching", "selecting"]),
-                Policy.active,
-                Policy.owner_id == Intent.owner_id,
-                Policy.configuration["mode"].astext == "automatic",
-            )
+    automatic = set()
+    pending_checks = {}
+    for tid, slot, state, progress in await db.execute(
+        targets.add_columns(Target.slot, Book.state, Book.progress)
+        .join(Book, Book.intent_id == Intent.id)
+        .join(Policy, Policy.id == Book.policy_id)
+        .join(Reason, Reason.intent_id == Intent.id)
+        .where(
+            Reason.active,
+            Reason.approval_status == "approved",
+            Reason.kind == "list",
+            Reason.reference
+            == func.concat("policy:", Policy.list_id, ":", Policy.id, ":", Policy.generation),
+            Book.generation == Policy.generation,
+            Book.next_check_at.is_not(None),
+            Book.state.in_(["wanted", "searching", "selecting", "held", "pending"]),
+            Policy.active,
+            Policy.owner_id == Intent.owner_id,
+            Policy.configuration["mode"].astext == "automatic",
         )
-    )
+    ):
+        step = progress.get(slot, {})
+        if step.get("selection_id"):
+            pending_checks[UUID(step["selection_id"])] = tid
+        elif state not in {"held", "pending"} or step.get("next_at") or step.get("search_id"):
+            automatic.add(tid)
     automatic.update(
         await db.scalars(
             targets.join(AcquisitionSelection, AcquisitionSelection.target_id == Target.id)
@@ -1671,7 +1722,6 @@ async def _automatic_targets(db, user):
         .where(Reason.kind == "series", Reason.active, Reason.approval_status == "approved")
     ):
         series.setdefault((owner, parent, str(uid)), {})[slot] = tid
-    pending_checks = {}
     if series:
         parent_id = Operation.payload["parent_id"].astext
         for owner, parent, status, books in await db.execute(
@@ -1688,11 +1738,7 @@ async def _automatic_targets(db, user):
                 slots = series.get((owner, parent, book.get("request_id")), {})
                 for slot, tid in slots.items():
                     progress = book.get("progress", {}).get(slot, {})
-                    if (
-                        progress.get("selection_id")
-                        and book.get("state") == "selecting"
-                        and book.get("next_at")
-                    ):
+                    if progress.get("selection_id") and book.get("next_at"):
                         pending_checks[UUID(progress["selection_id"])] = tid
                     if not progress.get("selection_id") and (
                         progress.get("search_id")
@@ -1729,6 +1775,15 @@ async def _queue_members(user, db, *, newest=False):
             AcquisitionTarget.intent_id == AcquisitionIntent.id,
             AcquisitionTarget.state == "paused",
             ~AcquisitionTarget.quota_waiting,
+            ~select(DownloadRecovery.id)
+            .join(AcquisitionSelection, AcquisitionSelection.id == DownloadRecovery.selection_id)
+            .where(
+                AcquisitionSelection.target_id == AcquisitionTarget.id,
+                DownloadRecovery.state == "held",
+                DownloadRecovery.evidence["observed_stall"].astext.is_not(None),
+            )
+            .correlate(AcquisitionTarget)
+            .exists(),
         ),
     )
     stopped = ("stalledDL", "pausedDL", "stoppedDL", "error", "missingFiles", "Paused")
@@ -1828,9 +1883,9 @@ async def _queue_members(user, db, *, newest=False):
             groups["stalled"].append(uid)
         elif not publishing and str(uid) in searching:
             groups["searching"].append(uid)
-        elif check or blocked:
+        if check or blocked:
             groups["review"].append(uid)
-        elif unfinished_slot and not publishing:
+        elif unfinished_slot and not (moving or stuck or publishing or str(uid) in searching):
             groups["waiting"].append(uid)
     return groups
 

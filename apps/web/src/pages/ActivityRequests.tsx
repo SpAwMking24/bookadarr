@@ -25,6 +25,7 @@ import BookDialog from "../components/BookDialog";
 import { useRequestBoard, type QueueGroup } from "../hooks/useRequestBoard";
 import { randomUUID } from "../randomUUID";
 import DownloadRepair from "./DownloadRepair";
+import { downloadSettingsAction } from "./downloadSettingsAction";
 import DownloadAttention from "./DownloadAttention";
 import DownloadChoice from "./DownloadChoice";
 import { requestCountLabel, type RequestFilter } from "./requestFilters";
@@ -144,14 +145,24 @@ function localDay(value?: string | null) {
     .slice(0, 10);
 }
 
-function rowState(request: Request, target: Target) {
+function rowState(request: Request, target: Target, admin: boolean) {
   if (request.can_decide || request.approval_status === "pending")
     return "Pending";
+  const actionable =
+    admin ||
+    (target.can_repair && target.attempt_id) ||
+    (target.next_action === "search" &&
+      request.can_open_book &&
+      !settingsAction(target) &&
+      !target.needs_review &&
+      target.import_state !== "held");
+  const blocked = actionable ? "Needs attention" : "Pending";
   if (
     target.retry_reason === "no_match" &&
     target.retry_at &&
-    !target.needs_review &&
-    target.import_state !== "held" &&
+    !target.review_asset_id &&
+    !target.inspection_id &&
+    !target.can_claim &&
     target.state === "wanted"
   )
     return "Queued";
@@ -168,8 +179,7 @@ function rowState(request: Request, target: Target) {
       ].includes(target.client_state ?? ""))
   )
     return "Stalled";
-  if (target.needs_review || target.import_state === "held")
-    return "Needs attention";
+  if (target.needs_review || target.import_state === "held") return blocked;
   const stage = processingLabel(target);
   if (target.attempt_state === "complete" && stage) return stage;
   if (target.selection_status === "waiting" || target.retry_at) return "Queued";
@@ -178,7 +188,7 @@ function rowState(request: Request, target: Target) {
     target.selection_status === "held" ||
     target.selection_status === "failed"
   )
-    return "Needs attention";
+    return blocked;
   if (["queued", "preflight"].includes(target.attempt_state ?? ""))
     return "Queued";
   if (stage) return stage;
@@ -323,7 +333,7 @@ export default function ActivityRequests({
       matches(request.work_title, request.created_at) &&
       (!activeBoard || searchWords.every((word) => name.includes(word)));
     const shown = targets.filter((t) => {
-      const state = rowState(request, t);
+      const state = rowState(request, t, admin);
       const bucket: QueueGroup =
         state === "Pending"
           ? "pending"
@@ -747,7 +757,11 @@ function targetPlan(
   open: () => void,
 ): TargetPlan {
   const more: RowAction[] = [];
-  if (target.state === "satisfied") return { more, reviewable: false };
+  if (
+    target.state === "satisfied" ||
+    rowState(request, target, admin) === "Pending"
+  )
+    return { more, reviewable: false };
   // The row already names the format; screen readers get it from the full label.
   const qualify = (label: string) =>
     request.targets.length > 1
@@ -755,8 +769,10 @@ function targetPlan(
       : label;
   const reviewable =
     (target.needs_review || target.import_state === "held") &&
+    admin &&
     ((target.can_claim && !!target.attempt_id && !!target.review_revision) ||
-      (admin && !!target.inspection_id));
+      !!target.inspection_id);
+  const connection = target.can_repair || settingsAction(target);
   let primary: RowAction | undefined;
   let choice: TargetPlan["choice"];
   const languageMismatch = /different language/i.test(
@@ -782,13 +798,11 @@ function targetPlan(
     admin &&
     request.can_open_book &&
     (target.needs_review || target.import_state === "held") &&
-    !target.can_repair
+    !target.retry_at &&
+    (target.state === "wanted" ||
+      /choose a release yourself/i.test(target.message || "")) &&
+    !connection
   ) {
-    if (
-      target.state !== "wanted" &&
-      !/choose a release yourself/i.test(target.message || "")
-    )
-      return { more, reviewable: false };
     choice = "search";
     primary = {
       key: "replace-" + target.slot,
@@ -800,13 +814,15 @@ function targetPlan(
   } else if (
     !target.needs_review &&
     target.import_state !== "held" &&
+    !connection &&
     request.can_open_book &&
     !(target.attempt_state === "held" && target.client_state === "stalledDL") &&
     !automaticStatus(request, target) &&
     (target.next_action === "search" ||
       (target.state === "paused" &&
         /choose a release yourself/i.test(target.message)) ||
-      (requester(request) === "You" &&
+      (admin &&
+        requester(request) === "You" &&
         request.approval_status === "approved" &&
         target.state === "wanted" &&
         !downloading(target)))
@@ -840,89 +856,72 @@ function targetPlan(
   return { primary, more, reviewable, choice };
 }
 
-function blocker(target: Target, plan: TargetPlan, admin: boolean) {
-  if (target.state === "awaiting-inventory" && target.needs_review)
-    return {
-      reason: target.message,
-      next: admin
-        ? "Check the existing file. If it’s the complete book, confirm it instead of downloading another copy."
-        : "Ask an administrator to confirm the existing library copy.",
-    };
+function settingsAction(target: Target) {
+  return downloadSettingsAction(
+    [target.message, target.review_message, target.attempt_message].join(" "),
+  );
+}
+
+function blocker(
+  target: Target,
+  plan: TargetPlan,
+): {
+  reason: string;
+  next: string;
+  settings?: string;
+  label?: string;
+  recheck?: boolean;
+} {
   const reason =
     target.review_message ||
     (target.state === "paused" ? target.message : target.attempt_message) ||
-    target.message;
-  if (target.needs_review || target.import_state === "held")
+    target.message ||
+    "Bookadarr could not continue this download.";
+  if (target.review_asset_id)
     return {
-      reason:
-        (/^No catalog edition of this format matches/i.test(reason || "")
-          ? "No matching edition was found for this download."
-          : target.review_message?.replace(
-              /^File title “(.+)” does not match the requested book\.?$/,
-              "Bookadarr couldn’t match the file title “$1” to this book.",
-            )) ||
-        target.message ||
-        "The downloaded files need checking before import.",
-      next:
-        /different language/i.test(reason || "") && !plan.reviewable
-          ? admin
-            ? "This file isn’t available for preview yet. Check again when Bookadarr has verified the saved file."
-            : "Ask an administrator to open the file and confirm its language."
-          : plan.reviewable
-            ? "Select Review to check the files against this book before importing."
-            : admin
-              ? target.can_repair
-                ? "Check the download connection before continuing."
-                : plan.choice
-                  ? "There’s no file available to preview for this attempt. Choose a different copy to download."
-                  : "Check the download history to see why the file wasn’t accepted."
-              : "Ask an administrator to review the downloaded files before import.",
+      reason: target.message,
+      next: "Check the existing file. If it’s the complete book, confirm it instead of downloading another copy.",
+    };
+  if (plan.reviewable)
+    return {
+      reason: reason.replace(
+        /^File title “(.+)” does not match the requested book\.?$/,
+        "Bookadarr couldn’t match the file title “$1” to this book.",
+      ),
+      next: "Preview the files before deciding whether to import this copy.",
     };
   if (target.can_repair && target.attempt_id)
     return {
-      reason:
-        target.repair_message ||
-        reason ||
-        "The download connection needs checking.",
+      reason: target.repair_message || reason,
       next: "Review the updated connections and confirm they point to the original transfer.",
     };
-  if (target.state === "paused" && /replacement approval/i.test(target.message))
-    return {
-      reason: target.message,
-      next: admin
-        ? "In Download clients, open Download recovery and check Replacement approvals."
-        : "Ask an administrator to approve the replacement download.",
-      settings: admin ? "/settings#downloaders" : undefined,
-    };
-  if (target.state === "paused" && /source access/i.test(target.message))
-    return {
-      reason: target.message,
-      next: admin
-        ? "Check the connections in Download sources."
-        : "Ask an administrator to check the download sources.",
-      settings: admin ? "/settings#sources" : undefined,
-    };
-  if (target.state === "paused" && /request access/i.test(target.message))
-    return {
-      reason: target.message,
-      next: "Ask an administrator to check your access to the destination library.",
-    };
+  const settings = settingsAction(target);
+  if (settings) return { reason, ...settings };
   if (plan.choice)
     return {
       reason:
         /Audio filenames do not establish one numbered track sequence/i.test(
-          reason || "",
+          reason,
         )
           ? "The file names don’t show whether all the tracks are there and in the right order."
-          : reason || "Bookadarr couldn’t find a suitable copy.",
+          : /No catalog edition|couldn’t verify a single matching edition|different language/i.test(
+                reason,
+              )
+            ? "There’s no verified file to preview for this download."
+            : reason,
       next: "Choose a copy to review. Nothing downloads until you confirm.",
     };
+  if (target.can_recheck && target.attempt_id)
+    return {
+      reason,
+      next: "Check the existing transfer again without starting another download.",
+      recheck: true,
+    };
   return {
-    reason: reason || "Bookadarr could not continue this download.",
-    next: admin
-      ? "Check the download client and the blocked releases under Download recovery."
-      : "Ask an administrator to check this request and its download settings.",
-    settings: admin ? "/settings#downloaders" : undefined,
+    reason,
+    next: "Open the activity log to see which check failed and the error Bookadarr recorded.",
+    settings: "/settings#logs",
+    label: "View logs",
   };
 }
 
@@ -1028,6 +1027,30 @@ function RequestReview({
   return (
     <div className="request-review" aria-label="Review download">
       <Notice error={claim.error || inspection.error} />
+      {claim.isError && (
+        <button disabled={claim.isPending} onClick={() => claim.mutate()}>
+          Retry file check
+        </button>
+      )}
+      {(inspection.isError ||
+        (inspection.data && !inspection.data.download)) && (
+        <>
+          {!inspection.isError && (
+            <p>
+              This file review has changed. Reload it to see the latest check.
+            </p>
+          )}
+          <button
+            disabled={inspection.isFetching}
+            onClick={() => {
+              void inspection.refetch();
+              void onSettled();
+            }}
+          >
+            Reload file review
+          </button>
+        </>
+      )}
       {(claim.isPending || (inspectionId && inspection.isPending)) && (
         <Loading />
       )}
@@ -1123,10 +1146,10 @@ function RequestCard({
             ? Math.max(0, Math.min(1, target.progress))
             : null;
         const label = statusLabel(request, target);
-        const state = rowState(request, target);
+        const state = rowState(request, target, admin);
         const attention =
           state === "Needs attention" || (plan.choice && guided === target.slot)
-            ? blocker(target, plan, admin)
+            ? blocker(target, plan)
             : null;
         const choice =
           !attention?.settings && !target.can_repair ? plan.choice : undefined;
@@ -1296,17 +1319,26 @@ function RequestCard({
                         ) : undefined
                       }
                     >
-                      {() =>
+                      {(close) =>
                         target.can_repair && target.attempt_id ? (
                           <DownloadRepair attemptId={target.attempt_id} />
-                        ) : attention.settings ? (
+                        ) : attention.recheck && target.attempt_id ? (
+                          <button
+                            className="primary"
+                            disabled={busy}
+                            onClick={() => {
+                              onTransfer(target.attempt_id!, false);
+                              close();
+                            }}
+                          >
+                            Check transfer again
+                          </button>
+                        ) : attention.settings && admin ? (
                           <ContextLink
                             className="control-action primary"
                             to={attention.settings}
                           >
-                            {attention.settings === "/settings#sources"
-                              ? "Download sources"
-                              : "Download clients"}
+                            {attention.label}
                           </ContextLink>
                         ) : null
                       }
@@ -1319,6 +1351,13 @@ function RequestCard({
                         title={plainSource(target.message || "") || undefined}
                       >
                         <span>{state}</span>
+                        {state === "Pending" &&
+                          !request.can_decide &&
+                          request.approval_status === "approved" && (
+                            <small style={{ display: "block" }}>
+                              Waiting for an administrator
+                            </small>
+                          )}
                         {state === "Queued" && target.retry_at && (
                           <RetryCountdown
                             at={target.retry_at}

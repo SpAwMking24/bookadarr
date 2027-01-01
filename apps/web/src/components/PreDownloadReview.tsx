@@ -29,17 +29,29 @@ export default function PreDownloadReview(props: Props) {
             },
           },
         }),
-      ).items.find((item) => item.id === props.assetId),
+      ).items.find((item) => item.id === props.assetId) ?? null,
     retry: false,
   });
   if (copy.isLoading) return <p role="status">Checking the existing file…</p>;
   const asset = copy.data;
   if (!asset?.match_revision || asset.collection || !asset.files?.length)
     return (
-      <p role="alert">
-        The library copy is no longer available for review. Close this window
-        and refresh Downloads.
-      </p>
+      <div>
+        <p role="alert">
+          {copy.isError
+            ? "Bookadarr couldn’t load the existing file."
+            : "This copy is no longer available for review."}
+        </p>
+        {copy.isError && (
+          <button
+            disabled={copy.isFetching}
+            onClick={() => void copy.refetch()}
+          >
+            Retry file check
+          </button>
+        )}
+        <button onClick={props.onDone}>Refresh Downloads</button>
+      </div>
     );
   return <CopyDecision {...props} asset={asset} />;
 }

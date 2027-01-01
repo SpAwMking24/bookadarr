@@ -4,6 +4,7 @@ import { buildSampleEpub } from "./sampleEpub";
 test.use({ serviceWorkers: "block" });
 
 for (const scenario of [
+  "folder-check",
   "existing-copy",
   "occupied",
   "occupied-retry",
@@ -24,6 +25,7 @@ for (const scenario of [
     page,
   }, testInfo) => {
     let imported = false;
+    let checking = scenario === "folder-check";
     let automaticRetries = 0;
     let plans = 0;
     let editions = 0;
@@ -232,7 +234,7 @@ for (const scenario of [
           id: "download",
           state: "ready",
           relative_path: "The Anxious Generation",
-          plan_id: imported || occupied ? "plan" : null,
+          plan_id: imported || occupied || checking ? "plan" : null,
           snapshot: {
             revision: "inspection-revision",
             files: files.map((path) => ({
@@ -253,7 +255,11 @@ for (const scenario of [
             medium,
             destination: "/media/books",
             mode: "hardlink",
-            state: imported ? "complete" : "held",
+            state: checking
+              ? "awaiting-library"
+              : imported
+                ? "complete"
+                : "held",
             can_retry: scenario === "automatic" || scenario === "language",
             catalog_language: "en",
             destination_id: "destination",
@@ -402,6 +408,20 @@ for (const scenario of [
                       : "Available in your library",
                 can_retry: occupied,
                 can_cancel: occupied,
+                ...(checking
+                  ? {
+                      state: "awaiting-library",
+                      message:
+                        "Bookadarr saved the files and is checking them in your library folder.",
+                      published_at: "2027-01-01T15:52:46Z",
+                      can_retry: true,
+                      cover_export: {
+                        state: "prepared",
+                        message:
+                          "Selected catalog cover prepared for initial export",
+                      },
+                    }
+                  : {}),
               },
             ],
           },
@@ -457,6 +477,19 @@ for (const scenario of [
         "Downloaded file: The Anxious Generation.epub",
       );
     } else await page.goto("/organization/inspections?inspection=download");
+    if (checking) {
+      const result = page.getByRole("region", { name: "Import result" });
+      await expect(result).toContainText("Checking library files");
+      await expect(result).toContainText("library folder");
+      await expect(result).not.toContainText("initial export");
+      await expect(result.getByRole("button")).toHaveCount(0);
+      checking = false;
+      imported = true;
+      await expect(result).toContainText("Available in your library");
+      expect(automaticRetries + submissions.length).toBe(0);
+      expect(errors).toEqual([]);
+      return;
+    }
     if (occupied) {
       await expect(
         page.getByText("Download complete · 65 MP3 tracks"),
@@ -559,7 +592,7 @@ for (const scenario of [
       expect(plans).toBe(2);
       expect(submissions).toHaveLength(2);
       expect(submissions[0].key).toBeTruthy();
-      expect(submissions[1]).toEqual(submissions[0]);
+      await expect.poll(() => submissions[1]).toEqual(submissions[0]);
       expect(errors).toEqual([]);
       return;
     }

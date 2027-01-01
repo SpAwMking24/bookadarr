@@ -176,6 +176,75 @@ async def test_full_publication_preserves_source_and_confirms_exact_version(
     assert repeated.json()["entries"][0]["state"] == "skipped"
 
 
+@pytest.mark.parametrize("case", ["immediate", "delayed", "changed"])
+async def test_local_folder_confirms_without_server_or_inventory_scan(
+    client,
+    admin,
+    database,
+    destination_route,  # noqa: F811
+    monkeypatch,
+    case,
+):
+    from app.adapters.audiobookshelf import Audiobookshelf
+    from app.adapters.local_library import LOCAL_URL, encode_token
+    from app.importing import destinations
+    from app.security import encrypt_secrets
+
+    route = destination_route
+    root = str(route["target"])
+    async with database() as db, db.begin():
+        library = await db.get(Library, UUID(route["library_id"]))
+        connection = await db.get(Integration, library.integration_id)
+        connection.base_url = LOCAL_URL
+        token = encode_token([{"id": library.external_id, "name": "Books", "path": root}])
+        connection.encrypted_secrets = encrypt_secrets({"token": token})
+        destination = await db.get(ImportDestination, UUID(route["destination"]["id"]))
+        destination.backend_path = root
+    monkeypatch.setattr(destinations, "Audiobookshelf", Audiobookshelf)
+    route["destination"] = (await client.get("/api/organization/destinations")).json()[0]
+    await start_probe(client, route)
+    await get_queue().run_worker_async(wait=False, concurrency=1)
+    route["plan"] = (await client.get(f"/api/organization/plans/{route['plan_id']}")).json()
+    result = await start(client, route)
+    assert result.status_code == 202, result.text
+    run = result.json()
+    url = f"/api/organization/imports/{run['id']}"
+    operation = UUID(run["entries"][0]["operation_id"])
+
+    async def no_scan(*args):
+        pytest.fail("Local confirmation should read only the published item")
+
+    monkeypatch.setattr(Audiobookshelf, "scan", no_scan)
+    monkeypatch.setattr(Audiobookshelf, "page", no_scan)
+    if case != "immediate":
+        with monkeypatch.context() as delayed:
+            delayed.setattr(execution, "published_item", lambda *args: None)
+            await execution.execute(operation)
+        waiting = (await client.get(url)).json()["entries"][0]
+        assert waiting["state"] == "awaiting-library" and not waiting["can_retry"]
+        assert not waiting["asset_id"] and "library folder" in waiting["message"]
+        async with database() as db, db.begin():
+            entry = await db.get(ImportEntry, UUID(waiting["id"]))
+            entry.message = "Published; waiting for Audiobookshelf to confirm the item"
+        assert (await client.get(url)).json()["entries"][0]["message"] == waiting["message"]
+        if case == "changed":
+            book = next(route["target"].rglob("*.epub"))
+            book.unlink()
+            book.write_bytes(b"replacement")
+    await execution.execute(operation)
+    confirmed = (await client.get(url)).json()["entries"][0]
+    if case == "changed":
+        assert confirmed["state"] == "held" and confirmed["can_retry"]
+        assert not confirmed["asset_id"] and "changed" in confirmed["message"]
+        return
+    assert confirmed["state"] == "confirmed", confirmed
+    assert confirmed["message"] == "Available in your library"
+    assert len(list(route["target"].rglob("*.epub"))) == 1
+    async with database() as db:
+        asset = await db.get(LibraryAsset, UUID(confirmed["asset_id"]))
+        assert asset.full_content and str(asset.version_id) == confirmed["version_id"]
+
+
 @pytest.mark.parametrize("visibility", ["scan-delayed", "different-mount"])
 async def test_waiting_for_backend_never_claims_ownership_or_republishes(
     client, admin, database, ready_route, tmp_path, visibility

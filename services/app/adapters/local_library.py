@@ -92,7 +92,7 @@ def _media(path: Path) -> bool:
     return path.suffix.lower() in AUDIO | EBOOK
 
 
-def _items(root: Path):
+def _items(root: Path, *, target: Path | None = None):
     """Yield (relative item path, item path, is_single_file) like Audiobookshelf.
 
     A folder that directly holds media is one item (disc subfolders included).
@@ -117,6 +117,15 @@ def _items(root: Path):
             for e in entries
             if e.is_dir(follow_symlinks=False) and not e.name.startswith(".")
         ]
+        if target is not None and folder != target:
+            branch = next((child for child in dirs if target.is_relative_to(child)), None)
+            if branch is None:
+                return
+            # A non-disc child with media cannot be grouped into its parent.
+            # A disc child needs the sibling check used by the full scanner.
+            if folder == root or not _disc_folder(branch.name):
+                stack.append(branch)
+                continue
         media_dirs = [child for child in dirs if _has_media(child)]
         discs_only = bool(media_dirs) and all(_disc_folder(child.name) for child in media_dirs)
         if folder != root and (files or discs_only):
@@ -128,7 +137,13 @@ def _items(root: Path):
         elif files:
             for file in files:
                 yield str(file.relative_to(root)), file, True
-        dirs = media_dirs
+        # During import, follow just the published path. Keep the same disc and
+        # parent boundaries as inventory so a part never becomes a separate book.
+        dirs = (
+            [child for child in media_dirs if target.is_relative_to(child)]
+            if target is not None
+            else media_dirs
+        )
         stack.extend(reversed(dirs))
 
 
@@ -286,6 +301,20 @@ class Index:
 
 
 INDEX = Index()
+
+
+def published_item(library_id: str, root: Path, relative: str) -> dict | None:
+    """Read one freshly published folder using the verified local library root."""
+    target = root / relative
+    if not target.is_relative_to(root) or ".." in target.parts or target == root:
+        return None
+    for name, path, single in _items(root, target=target):
+        if not single and path == target and name == relative:
+            item = build_item({"id": library_id}, root, name, path, single)
+            # Don't replace a full inventory snapshot with a partial listing.
+            INDEX.cache.pop(library_id + "\0" + str(root), None)
+            return item
+    return None
 
 
 def _file(path: Path, root: Path, index: int | None = None) -> dict:

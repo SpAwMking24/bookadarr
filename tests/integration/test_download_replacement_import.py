@@ -111,7 +111,7 @@ async def test_expired_edition_rejection_rechecks_file_before_replacement(
         assert (await client.get(preview)).status_code == 403
 
 
-@pytest.mark.parametrize("case", ["match", "language", "changed"])
+@pytest.mark.parametrize("case", ["match", "language", "changed", "previously_checked"])
 async def test_reconsider_numbered_series_prefix_without_new_transfer(
     client, admin, database, ready_route, review_account, monkeypatch, case
 ):
@@ -155,15 +155,32 @@ async def test_reconsider_numbered_series_prefix_without_new_transfer(
             if case == "match"
             else reconsider_imports.LANGUAGE_ONLY,
         }
+        if case == "previously_checked":
+            recovery.evidence = {
+                **recovery.evidence,
+                "language_review_checked": True,
+                "recheck_reason": "Import planner found no eligible edition or file group",
+            }
+            await download_recovery.hold(
+                db,
+                recovery,
+                "No release qualified for automatic download. This release is blocklisted",
+            )
         intent_id = (await db.get(AcquisitionSelection, recovery.selection_id)).intent_id
         if case != "match":
             work_id = UUID(ready_route["plan"]["document"]["groups"][0]["work_id"])
             (await db.get(Work, work_id)).language = "und"
+    if case == "previously_checked":
+        await download_recovery.schedule()
+        async with database() as db:
+            assert (await db.scalar(select(DownloadRecovery))).state == "held"
     card = (await client.get(f"/api/requests/{intent_id}")).json()
     target = next(t for t in card["targets"] if t["slot"] == "ebook")
     assert target["review_message"] == (
         "The files name a different author."
         if case == "match"
+        else "Bookadarr rechecked the saved files but couldn’t verify a single matching edition."
+        if case == "previously_checked"
         else "The files use a different language."
     )
     source = ready_route["source"] / "selected.epub"
@@ -171,6 +188,8 @@ async def test_reconsider_numbered_series_prefix_without_new_transfer(
         epub(source, title="Changed file")
     await reconsider_imports.reconsider()
     await reconsider_imports.reconsider()
+    if case == "previously_checked":
+        await download_recovery.schedule()
     await get_queue().run_worker_async(
         wait=False, concurrency=1, listen_notify=False, install_signal_handlers=False
     )

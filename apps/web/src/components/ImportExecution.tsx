@@ -13,7 +13,7 @@ type Medium = "ebook" | "audio";
 const labels: Record<string, string> = {
   queued: "Queued",
   publishing: "Publishing",
-  "awaiting-library": "Waiting for the library",
+  "awaiting-library": "Checking library files",
   "awaiting-review": "Awaiting Bookdrop review",
   "needs-link": "Bookdrop handoff needs review",
   rejected: "Rejected · resend suppressed",
@@ -264,9 +264,11 @@ export default function ImportExecution({
                       {labels[entry.state] || entry.state}
                     </strong>
                     <p role="status">{entry.message}</p>
-                    {entry.cover_export && (
-                      <p className="muted">{entry.cover_export.message}</p>
-                    )}
+                    {entry.cover_export &&
+                      (!compact ||
+                        entry.cover_export.state === "unavailable") && (
+                        <p className="muted">{entry.cover_export.message}</p>
+                      )}
                   </>
                 )}
                 {entry.state === "confirmed" && item && (
@@ -282,7 +284,7 @@ export default function ImportExecution({
                       refresh={refresh}
                     />
                   )}
-                {entry.can_retry && (
+                {entry.can_retry && entry.state !== "awaiting-library" && (
                   <button
                     className={occupied ? "secondary" : "primary"}
                     disabled={retry.isPending}
@@ -293,7 +295,7 @@ export default function ImportExecution({
                     {retry.isPending
                       ? "Retrying…"
                       : entry.published_at
-                        ? "Retry library detection"
+                        ? "Check library again"
                         : "Retry import"}
                   </button>
                 )}

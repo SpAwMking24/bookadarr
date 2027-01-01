@@ -77,7 +77,7 @@ async def list_progress(db, intent, reasons, targets):
         .where(
             ListAcquisitionBook.intent_id == intent.id,
             ListAcquisitionBook.generation == ListAcquisitionPolicy.generation,
-            ListAcquisitionBook.state.in_(["wanted", "searching", "selecting"]),
+            ListAcquisitionBook.state.in_(["wanted", "searching", "selecting", "held", "pending"]),
             ListAcquisitionBook.next_check_at.is_not(None),
             ListAcquisitionPolicy.owner_id == intent.owner_id,
             ListAcquisitionPolicy.active.is_(True),
@@ -89,6 +89,16 @@ async def list_progress(db, intent, reasons, targets):
             continue
         for target in missing:
             progress = book.progress.get(target.slot, {})
+            if book.state in {"held", "pending"} and not (
+                progress.get("next_at") or progress.get("search_id") or progress.get("selection_id")
+            ):
+                continue
+            if progress.get("selection_id") and target.selection_status in {"held", "failed"}:
+                from app.domain.selection_feedback import no_match
+
+                op = await db.get(Operation, UUID(progress["selection_id"]))
+                if not op or not no_match(op):
+                    continue
             if progress.get("search_id") and not progress.get("selection_id"):
                 target.selection_status = "searching"
                 target.message = "Searching sources for this format"
@@ -155,11 +165,7 @@ async def series_progress(db, intent, reasons, target):
             continue
         progress = book.get("progress", {}).get(target.slot, {})
         if progress.get("selection_id"):
-            if (
-                book.get("state") == "selecting"
-                and book.get("next_at")
-                and target.selection_status == "held"
-            ):
+            if book.get("next_at") and target.selection_status == "held":
                 from app.domain.selection_feedback import no_match
 
                 operation = await db.get(Operation, UUID(progress["selection_id"]))

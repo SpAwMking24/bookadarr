@@ -7,6 +7,7 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select, text
 
+from app.adapters.local_library import is_local
 from app.api.dependencies import Admin, Database
 from app.api.imports import assert_admin
 from app.config import get_settings
@@ -16,6 +17,7 @@ from app.db.models import (
     ImportRun,
     Operation,
 )
+from app.importing.folder_status import display_message
 from app.importing.starting import ImportInput
 from app.importing.starting import start_import as start_import_command
 from app.jobs.queue import enqueue
@@ -104,8 +106,16 @@ async def views(db, runs):
     by_plan = {run.id: run.plan_id for run in runs}
     for entry in entries:
         hold = holds[by_plan[entry.run_id]]
+        local = is_local(entry.base_url)
+        value = EntryView.model_validate(entry)
+        if local:
+            value.message = display_message(entry.base_url, value.message)
+            if value.cover_export:
+                value.cover_export.message = display_message(
+                    entry.base_url, value.cover_export.message
+                )
         by_run[entry.run_id].append(
-            EntryView.model_validate(entry).model_copy(
+            value.model_copy(
                 update={
                     "bookdrop_url": entry.base_url.rstrip("/") + "/bookdrop"
                     if entry.workflow == "bookdrop" and entry.base_url
@@ -114,7 +124,10 @@ async def views(db, runs):
                         not hold
                         and entry.reserved
                         and entry.has_specification
-                        and entry.state in {"held", "awaiting-library"}
+                        and (
+                            entry.state == "held"
+                            or (not local and entry.state == "awaiting-library")
+                        )
                     ),
                     "can_cancel": not hold
                     and not entry.published_at

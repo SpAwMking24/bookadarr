@@ -12,6 +12,7 @@ from app.adapters.local_library import (
     _folder_guess,
     encode_token,
     is_local,
+    published_item,
     read_cover,
 )
 from app.domain.library_covers import fetch_cover
@@ -81,6 +82,10 @@ async def test_folder_library_answers_the_library_api_from_disk(tmp_path):
         assert (await client.item(book_audio.id)).series[0]["sequence"] == "12"
         receipt = await verify_backend(client, "eb", str(ebooks), str(ebooks), "ebook")
         assert receipt["configuration_validated"]
+        assert published_item("eb", ebooks, "Clive Cussler/Shock Wave")["id"] == epub.id
+        assert published_item("au", audio, "Clive Cussler/Sahara")["id"] == book_audio.id
+        assert published_item("au", audio, "Clive Cussler/Sahara/CD1") is None
+        assert published_item("au", audio, "../eb/Clive Cussler/Shock Wave") is None
 
 
 def write_audiobooks(tmp_path):

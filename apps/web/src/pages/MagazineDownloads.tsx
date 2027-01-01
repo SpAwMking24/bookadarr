@@ -6,6 +6,7 @@ import { Newspaper, X } from "lucide-react";
 import { plainRequest } from "../api/readingApps";
 import BookDialog from "../components/BookDialog";
 import DownloadAttention from "./DownloadAttention";
+import { downloadSettingsAction } from "./downloadSettingsAction";
 import { ContextLink } from "../components/NavigationContinuity";
 import RetryCountdown from "../components/RetryCountdown";
 import { magazineText } from "../magazineText";
@@ -35,6 +36,29 @@ export function magazineStatus(item: MagazineDownload) {
 }
 
 type Edition = { label: string; cover: string };
+
+function IssueAttention({ item }: { item: MagazineDownload }) {
+  const action = downloadSettingsAction(item.message || "") ?? {
+    next: "Check that the magazine source is connected and available.",
+    settings: "/settings#sources",
+    label: "Download sources",
+  };
+  return (
+    <DownloadAttention
+      title={`${item.publication} · ${item.title || "Latest issue"}`}
+      reason={magazineText(
+        item.message || "The issue could not be downloaded.",
+      )}
+      next={action.next}
+    >
+      {() => (
+        <ContextLink className="control-action primary" to={action.settings}>
+          {action.label}
+        </ContextLink>
+      )}
+    </DownloadAttention>
+  );
+}
 type Publication = Edition & { name: string; id: string };
 
 function IssueArt({ item }: { item: MagazineDownload }) {
@@ -155,22 +179,7 @@ export default function MagazineRows({
                   />
                 )}
                 {issueGroup(item) === "review" ? (
-                  <DownloadAttention
-                    title={`${item.publication} · ${item.title || "Latest issue"}`}
-                    reason={magazineText(
-                      item.message || "The issue could not be downloaded.",
-                    )}
-                    next="Check the download sources, then request this issue again from Magazines."
-                  >
-                    {() => (
-                      <ContextLink
-                        className="control-action primary"
-                        to="/settings#sources"
-                      >
-                        Download sources
-                      </ContextLink>
-                    )}
-                  </DownloadAttention>
+                  <IssueAttention item={item} />
                 ) : (
                   <span
                     className="muted"

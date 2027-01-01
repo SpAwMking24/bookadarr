@@ -2,6 +2,117 @@ import { expect, test } from "../fixtures";
 
 test.use({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } });
 
+for (const role of ["admin", "member"]) {
+  test(`automatic retries stay out of actionable reviews for ${role}`, async ({
+    page,
+  }) => {
+    const cases = [
+      ["Request access needs attention", "accounts"],
+      ["Replacement search failed; review source access", "sources"],
+      ["Waiting for replacement approval", "downloaders"],
+      ["Download client unavailable", "downloaders"],
+      ["The destination folder is unavailable", "libraries"],
+      ["An unexpected error stopped the check", "logs"],
+    ];
+    const items = cases.map(([message], index) => ({
+      id: "request-" + index,
+      work_id: "book-" + index,
+      work_title: "Review sample " + index,
+      can_open_book: true,
+      approval_status: "approved",
+      specification: { mode: "both" },
+      reasons: [{ active: true, kind: "manual", label: "Your request" }],
+      targets: [
+        {
+          slot: "audio",
+          state: "paused",
+          selection_status: "held",
+          message,
+          next_action: "none",
+        },
+        {
+          slot: "ebook",
+          state: "wanted",
+          attempt_state: "held",
+          import_state: "held",
+          needs_review: true,
+          retry_reason: "no_match",
+          retry_at: "2032-01-01T00:00:00Z",
+          selection_status: "waiting",
+          message:
+            "Bookadarr rechecked the saved files but couldn’t verify a single matching edition.",
+        },
+      ],
+    }));
+    const writes: string[] = [];
+    await page.route("**/api/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (route.request().method() !== "GET") writes.push(path);
+      let json: unknown = [];
+      if (path === "/api/auth/me")
+        json = {
+          user: {
+            id: "reader",
+            role,
+            display_name: "Reader",
+            onboarding_status: "complete",
+            permissions: ["request"],
+          },
+          csrf_token: "test",
+        };
+      if (path === "/api/setup/onboarding") json = { status: "completed" };
+      if (path === "/api/requests/counts")
+        json = {
+          active: cases.length,
+          review: cases.length,
+          waiting: cases.length,
+        };
+      if (path === "/api/requests")
+        json = { items, total: items.length, offset: 0 };
+      if (path.includes("/cover")) return route.fulfill({ status: 404 });
+      return route.fulfill({ json });
+    });
+    await page.goto("/requests");
+    const queued = page.locator(
+      '.request-ledger-row[data-state="Queued"]:visible',
+    );
+    await expect(queued).toHaveCount(items.length);
+    await expect(
+      queued.locator(".attention-trigger, .control-action"),
+    ).toHaveCount(0);
+    if (role === "member") {
+      await expect(page.getByText("Waiting for an administrator")).toHaveCount(
+        items.length,
+      );
+      await expect(page.locator(".attention-trigger")).toHaveCount(0);
+    } else {
+      await page
+        .getByRole("button", {
+          name: "Needs attention " + items.length,
+          exact: true,
+        })
+        .click();
+      await expect(queued).toHaveCount(0);
+      const dialog = page.getByRole("dialog", { name: "Needs attention" });
+      for (const [index, [message, section]] of cases.entries()) {
+        await page
+          .getByRole("button", {
+            name: "Needs attention: Review sample " + index + " · Audiobook",
+          })
+          .click();
+        await expect(dialog).toContainText(message);
+        await dialog.getByRole("button", { name: "Continue" }).click();
+        await expect(dialog.getByRole("link")).toHaveAttribute(
+          "href",
+          "/settings#" + section,
+        );
+        await page.keyboard.press("Escape");
+      }
+    }
+    expect(writes).toEqual([]);
+  });
+}
+
 for (const importing of [false, true]) {
   test(
     importing

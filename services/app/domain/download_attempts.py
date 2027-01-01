@@ -42,6 +42,7 @@ from app.domain import automatic_dispatch, capacity, download_memberships
 from app.domain.acquisition import RequestSpec, evaluate, validate_request
 from app.domain.acquisition_selection import configuration_current, owned_selection
 from app.domain.downloaders import SETTINGS_LOCK, relative_to
+from app.domain.existing_files import REVIEW_COPY
 from app.domain.operations import transaction_lock
 from app.domain.release_profiles import DEFAULTS_LOCK
 from app.domain.source_artifacts import artifact_bytes, member
@@ -54,6 +55,10 @@ LEASE_SECONDS = 240
 NETWORK_SECONDS = 180
 COLLECTION_START_GRACE_SECONDS = 120
 TERMINAL = {"complete", "cancelled"}
+
+
+class ExistingCopy(HTTPException):
+    """Inventory changed between selection and submission."""
 
 
 def hashes(selection):
@@ -148,6 +153,10 @@ async def selection_authority(db, selection, *, wanted, configuration=None, disp
         await evaluate(db, user, intent)
         await db.flush()
         target = await db.get(AcquisitionTarget, selection.target_id, populate_existing=True)
+        if target.state == "satisfied" or (
+            target.state == "awaiting-inventory" and target.message == REVIEW_COPY
+        ):
+            raise ExistingCopy(409, target.message)
         if target.state != "wanted" or target.reservation_id != selection.reservation_id:
             raise HTTPException(409, "The selected target is no longer wanted")
     source_artifact = await db.get(SourceArtifact, selection.artifact_id)
@@ -418,7 +427,16 @@ async def cancel(db, user, identifier):
         raise HTTPException(
             409, "Submission may have reached the downloader; reconcile it instead of cancelling"
         )
-    await record(db, attempt, "cancelled", "Cancelled before submission; no torrent was removed")
+    return await _cancel_pending(
+        db, user, attempt, "Cancelled before submission; no torrent was removed"
+    )
+
+
+async def _cancel_pending(db, user, attempt, message):
+    # The worker holds the same membership/attempt locks as a manual cancellation.
+    if attempt.external_may_exist:
+        raise HTTPException(409, "Cannot cancel a submitted transfer")
+    await record(db, attempt, "cancelled", message)
     members = await download_memberships.for_attempt(db, attempt.id)
     for item in members:
         item.state, item.message = "cancelled", attempt.message
@@ -857,7 +875,12 @@ async def run(identifier, *, held_only=False):
                 wanted=not attempt.external_may_exist,
                 configuration=repair.configuration if repair else None,
             )
-        except (HTTPException, AdapterError):
+        except (HTTPException, AdapterError) as error:
+            if isinstance(error, ExistingCopy) and not attempt.external_may_exist and not repair:
+                await _cancel_pending(
+                    db, await db.get(User, attempt.owner_id), attempt, error.detail
+                )
+                return
             await record(
                 db, attempt, "held", "Download access, request or saved settings need review"
             )
@@ -1061,6 +1084,11 @@ async def run(identifier, *, held_only=False):
         async with session_factory()() as db, db.begin():
             attempt, _ = await locked(db, identifier)
             if attempt.run_token != token:
+                return
+            if isinstance(error, ExistingCopy) and not attempt.external_may_exist and not repair_id:
+                await _cancel_pending(
+                    db, await db.get(User, attempt.owner_id), attempt, error.detail
+                )
                 return
             transient = isinstance(error, (TimeoutError, capacity.CapacityWait)) or (
                 isinstance(error, AdapterError)

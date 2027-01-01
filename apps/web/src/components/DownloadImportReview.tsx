@@ -12,6 +12,7 @@ import { ContextLink } from "./NavigationContinuity";
 import { transferSize } from "../pages/DownloadConstraints";
 import BookCover from "./BookCover";
 import DownloadPreview from "./DownloadPreview";
+import { runningTime } from "./importComparison";
 
 type Inspection = components["schemas"]["InspectionView"];
 
@@ -83,6 +84,12 @@ export default function DownloadImportReview({
     (file) => !ignored.has(file.path),
   );
   const media = files.filter((file) => file.medium);
+  const duration =
+    blocked &&
+    inspection.plan_id &&
+    media.every((file) => file.medium === "audio")
+      ? runningTime(media.map((file) => file.technical?.duration))
+      : null;
   const readable = media.filter((file) => file.state === "inspected");
   const needsDecision =
     (!inspection.plan_id || download.state === "cancelled") &&
@@ -151,6 +158,7 @@ export default function DownloadImportReview({
           {media.length
             ? ` · ${media.length} ${media.length === 1 ? "file" : media.every((file) => file.medium === "audio" && file.extension === "mp3") ? "MP3 tracks" : "files"}`
             : ""}
+          {duration && ` · ${duration}`}
         </span>
         {needsDecision && readable.length === 1 && (
           <button
@@ -163,6 +171,14 @@ export default function DownloadImportReview({
           </button>
         )}
       </div>
+      {needsDecision && readable.length === 1 && (
+        <p style={{ overflowWrap: "anywhere" }}>
+          <strong>Downloaded file: </strong>
+          {readable[0].path}
+          {typeof readable[0].identity?.size === "number" &&
+            " · " + transferSize(readable[0].identity.size)}
+        </p>
+      )}
       {needsDecision ? (
         <DownloadMatchReview
           key={inspection.snapshot?.revision}

@@ -10010,6 +10010,23 @@
         "operationId": "assets_api_library_assets_get",
         "parameters": [
           {
+            "name": "asset_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Asset Id"
+            }
+          },
+          {
             "name": "work_id",
             "in": "query",
             "required": false,
@@ -42568,6 +42585,18 @@
             "type": "boolean",
             "title": "Needs Review",
             "default": false
+          },
+          "review_asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Asset Id"
           },
           "shared_download": {
             "type": "boolean",

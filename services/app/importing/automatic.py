@@ -549,7 +549,9 @@ def importer_message(document):
     return "Matched books sent to the importer; awaiting library confirmation"
 
 
-async def plan_ready(db, row, selection, inspection, approver, destination, current):
+async def plan_ready(
+    db, row, selection, inspection, approver, destination, current, *, review_saved=False
+):
     await transaction_lock(db, f"inspection-plan:{inspection.id}")
     await download_reviews.validate_inspection(db, inspection.id)
     manifest_matches(selection, inspection)
@@ -810,7 +812,9 @@ async def plan_ready(db, row, selection, inspection, approver, destination, curr
     if not choices and not continuation and len(members) == 1 and not ambiguous:
         from app.importing.catalog_resolution import schedule
 
-        if await schedule(db, row, unresolved):
+        # Reconsideration is atomic. A fresh catalogue job would be rolled back
+        # along with the saved-file review if the planner awaits its result.
+        if not (review_saved and needs_file_review) and await schedule(db, row, unresolved):
             return
     row.evidence = {
         **row.evidence,

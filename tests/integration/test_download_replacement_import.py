@@ -38,6 +38,79 @@ from tests.media_fixtures import epub
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.parametrize("case", ["review", "changed", "wrong"])
+async def test_expired_edition_rejection_rechecks_file_before_replacement(
+    client, admin, database, ready_route, review_account, monkeypatch, case
+):
+    from app.db.models import ReleaseBlock, Work
+    from app.domain import reconsider_imports
+    from app.importing import automatic
+    from tests.integration import test_automatic_acquisition as acquisition
+
+    async def old_matcher(*args):
+        raise HTTPException(
+            422,
+            "No catalog edition of this format matches. "
+            "Search for the book and add an edition from the file",
+        )
+
+    def english(path, **kwargs):
+        epub(path, language="en", **kwargs)
+
+    with monkeypatch.context() as old:
+        old.setattr(download_recovery, "AUTOMATIC_REPLACEMENTS", 0)
+        old.setattr(automatic, "plan_ready", old_matcher)
+        old.setattr(acquisition, "epub", english)
+        await original_import(
+            client,
+            admin,
+            database,
+            ready_route,
+            review_account,
+            monkeypatch,
+            "ebook",
+            False,
+            False,
+            missing_ebook=True,
+            expect_rejected=True,
+            counterfeit=case == "wrong",
+        )
+    async with database() as db, db.begin():
+        recovery = await db.scalar(select(DownloadRecovery))
+        assert recovery.reason.startswith(reconsider_imports.EDITION_REJECTION)
+        selection = await db.get(AcquisitionSelection, recovery.selection_id)
+        intent_id = selection.intent_id
+        (await db.get(Work, UUID(selection.frozen["origin_work_id"]))).language = "und"
+        await download_recovery.hold(db, recovery, automatic_selection.EXPIRED_RESULTS)
+    source = ready_route["source"] / "selected.epub"
+    if case == "changed":
+        epub(source, title="Changed file")
+    await download_recovery.schedule()
+    await reconsider_imports.reconsider()
+    await reconsider_imports.reconsider()
+    await download_recovery.schedule()
+    reviewer = review_account[0]
+    target = (await reviewer.get(f"/api/requests/{intent_id}")).json()["targets"][0]
+    async with database() as db:
+        recovery = await db.scalar(select(DownloadRecovery))
+        assert (await db.scalar(select(ReleaseBlock))).active
+        assert not await db.scalar(select(ImportEntry.id))
+        assert len(list(await db.scalars(select(DownloadAttempt)))) == 1
+        if case != "review":
+            assert recovery.state == "queued" and recovery.evidence.get("retry_at")
+            assert not target["needs_review"] and not target["inspection_id"]
+            assert target["selection_status"] == "waiting", target
+            return
+        assert recovery.state == "reconsidered", recovery.evidence
+        assert target["inspection_id"] and target["needs_review"], target
+        base = f"/api/organization/inspections/{target['inspection_id']}"
+        review = (await reviewer.get(base)).json()
+        assert review["snapshot"]["files"][0]["path"] == "selected.epub"
+        preview = f"{base}/preview/0?revision={review['snapshot']['revision']}"
+        assert (await reviewer.get(preview)).content == source.read_bytes()
+        assert (await client.get(preview)).status_code == 403
+
+
 @pytest.mark.parametrize("case", ["match", "language", "changed"])
 async def test_reconsider_numbered_series_prefix_without_new_transfer(
     client, admin, database, ready_route, review_account, monkeypatch, case

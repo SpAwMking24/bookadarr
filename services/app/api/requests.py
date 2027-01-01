@@ -50,6 +50,7 @@ from app.domain.acquisition import (
 )
 from app.domain.availability import owned_coverage
 from app.domain.display_requests import ExistingCopyHint, existing_copy_hints
+from app.domain.existing_files import REVIEW_COPY
 from app.domain.list_series import SeriesPlanView
 from app.domain.permissions import (
     AUTO_APPROVE,
@@ -102,6 +103,7 @@ class TargetView(BaseModel):
     can_cancel: bool = False
     can_recheck: bool = False
     needs_review: bool = False
+    review_asset_id: UUID | None = None
     shared_download: bool = False
     can_claim: bool = False
     review_revision: str | None = None
@@ -486,6 +488,14 @@ def _partial_collection_review():
     )
 
 
+def _existing_copy_review():
+    return exists().where(
+        AcquisitionTarget.intent_id == AcquisitionIntent.id,
+        AcquisitionTarget.state == "awaiting-inventory",
+        AcquisitionTarget.message == REVIEW_COPY,
+    )
+
+
 def _status_filters(status: RequestStatus):
     if status in {"open", "attention"}:
         return [exists(_active_reasons(AcquisitionReason.approval_status != "declined"))]
@@ -512,7 +522,12 @@ def _status_filters(status: RequestStatus):
             )
         ]
     return [
-        or_(_attempt_exists(_review_clause()), _selection_review(), _partial_collection_review())
+        or_(
+            _attempt_exists(_review_clause()),
+            _selection_review(),
+            _partial_collection_review(),
+            _existing_copy_review(),
+        )
     ]
 
 
@@ -839,6 +854,12 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
 
         own_recovery = recovering and recovering.selection_id == selection_id
         replacing = own_recovery and recovering.state in OPEN
+        if replacing and target.state == "wanted":
+            # A rejected inspection is intentionally closed. Its old import hold
+            # is not an action for the reader while another search is pending.
+            target.needs_review = False
+            target.import_state = target.review_message = None
+            target.message = target.attempt_message = "Bookadarr is looking for another copy."
         if own_recovery and recovering.state == "held" and target.needs_review:
             from app.domain.reconsider_imports import TITLE_REJECTION, recheck_message
 
@@ -1096,12 +1117,18 @@ async def view(db, user, intent, *, related=None):
         ]
         for target in targets:
             if not active:
+                target.review_asset_id = None
                 if pending:
                     target.state, target.message = "paused", "Waiting for approval"
                 elif declined:
                     target.state, target.message = "cancelled", "Request declined"
                 else:
                     target.state, target.message = "cancelled", "No active request reasons"
+            elif target.review_asset_id:
+                target.needs_review = True
+                target.review_message = target.message
+                if user.role != "admin":
+                    target.review_asset_id = None
             elif (
                 target.state == "wanted"
                 and owner
@@ -1256,12 +1283,18 @@ async def view(db, user, intent, *, related=None):
         ]
     for target in targets:
         saved = saved_targets.get(target.slot)
-        if saved and saved.state == "paused" and target.state != "satisfied":
+        if (
+            saved
+            and saved.state == "paused"
+            and target.state != "satisfied"
+            and not target.needs_review
+        ):
             target.state, target.message, target.next_action = "paused", saved.message, "none"
             if saved.quota_waiting:
                 target.retry_at = saved.quota_retry_at
                 target.selection_status = "waiting"
-        await _decorate_target(db, user, intent, target, row=saved)
+        if target.state != "awaiting-inventory" or not target.needs_review:
+            await _decorate_target(db, user, intent, target, row=saved)
     from app.domain.request_presentation import list_progress, series_cover, series_progress
 
     await list_progress(db, intent, reasons, targets)
@@ -1688,6 +1721,7 @@ async def _queue_members(user, db, *, newest=False):
     partial = _partial_collection_review()
     automatic, exhausted = await _automatic_targets(db, user)
     review = or_(
+        _existing_copy_review(),
         _attempt_exists(_review_clause(), wanted_target=True),
         _selection_review(queue=True, automatic=automatic, exhausted=exhausted),
         partial,

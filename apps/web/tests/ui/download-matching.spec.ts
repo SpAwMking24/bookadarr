@@ -4,7 +4,9 @@ import { buildSampleEpub } from "./sampleEpub";
 test.use({ serviceWorkers: "block" });
 
 for (const scenario of [
+  "existing-copy",
   "occupied",
+  "occupied-retry",
   "identified",
   "language",
   "untagged",
@@ -33,7 +35,9 @@ for (const scenario of [
     const title =
       "The Anxious Generation: How the Great Rewiring of Childhood is Causing an Epidemic of Mental Illness";
     const series = scenario.startsWith("series-");
-    const occupied = scenario === "occupied";
+    const occupied = scenario.startsWith("occupied");
+    const existing = scenario === "existing-copy";
+    const writes: string[] = [];
     const files = occupied
       ? Array.from(
           { length: 65 },
@@ -45,7 +49,9 @@ for (const scenario of [
           ? ["Modern Childhood, Book 2.m4b"]
           : ["The Anxious Generation.epub"];
     const medium =
-      scenario === "untagged" || series || occupied ? "audio" : "ebook";
+      scenario === "untagged" || series || occupied || existing
+        ? "audio"
+        : "ebook";
     const group = {
       key: "group",
       medium,
@@ -101,6 +107,17 @@ for (const scenario of [
     };
     await page.route("**/api/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
+      if (existing && route.request().method() === "POST") {
+        writes.push(path);
+        if (path === "/api/library/assets/existing/match") {
+          expect(route.request().postDataJSON()).toMatchObject({
+            work_id: "book",
+            expected_revision: "revision",
+            whole_book: true,
+          });
+          return route.fulfill({ status: 204 });
+        }
+      }
       let data: unknown = { items: [], total: 0 };
       if (path === "/api/auth/me")
         data = {
@@ -113,7 +130,21 @@ for (const scenario of [
           csrf_token: "test",
         };
       else if (path === "/api/setup/onboarding") data = { status: "completed" };
-      else if (path === "/api/library/assets" && occupied) {
+      else if (path === "/api/listen/assets/existing" && (occupied || existing))
+        data = {
+          asset_id: "existing",
+          tracks: [
+            {
+              duration: 39678.29,
+              chapters: Array.from({ length: 164 }, () => ({})),
+            },
+          ],
+        };
+      else if (path === "/api/library/assets" && (occupied || existing)) {
+        if (existing)
+          expect(
+            new URL(route.request().url()).searchParams.get("asset_id"),
+          ).toBe("existing");
         const asset = {
           id: "existing",
           match_status: "needs-review",
@@ -143,7 +174,7 @@ for (const scenario of [
       } else if (path === "/api/requests")
         data = {
           items:
-            scenario === "language"
+            scenario === "language" || existing
               ? [
                   {
                     id: "review",
@@ -151,20 +182,30 @@ for (const scenario of [
                     work_id: "book",
                     work_title: title,
                     approval_status: "approved",
-                    specification: { mode: "ebook" },
+                    specification: { mode: medium },
                     reasons: [
                       { active: true, label: "Your request", kind: "manual" },
                     ],
                     targets: [
-                      {
-                        slot: "ebook",
-                        state: "wanted",
-                        attempt_state: "complete",
-                        attempt_id: "attempt",
-                        needs_review: true,
-                        inspection_id: "download",
-                        review_message: "The files use a different language",
-                      },
+                      existing
+                        ? {
+                            slot: medium,
+                            state: "awaiting-inventory",
+                            needs_review: true,
+                            message:
+                              "A possible copy is already in your library.",
+                            review_asset_id: "existing",
+                          }
+                        : {
+                            slot: "ebook",
+                            state: "wanted",
+                            attempt_state: "complete",
+                            attempt_id: "attempt",
+                            needs_review: true,
+                            inspection_id: "download",
+                            review_message:
+                              "The files use a different language",
+                          },
                     ],
                   },
                 ]
@@ -353,9 +394,12 @@ for (const scenario of [
                 group_id: "group",
                 destination_id: "destination",
                 state: occupied ? "held" : "confirmed",
-                message: occupied
-                  ? "Destination exists and belongs to another item"
-                  : "Available in your library",
+                message:
+                  scenario === "occupied-retry"
+                    ? "Destination belongs to another item"
+                    : occupied
+                      ? "Destination exists and belongs to another item"
+                      : "Available in your library",
                 can_retry: occupied,
                 can_cancel: occupied,
               },
@@ -369,6 +413,24 @@ for (const scenario of [
         data = [];
       await route.fulfill({ json: data });
     });
+    if (existing) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto("/requests");
+      await page.getByRole("button", { name: "Review existing copy" }).click();
+      const guide = page.getByRole("dialog", { name: "Needs attention" });
+      await guide.getByRole("button", { name: "Review", exact: true }).click();
+      await expect(guide).toContainText("Existing.m4b");
+      await expect(guide).toContainText("11:01:18 · 164 chapters");
+      await expect(guide).not.toContainText("Unrelated.m4b");
+      await guide.getByRole("button", { name: "Use existing copy" }).click();
+      await expect(guide).toContainText("Step 3 of 3");
+      expect(writes).toEqual([]);
+      await guide.getByRole("button", { name: "Confirm match" }).click();
+      await expect(guide).not.toBeVisible();
+      expect(writes).toEqual(["/api/library/assets/existing/match"]);
+      expect(errors).toEqual([]);
+      return;
+    }
     if (scenario === "language") {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto("/requests");
@@ -391,6 +453,9 @@ for (const scenario of [
       expect(automaticRetries + editions + plans + submissions.length).toBe(0);
       await preview.getByRole("button", { name: "Back to review" }).click();
       await expect(guide).toContainText("Step 2 of 3");
+      await expect(guide).toContainText(
+        "Downloaded file: The Anxious Generation.epub",
+      );
     } else await page.goto("/organization/inspections?inspection=download");
     if (occupied) {
       await expect(
@@ -398,6 +463,8 @@ for (const scenario of [
       ).toBeVisible();
       const result = page.getByRole("region", { name: "Import result" });
       await expect(result).toContainText("Existing.m4b");
+      await expect(result).toContainText("11:01:18 · 164 chapters");
+      await expect(page.getByText("65 MP3 tracks · 10:50:00")).toBeVisible();
       await expect(result).not.toContainText("Unrelated.m4b");
       await expect(result).not.toContainText("belongs to another item");
       await result

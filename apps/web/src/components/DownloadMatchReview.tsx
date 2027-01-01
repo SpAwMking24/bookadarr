@@ -11,7 +11,7 @@ type Inspection = components["schemas"]["InspectionView"];
 type Plan = components["schemas"]["FrozenPlanView"];
 
 function languageName(code?: string | null) {
-  if (!code) return "Unknown";
+  if (!code || code.toLowerCase() === "root") return "Unknown";
   try {
     return new Intl.DisplayNames(["en"], { type: "language" }).of(code) || code;
   } catch {
@@ -430,11 +430,7 @@ export default function DownloadMatchReview({
                   </button>
                 )}
               {replacement}
-              {guide ? (
-                guide.details && (
-                  <button onClick={guide.details}>Review book details</button>
-                )
-              ) : (
+              {!guide && (
                 <Link to={`/books/${download.work_id}?tab=manage`}>
                   Review book metadata
                 </Link>

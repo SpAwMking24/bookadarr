@@ -101,7 +101,8 @@ async def test_held_stall_observed_then_recovered_without_resubmission(
     assert counts["downloading"] == 1 and not counts["stalled"]
 
 
-async def test_replacement_miss_waits_for_fresh_results(database, failed_source):
+@pytest.mark.parametrize("expired", [False, True])
+async def test_replacement_miss_waits_for_fresh_results(database, failed_source, expired):
     identifier = failed_source["recovery_id"]
     async with database() as db, db.begin():
         row = await db.get(DownloadRecovery, identifier)
@@ -110,8 +111,10 @@ async def test_replacement_miss_waits_for_fresh_results(database, failed_source)
             owner_id=selection.owner_id,
             kind="acquisition.auto-select",
             status="held",
-            payload={"no_match": True},
-            message="No suitable copy found yet.",
+            payload={} if expired else {"no_match": True},
+            message=automatic_selection.EXPIRED_RESULTS
+            if expired
+            else "No suitable copy found yet.",
             idempotency_key="fresh-miss",
         )
         db.add(op)

@@ -7,5 +7,4 @@ export const ReviewGuide = createContext<{
   advance: () => void;
   back: () => void;
   search?: () => void;
-  details?: () => void;
 } | null>(null);

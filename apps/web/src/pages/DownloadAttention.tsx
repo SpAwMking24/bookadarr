@@ -4,6 +4,7 @@ import { Check, CircleAlert } from "lucide-react";
 import BookDialog from "../components/BookDialog";
 import { ReviewGuide } from "../components/ReviewGuide";
 import { plainSource } from "../magazineText";
+import { occupiedFolder } from "../components/importComparison";
 
 export default function DownloadAttention({
   title,
@@ -11,10 +12,11 @@ export default function DownloadAttention({
   next,
   children,
   review,
+  existingCopy,
   choice,
   hideTrigger,
   trigger,
-  alternatives,
+  alternative,
   active,
   onOpen,
   onClose,
@@ -24,10 +26,11 @@ export default function DownloadAttention({
   next: string;
   children?: (close: () => void) => ReactNode;
   review?: ReactNode;
-  choice?: "details" | "search";
+  existingCopy?: boolean;
+  choice?: "search";
   hideTrigger?: boolean;
   trigger?: { label: string; name?: string; busy: boolean };
-  alternatives?: { search: ReactNode; details?: ReactNode };
+  alternative?: ReactNode;
   active?: boolean;
   onOpen?: () => void;
   onClose?: () => void;
@@ -36,8 +39,8 @@ export default function DownloadAttention({
   const open = active ?? localOpen;
   const [previewRequested, setPreviewRequested] = useState(false);
   const [step, setStep] = useState(0);
-  const [alternate, setAlternate] = useState<"search" | "details" | null>(null);
-  const switchReview = (mode: typeof alternate) => {
+  const [alternate, setAlternate] = useState(false);
+  const switchReview = (mode: boolean) => {
     setAlternate(mode);
     setStep(1);
   };
@@ -47,7 +50,7 @@ export default function DownloadAttention({
     onClose?.();
     setStep(0);
     setPreviewRequested(false);
-    setAlternate(null);
+    setAlternate(false);
   };
   useEffect(() => {
     if (open) {
@@ -56,13 +59,13 @@ export default function DownloadAttention({
     }
   }, [open, step, alternate]);
   const steps = review
-    ? ["Issue", choice === "search" ? "Select" : "Review", "Confirm"]
+    ? ["Issue", choice || alternate ? "Select" : "Review", "Confirm"]
     : ["Issue", "Next action"];
   const message = plainSource(reason).replace(
     /\b(prowlarr|qbittorrent|soulseek)\b/gi,
     "the download service",
   );
-  const occupied = message === "Destination exists and belongs to another item";
+  const occupied = occupiedFolder(message);
   const language = /different language/i.test(message) && !choice;
   return (
     <>
@@ -118,15 +121,15 @@ export default function DownloadAttention({
             {step === 0 && (
               <>
                 <h3>
-                  {choice
-                    ? choice === "details"
-                      ? "Review book details"
-                      : "Choose a copy"
-                    : language
-                      ? "Check the file language"
-                      : review
-                        ? "This download needs your review"
-                        : "What stopped the download?"}
+                  {existingCopy
+                    ? "Is this book already in your library?"
+                    : choice
+                      ? "Choose a copy"
+                      : language
+                        ? "Check the file language"
+                        : review
+                          ? "This download needs your review"
+                          : "What stopped the download?"}
                 </h3>
                 <p className="guide-message">
                   {occupied
@@ -137,8 +140,8 @@ export default function DownloadAttention({
                   <strong>What to do next</strong>
                   <p>
                     {occupied
-                      ? "Compare the existing library files with the new download. The downloaded tracks are not a list of duplicates."
-                      : choice
+                      ? "Compare the existing copy with the download. If the existing copy is correct, confirm its library match instead of retrying the import."
+                      : choice || existingCopy
                         ? next
                         : review
                           ? language
@@ -175,19 +178,14 @@ export default function DownloadAttention({
                     previewClosed: () => setPreviewRequested(false),
                     advance: () => setStep(2),
                     back: () => setStep(1),
-                    search: alternatives
-                      ? () => switchReview("search")
-                      : undefined,
-                    details: alternatives?.details
-                      ? () => switchReview("details")
-                      : undefined,
+                    search: alternative ? () => switchReview(true) : undefined,
                   }}
                 >
-                  {alternate && alternatives ? alternatives[alternate] : review}
+                  {alternate && alternative ? alternative : review}
                   {step === 1 && (
                     <div className="guide-actions">
                       {alternate ? (
-                        <button onClick={() => switchReview(null)}>
+                        <button onClick={() => switchReview(false)}>
                           Back to file review
                         </button>
                       ) : (

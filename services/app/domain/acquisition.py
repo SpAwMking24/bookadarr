@@ -46,6 +46,7 @@ from app.db.models import (
 from app.domain import narrators
 from app.domain.availability import owned_coverage
 from app.domain.corrections import revision
+from app.domain.existing_files import REVIEW_COPY, possible_copy
 from app.domain.narrators import NarratorNames
 from app.domain.operations import transaction_lock
 from app.domain.request_constraints import DownloadConstraints, combine, formats_possible
@@ -495,6 +496,17 @@ async def assess(db, user, work_id, spec):
                     "message": "A previous copy is missing; decide whether to replace it",
                     "asset_id": None,
                     "medium": media[0],
+                }
+            )
+        elif copy := await possible_copy(db, user, work_id, spec, media):
+            outcomes.append(
+                {
+                    "slot": slot,
+                    "state": "awaiting-inventory",
+                    "message": REVIEW_COPY,
+                    "asset_id": None,
+                    "medium": copy.medium,
+                    "review_asset_id": copy.id,
                 }
             )
         else:

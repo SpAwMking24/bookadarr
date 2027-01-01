@@ -422,25 +422,19 @@ test("opening blocked imports and magazines is read-only on mobile", async ({
   await expect(rows.filter({ hasText: "Sample book" })).toContainText("Ebook");
   const dialog = page.getByRole("dialog", { name: "Needs attention" });
   await page
-    .getByRole("button", { name: /Review book details · Ebook/ })
+    .getByRole("button", { name: /Find another download · Ebook/ })
     .click();
   await expect(dialog).not.toContainText("Ask an administrator");
   await dialog.getByRole("button", { name: "Continue" }).click();
-  await expect(dialog).toContainText("Sample author");
-  await dialog.getByRole("button", { name: "Edit details" }).click();
-  await dialog.getByRole("button", { name: "Close editor" }).click();
-  await expect(
-    dialog.getByRole("button", { name: "Find another download" }),
-  ).toHaveCount(0);
-  await dialog.getByText("The file is for a different book").click();
-  await dialog.getByRole("button", { name: "Find another download" }).click();
+  await expect(dialog).not.toContainText("Edit details");
+  await expect(dialog).not.toContainText("close this review");
   await expect(dialog.getByLabel("Release medium")).toHaveValue("ebook");
   await expect(dialog).toContainText("No available matches");
   await expect(page).toHaveURL(/\/requests/);
   await dialog.getByRole("button", { name: "Back to issue" }).click();
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await page
-    .getByRole("button", { name: /Review book details · Ebook/ })
+    .getByRole("button", { name: /Find another download · Ebook/ })
     .click();
   await expect(dialog).toContainText("Step 1 of 3");
   await dialog.getByRole("button", { name: "Close", exact: true }).click();

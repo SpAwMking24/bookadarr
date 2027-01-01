@@ -440,6 +440,14 @@ async def run(identifier):
                         "Request is already satisfied by another library copy",
                     )
                     return
+                if target.state == "awaiting-inventory":
+                    # Wait for the library decision, without converting it to a
+                    # permanent failed replacement or starting a second search.
+                    row.evidence = {
+                        **row.evidence,
+                        "retry_at": (datetime.now(UTC) + timedelta(minutes=15)).isoformat(),
+                    }
+                    return
                 if row.replacement_id:
                     replacement = await db.get(Operation, row.replacement_id)
                     if replacement.status in {"queued", "running"}:
@@ -483,7 +491,14 @@ async def run(identifier):
                         row.evidence = {**row.evidence, "saved_exhausted": True}
                     elif (
                         target.state == "wanted"
-                        and no_match(replacement)
+                        and (
+                            no_match(replacement)
+                            or (
+                                replacement.message == automatic_selection.EXPIRED_RESULTS
+                                and not replacement.payload.get("selection_id")
+                                and not replacement.payload.get("download_id")
+                            )
+                        )
                         and not row.evidence.get("reported")
                         and not (root.frozen.get("automatic_selection") or {}).get("chosen_by_user")
                     ):
@@ -558,13 +573,51 @@ async def run(identifier):
                 row.message = "Selecting the next eligible release with the original constraints"
         except HTTPException as error:
             await db.refresh(row)
+            if error.status_code == 409 and error.detail == automatic_selection.EXPIRED_RESULTS:
+                wait_for_copy(row, str(error.detail))
+                return
             await hold(db, row, str(error.detail))
 
 
 async def schedule():
     if get_settings().recovery_mode:
         return
+    from app.domain.automatic_selection import EXPIRED_RESULTS
+    from app.domain.reconsider_imports import EDITION_REJECTION
+
     async with session_factory()() as db, db.begin():
+        # Older releases left expired replacement searches paused indefinitely.
+        # Give saved edition checks first refusal; never resurrect a superseded attempt.
+        expired = await db.execute(
+            select(DownloadRecovery, AcquisitionSelection, AcquisitionTarget)
+            .join(AcquisitionSelection, AcquisitionSelection.id == DownloadRecovery.selection_id)
+            .join(AcquisitionTarget, AcquisitionTarget.id == AcquisitionSelection.target_id)
+            .where(
+                DownloadRecovery.state == "held",
+                DownloadRecovery.message == EXPIRED_RESULTS,
+                DownloadRecovery.evidence["reported"].as_boolean().is_not(True),
+                AcquisitionSelection.state == "cancelled",
+                AcquisitionTarget.state == "paused",
+                AcquisitionTarget.message == EXPIRED_RESULTS,
+            )
+            .limit(25)
+            .with_for_update(of=DownloadRecovery, skip_locked=True)
+        )
+        for row, selection, target in expired:
+            if (
+                row.reason.startswith(EDITION_REJECTION)
+                and not row.evidence.get("edition_review_checked")
+            ) or (selection.frozen.get("automatic_selection") or {}).get("chosen_by_user"):
+                continue
+            latest = await db.scalar(
+                select(AcquisitionSelection.id)
+                .where(AcquisitionSelection.target_id == target.id)
+                .order_by(AcquisitionSelection.created_at.desc(), AcquisitionSelection.id.desc())
+                .limit(1)
+            )
+            if latest == selection.id and policy_for(await configuration(db), selection).enabled:
+                wait_for_copy(row, EXPIRED_RESULTS)
+                target.state, target.message = "wanted", row.message
         rows = await db.scalars(
             select(DownloadRecovery)
             .where(

@@ -323,6 +323,7 @@ async def library_books(
 async def assets(
     user: CurrentUser,
     db: Database,
+    asset_id: UUID | None = None,
     work_id: UUID | None = None,
     library_id: UUID | None = None,
     needs_review: bool = False,
@@ -342,6 +343,8 @@ async def assets(
     limit: int = Query(default=40, ge=1, le=100),
 ):
     conditions = asset_conditions(user, work_id, library_id, needs_review, q, medium, state)
+    if asset_id:
+        conditions.append(LibraryAsset.id == asset_id)
     query = (
         select(LibraryAsset, Library, Integration)
         .join(Library, LibraryAsset.library_id == Library.id)

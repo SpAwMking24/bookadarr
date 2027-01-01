@@ -14928,6 +14928,8 @@ export interface components {
        * @default false
        */
       needs_review: boolean;
+      /** Review Asset Id */
+      review_asset_id?: string | null;
       /**
        * Shared Download
        * @default false
@@ -22026,6 +22028,7 @@ export interface operations {
   assets_api_library_assets_get: {
     parameters: {
       query?: {
+        asset_id?: string | null;
         work_id?: string | null;
         library_id?: string | null;
         needs_review?: boolean;

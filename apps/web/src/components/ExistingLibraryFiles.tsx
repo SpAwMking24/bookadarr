@@ -4,7 +4,8 @@ import { api, result } from "../api/client";
 import type { components } from "../api/schema";
 import AssetMatchForm from "./AssetMatchForm";
 
-export const occupiedFolder = "Destination exists and belongs to another item";
+import { fetchListenBook } from "../api/reader";
+import { runningTime } from "./importComparison";
 
 export default function ExistingLibraryFiles({
   item,
@@ -72,6 +73,24 @@ export default function ExistingLibraryFiles({
       (file) => file.path.slice(0, file.path.lastIndexOf("/")) === folder,
     );
   const asset = assets.length === 1 ? assets[0] : undefined;
+  const recording = useQuery({
+    queryKey: ["library-file-details", asset?.id, asset?.last_seen_at],
+    enabled:
+      !!asset &&
+      medium === "audio" &&
+      files.length === 1 &&
+      asset.files?.length === 1 &&
+      /\.m4b$/i.test(files[0].path),
+    queryFn: ({ signal }) => fetchListenBook(asset!.id, signal),
+    retry: false,
+    staleTime: 60000,
+  });
+  const track =
+    recording.data?.asset_id === asset?.id &&
+    recording.data?.tracks.length === 1
+      ? recording.data.tracks[0]
+      : null;
+  const duration = runningTime([track?.duration]);
   const reviewable =
     asset?.match_status === "needs-review" &&
     asset.match_revision &&
@@ -81,8 +100,7 @@ export default function ExistingLibraryFiles({
     <div style={{ overflowWrap: "anywhere" }}>
       <strong>Library folder already in use</strong>
       <p role="status">
-        Bookadarr paused the import to avoid overwriting existing files. This
-        doesn’t mean the download contains duplicates.
+        Bookadarr paused the import to avoid overwriting the existing files.
       </p>
       {lookup.isFetching ? (
         <p>Checking the library folder…</p>
@@ -93,7 +111,16 @@ export default function ExistingLibraryFiles({
             {files.length === 1
               ? files[0].path.split("/").pop()
               : `${files.length} files`}
+            {duration && ` · ${duration}`}
+            {!!track?.chapters?.length &&
+              ` · ${track.chapters.length} chapters`}
           </p>
+          {track && (
+            <p>
+              One M4B file can contain the whole audiobook. The number of files
+              doesn’t tell you whether any audio is missing.
+            </p>
+          )}
           {asset?.match_status === "needs-review" && (
             <p>
               Bookadarr hasn’t confirmed that this is the right{" "}

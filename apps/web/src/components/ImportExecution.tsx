@@ -5,7 +5,8 @@ import { api, result } from "../api/client";
 import type { components } from "../api/schema";
 import { Notice } from "../components";
 import { randomUUID } from "../randomUUID";
-import ExistingLibraryFiles, { occupiedFolder } from "./ExistingLibraryFiles";
+import ExistingLibraryFiles from "./ExistingLibraryFiles";
+import { occupiedFolder } from "./importComparison";
 
 type Plan = components["schemas"]["FrozenPlanView"];
 type Medium = "ebook" | "audio";
@@ -246,7 +247,7 @@ export default function ImportExecution({
               (item) => item.group_id === entry.group_id,
             );
             const occupied =
-              entry.state === "held" && entry.message === occupiedFolder;
+              entry.state === "held" && occupiedFolder(entry.message);
             return (
               <div className={`import-result is-${entry.state}`} key={entry.id}>
                 {occupied ? (

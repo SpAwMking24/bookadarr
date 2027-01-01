@@ -38,6 +38,7 @@ from app.importing.grouping import latest_grouping
 
 logger = logging.getLogger(__name__)
 TITLE_REJECTION = "Inspected release rejected: File title "
+EDITION_REJECTION = "Inspected release rejected: No catalog edition of this format matches"
 SERIES_RULES = 2
 LANGUAGE_ONLY = "The files use a different language"
 FILE_REASONS = {
@@ -185,6 +186,13 @@ async def reconsider():
                         DownloadRecovery.evidence["title_format_checked"].as_boolean().is_not(True),
                         and_(
                             DownloadRecovery.state == "held",
+                            DownloadRecovery.reason.startswith(EDITION_REJECTION),
+                            DownloadRecovery.evidence["edition_review_checked"]
+                            .as_boolean()
+                            .is_not(True),
+                        ),
+                        and_(
+                            DownloadRecovery.state == "held",
                             DownloadRecovery.reason.startswith(TITLE_REJECTION),
                             DownloadRecovery.evidence["recheck_reason"].astext == LANGUAGE_ONLY,
                             DownloadRecovery.evidence["language_review_checked"]
@@ -223,6 +231,11 @@ async def reconsider():
                         and row.evidence.get("title_format_checked")
                         and (
                             row.state != "held"
+                            or not row.reason.startswith(EDITION_REJECTION)
+                            or row.evidence.get("edition_review_checked")
+                        )
+                        and (
+                            row.state != "held"
                             or row.evidence.get("recheck_reason") != LANGUAGE_ONLY
                             or row.evidence.get("language_review_checked")
                         )
@@ -240,6 +253,7 @@ async def reconsider():
                     "title_format_checked": True,
                     "series_rules": SERIES_RULES,
                     "language_review_checked": True,
+                    "edition_review_checked": True,
                 }
                 try:
                     async with db.begin_nested():
@@ -390,12 +404,17 @@ async def _plan(db, row, attempt, selection):
         approver,
         destination,
         current,
-        allow_language_review=row.id == latest.id and row.reason.startswith(TITLE_REJECTION),
+        allow_file_review=row.id == latest.id
+        and row.reason.startswith((TITLE_REJECTION, EDITION_REJECTION)),
     )
     row.evidence = {k: v for k, v in row.evidence.items() if k != "recheck_reason"}
     if receipt.state == "held":
         # Only restore review access. Keep the release blocked from new downloads.
-        row.message = selection.message = "Waiting for file language confirmation"
+        row.message = selection.message = (
+            "Waiting for file language confirmation"
+            if receipt.message == LANGUAGE_ONLY
+            else "Check the saved file before importing"
+        )
         return
     for block in blocks:
         block.active = False
@@ -411,17 +430,30 @@ async def _publish_match(
     destination,
     current,
     *,
-    allow_language_review=False,
+    allow_file_review=False,
 ):
     # Require a new byte-for-byte manifest check before accepting any saved file.
     receipt.evidence = {**receipt.evidence, "reused_at": datetime.now(UTC).isoformat()}
     receipt.state = "inspecting"
     await db.flush()
-    await automatic.plan_ready(db, receipt, selection, inspection, approver, destination, current)
+    await automatic.plan_ready(
+        db,
+        receipt,
+        selection,
+        inspection,
+        approver,
+        destination,
+        current,
+        review_saved=allow_file_review,
+    )
     if (
-        allow_language_review
+        allow_file_review
         and receipt.state == "held"
-        and receipt.message == LANGUAGE_ONLY
+        and receipt.message
+        in {
+            LANGUAGE_ONLY,
+            "The file could not be verified against the requested edition.",
+        }
         and not receipt.import_run_id
         and not receipt.evidence.get("release_rejection")
         and len(receipt.evidence.get("held_groups", [])) == 1

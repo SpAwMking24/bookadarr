@@ -19,6 +19,7 @@ import { api, result } from "../api/client";
 import type { components } from "../api/schema";
 import { Loading, Notice } from "../components";
 import DownloadImportReview from "../components/DownloadImportReview";
+import PreDownloadReview from "../components/PreDownloadReview";
 import InfiniteScroll from "../components/InfiniteScroll";
 import BookDialog from "../components/BookDialog";
 import { useRequestBoard, type QueueGroup } from "../hooks/useRequestBoard";
@@ -728,7 +729,7 @@ function RequestCover({
 }
 
 type TargetPlan = {
-  choice?: "details" | "search";
+  choice?: "search";
   /** The single thing to do next, shown on the row. */
   primary?: RowAction;
   /** Everything else lives in the expanded row. */
@@ -761,7 +762,15 @@ function targetPlan(
   const languageMismatch = /different language/i.test(
     target.review_message || target.message || "",
   );
-  if (reviewable)
+  if (admin && target.review_asset_id)
+    primary = {
+      key: "existing-" + target.slot,
+      label: "Review existing copy",
+      name: qualify("Review existing copy"),
+      icon: ClipboardCheck,
+      onSelect: open,
+    };
+  else if (reviewable)
     primary = {
       key: `review-${target.slot}`,
       label: languageMismatch ? "Check language" : "Review",
@@ -775,13 +784,17 @@ function targetPlan(
     (target.needs_review || target.import_state === "held") &&
     !target.can_repair
   ) {
-    if (languageMismatch) return { more, reviewable: false };
-    choice = "details";
+    if (
+      target.state !== "wanted" &&
+      !/choose a release yourself/i.test(target.message || "")
+    )
+      return { more, reviewable: false };
+    choice = "search";
     primary = {
-      key: "inspect-book-" + target.slot,
-      label: "Review book details",
-      name: qualify("Review book details"),
-      icon: ClipboardCheck,
+      key: "replace-" + target.slot,
+      label: "Find another download",
+      name: qualify("Find another download"),
+      icon: Search,
       onSelect: open,
     };
   } else if (
@@ -828,6 +841,13 @@ function targetPlan(
 }
 
 function blocker(target: Target, plan: TargetPlan, admin: boolean) {
+  if (target.state === "awaiting-inventory" && target.needs_review)
+    return {
+      reason: target.message,
+      next: admin
+        ? "Check the existing file. If it’s the complete book, confirm it instead of downloading another copy."
+        : "Ask an administrator to confirm the existing library copy.",
+    };
   const reason =
     target.review_message ||
     (target.state === "paused" ? target.message : target.attempt_message) ||
@@ -854,8 +874,8 @@ function blocker(target: Target, plan: TargetPlan, admin: boolean) {
               ? target.can_repair
                 ? "Check the download connection before continuing."
                 : plan.choice
-                  ? "Check the title and author. If they’re correct, leave them as they are. You don’t need to add the series name or number to the book title."
-                  : "File review is unavailable for this attempt. Check the request and its library access."
+                  ? "There’s no file available to preview for this attempt. Choose a different copy to download."
+                  : "Check the download history to see why the file wasn’t accepted."
               : "Ask an administrator to review the downloaded files before import.",
     };
   if (target.can_repair && target.attempt_id)
@@ -1110,10 +1130,8 @@ function RequestCard({
             : null;
         const choice =
           !attention?.settings && !target.can_repair ? plan.choice : undefined;
-        const renderChoice = (mode: "details" | "search") => (
+        const search = (
           <DownloadChoice
-            key={mode}
-            mode={mode}
             workId={request.work_id}
             requestId={request.id}
             slot={target.slot === "audio" ? "audio" : "ebook"}
@@ -1236,6 +1254,7 @@ function RequestCard({
                     </button>
                   ) : attention ? (
                     <DownloadAttention
+                      existingCopy={!!target.review_asset_id}
                       hideTrigger={state !== "Needs attention"}
                       trigger={
                         plan.primary && (!plan.choice || choice)
@@ -1247,14 +1266,9 @@ function RequestCard({
                           : undefined
                       }
                       choice={choice}
-                      alternatives={
+                      alternative={
                         plan.reviewable && request.can_open_book
-                          ? {
-                              search: renderChoice("search"),
-                              details: admin
-                                ? renderChoice("details")
-                                : undefined,
-                            }
+                          ? search
                           : undefined
                       }
                       title={`${request.work_title} · ${mediumLabel(target.slot)}`}
@@ -1265,10 +1279,20 @@ function RequestCard({
                       onOpen={() => setGuided(target.slot)}
                       onClose={() => setGuided(null)}
                       review={
-                        plan.reviewable ? (
+                        admin && target.review_asset_id ? (
+                          <PreDownloadReview
+                            key={target.review_asset_id}
+                            request={request}
+                            assetId={target.review_asset_id}
+                            onDone={() => {
+                              setGuided(null);
+                              void refresh();
+                            }}
+                          />
+                        ) : plan.reviewable ? (
                           <RequestReview target={target} onSettled={refresh} />
                         ) : choice ? (
-                          renderChoice(choice)
+                          search
                         ) : undefined
                       }
                     >

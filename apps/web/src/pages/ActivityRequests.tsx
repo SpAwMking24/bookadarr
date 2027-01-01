@@ -147,6 +147,14 @@ function rowState(request: Request, target: Target) {
   if (request.can_decide || request.approval_status === "pending")
     return "Pending";
   if (
+    target.retry_reason === "no_match" &&
+    target.retry_at &&
+    !target.needs_review &&
+    target.import_state !== "held" &&
+    target.state === "wanted"
+  )
+    return "Queued";
+  if (
     (target.attempt_state === "held" && target.client_state === "stalledDL") ||
     (target.attempt_state === "downloading" &&
       [
@@ -881,8 +889,13 @@ function blocker(target: Target, plan: TargetPlan, admin: boolean) {
     };
   if (plan.choice)
     return {
-      reason: reason || "Bookadarr could not select a release automatically.",
-      next: "Search for this format and choose a matching release. You’ll confirm before downloading.",
+      reason:
+        /Audio filenames do not establish one numbered track sequence/i.test(
+          reason || "",
+        )
+          ? "The file names don’t show whether all the tracks are there and in the right order."
+          : reason || "Bookadarr couldn’t find a suitable copy.",
+      next: "Choose a copy to review. Nothing downloads until you confirm.",
     };
   return {
     reason: reason || "Bookadarr could not continue this download.",

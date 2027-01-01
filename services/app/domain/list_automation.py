@@ -29,6 +29,7 @@ from app.domain import (
 )
 from app.domain.acquisition import RequestReason, RequestSpec
 from app.domain.list_requests import owner_context
+from app.domain.selection_feedback import no_match, queued_message
 from app.domain.work_graph import acquisition_lock, canonical_work
 from app.jobs.queue import enqueue
 
@@ -216,6 +217,16 @@ async def backoff_or_alternate(
         progress.update(search_id=None, selection_id=None, tried=[], next_at=next_at.isoformat())
 
 
+def expired_search(progress, now):
+    # Retain round so the next search gets a new key. Do not change the
+    # reservation, other format, permissions or the list's rate limits.
+    due = next_tick(now)
+    for key in ("search_id", "selection_id", "refined", "partial_until"):
+        progress.pop(key, None)
+    progress.update(next_at=due.isoformat(), retry_reason="expired")
+    return "wanted", "The results expired. Bookadarr will search again.", due
+
+
 async def advance_target(db, user, policy, book, target, progress, now, *, series_authority=None):
     cycle = f"{book.id}:{policy.generation}:{book.progress.get('activation', 1)}:{target.slot}"
     authority = series_authority or proof(policy, book)
@@ -279,7 +290,7 @@ async def advance_target(db, user, policy, book, target, progress, now, *, serie
     if progress.get("next_at") and datetime.fromisoformat(progress["next_at"]) > now:
         return (
             "wanted",
-            "No eligible release yet; another search is scheduled",
+            "No suitable copy yet. Bookadarr will keep looking.",
             datetime.fromisoformat(progress["next_at"]),
         )
     if progress.get("selection_id"):
@@ -287,6 +298,8 @@ async def advance_target(db, user, policy, book, target, progress, now, *, serie
         await automatic_selection.repair(db, operation)
         if operation.status in {"queued", "running"}:
             return "selecting", operation.message, next_tick(now)
+        if operation.status == "held" and operation.message == automatic_selection.EXPIRED_RESULTS:
+            return expired_search(progress, now)
         if operation.status == "completed" and operation.payload.get("download_id"):
             return (
                 "pending",
@@ -316,18 +329,18 @@ async def advance_target(db, user, policy, book, target, progress, now, *, serie
             await backoff_or_alternate(
                 db, user, spec, book, target, progress, medium, now, capped=not series_authority
             )
+            if no_match(operation):
+                progress.setdefault("retry_reason", "no_match")
+                return (
+                    "wanted",
+                    queued_message(operation.message),
+                    datetime.fromisoformat(progress["next_at"]),
+                )
             return "wanted", operation.message, datetime.fromisoformat(progress["next_at"])
     if progress.get("search_id"):
         search = await db.get(Operation, UUID(progress["search_id"]))
         if datetime.fromisoformat(search.payload["expires_at"]) <= now:
-            await backoff_or_alternate(
-                db, user, spec, book, target, progress, medium, now, capped=not series_authority
-            )
-            return (
-                "wanted",
-                "Search expired; another search is scheduled",
-                datetime.fromisoformat(progress["next_at"]),
-            )
+            return expired_search(progress, now)
         existing = await db.scalar(
             select(Operation)
             .where(
@@ -404,6 +417,8 @@ async def advance_target(db, user, policy, book, target, progress, now, *, serie
                 **{authority_key: authority},
             )
         except HTTPException as error:
+            if error.status_code == 409 and error.detail == automatic_selection.EXPIRED_RESULTS:
+                return expired_search(progress, datetime.now(UTC))
             if error.status_code == 409 and (
                 "already running" in str(error.detail)
                 or "already has an acquisition" in str(error.detail)
@@ -559,7 +574,7 @@ async def advance_book(db, user, policy, book, now, *, queue_only=False):
         and all(progress.get(t.slot, {}).get("exhausted") for t in stuck)
     ):
         progress["exhausted"] = True
-        message = f"No release found after {MAX_TRIES} attempts; trying the next books first"
+        message = "No suitable copy yet. Bookadarr will search again after checking other books."
     else:
         progress.pop("exhausted", None)
     book.progress = progress
@@ -627,6 +642,20 @@ async def run(identifier):
             await db.scalars(base.order_by(ListAcquisitionBook.created_at, ListAcquisitionBook.id))
         )
         horizon = now + timedelta(hours=2)
+        # Earlier versions parked an entire list book if results expired
+        # between the initial date check and selection. Re-enter the normal
+        # worker for current, active list members only.
+        for item in all_books:
+            if (
+                item.state == "held"
+                and item.next_check_at is None
+                and item.message == automatic_selection.EXPIRED_RESULTS
+                and item.intent_id
+                and not item.progress.get("series_request_id")
+            ):
+                item.state, item.next_check_at = "wanted", now
+                item.message = "Queued for a fresh search"
+                item.progress = {k: v for k, v in item.progress.items() if k != "exhausted"}
 
         def unfinished(item):
             if item.state in {"available", "pending"} or item.progress.get("exhausted"):

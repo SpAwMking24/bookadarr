@@ -2,7 +2,7 @@ from app.domain.selection_feedback import no_release_message, rejection_reasons
 
 
 def test_no_results_is_distinct_from_rejected_results():
-    assert "No releases were found" in no_release_message({"decisions": []})
+    assert no_release_message({"decisions": []}) == "No suitable copy found yet."
 
 
 def test_inspected_candidate_reasons_take_priority_over_unrelated_results():

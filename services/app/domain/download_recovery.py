@@ -30,6 +30,7 @@ from app.db.models import (
 from app.db.session import session_factory
 from app.domain import download_memberships, release_blocklist
 from app.domain.operations import transaction_lock
+from app.domain.selection_feedback import no_match, queued_message
 from app.jobs.queue import enqueue
 
 KIND = "acquisition.recover-download"
@@ -382,6 +383,21 @@ async def frozen_context(db, root_id, rule, profile):
     return root, merged, ProfileSnapshot.model_validate(root.frozen["profile"])
 
 
+def wait_for_copy(row, message):
+    from app.domain.quick_add import RETRY_DELAYS
+
+    misses = int(row.evidence.get("misses", 0))
+    delay = RETRY_DELAYS[min(misses, len(RETRY_DELAYS) - 1)]
+    row.state, row.message = "queued", queued_message(message)
+    row.replacement_id = row.search_id = None
+    row.evidence = {
+        **row.evidence,
+        "saved_exhausted": True,
+        "misses": misses + 1,
+        "retry_at": (datetime.now(UTC) + delay).isoformat(),
+    }
+
+
 async def run(identifier):
     if get_settings().recovery_mode:
         return
@@ -395,6 +411,11 @@ async def run(identifier):
         row = await db.get(DownloadRecovery, identifier, populate_existing=True)
         if not row or row.state not in OPEN:
             return
+        retry = row.evidence.get("retry_at")
+        if retry and datetime.fromisoformat(retry) > datetime.now(UTC):
+            return
+        if retry:
+            row.evidence = {k: v for k, v in row.evidence.items() if k != "retry_at"}
         selection = await db.get(AcquisitionSelection, row.selection_id)
         root = await db.get(AcquisitionSelection, row.root_selection_id)
         await download_memberships.lock(db, [selection])
@@ -460,6 +481,14 @@ async def run(identifier):
                     ):
                         row.replacement_id, row.search_id = None, None
                         row.evidence = {**row.evidence, "saved_exhausted": True}
+                    elif (
+                        target.state == "wanted"
+                        and no_match(replacement)
+                        and not row.evidence.get("reported")
+                        and not (root.frozen.get("automatic_selection") or {}).get("chosen_by_user")
+                    ):
+                        wait_for_copy(row, replacement.message)
+                        return
                     else:
                         await hold(db, row, replacement.message)
                         return
@@ -493,7 +522,8 @@ async def run(identifier):
                             f":{row.evidence['stall_round']}"
                             if row.evidence.get("stall_round")
                             else ""
-                        ),
+                        )
+                        + (f":miss:{row.evidence['misses']}" if row.evidence.get("misses") else ""),
                     )
                     row.search_id, row.state = search.id, "searching"
                     row.evidence = {**row.evidence, "fresh_search": True}
@@ -537,7 +567,11 @@ async def schedule():
     async with session_factory()() as db, db.begin():
         rows = await db.scalars(
             select(DownloadRecovery)
-            .where(DownloadRecovery.state.in_(OPEN))
+            .where(
+                DownloadRecovery.state.in_(OPEN),
+                DownloadRecovery.evidence["retry_at"].astext.is_(None)
+                | (DownloadRecovery.evidence["retry_at"].astext <= datetime.now(UTC).isoformat()),
+            )
             .order_by(DownloadRecovery.created_at)
             .limit(50)
             .with_for_update(skip_locked=True)

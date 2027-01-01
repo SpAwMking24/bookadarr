@@ -826,6 +826,8 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
                 DownloadRecovery.state,
                 DownloadRecovery.reason,
                 DownloadRecovery.evidence["recheck_reason"].astext.label("recheck_reason"),
+                DownloadRecovery.evidence["retry_at"].astext.label("retry_at"),
+                DownloadRecovery.message,
             )
             .where(DownloadRecovery.attempt_id == attempt.id)
             .order_by((DownloadRecovery.selection_id == selection_id).desc())
@@ -850,6 +852,17 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
             target.retry_at = attempt.next_check_at
         else:
             target.selection_status = "held"
+    if (
+        recovering
+        and recovering.selection_id == selection_id
+        and recovering.state == "queued"
+        and recovering.retry_at
+        and not target.needs_review
+    ):
+        target.selection_status, target.next_action = "waiting", "none"
+        target.retry_at = datetime.fromisoformat(recovering.retry_at)
+        target.retry_reason = "no_match"
+        target.message = target.attempt_message = recovering.message
     target.can_cancel = owns and not attempt.external_may_exist and attempt.state != "cancelled"
     target.can_recheck = (
         owns
@@ -1206,6 +1219,16 @@ async def view(db, user, intent, *, related=None):
 
                         target.selection_status = selected.status
                         target.message = selection_feedback(selected)[0]
+                        from app.domain.selection_feedback import no_match, queued_message
+
+                        if (
+                            target.retry_reason == "no_match"
+                            and target.retry_at
+                            and no_match(selected)
+                        ):
+                            target.message = queued_message(target.message or "")
+                            target.selection_status = "waiting"
+                            target.next_action = "none"
                         if selected.status in {"queued", "running"}:
                             target.next_action = "none"
                             retry = selected.payload.get("retry_at")
@@ -1521,7 +1544,7 @@ async def request_counts(user: CurrentUser, db: Database, preview: bool = False)
 
 
 def _quick_retry(status, payload, slot):
-    from app.domain.quick_add import MATCH_RULES, RETRY_LIMIT
+    from app.domain.quick_add import MATCH_RULES, RETRY_LIMIT, search_miss
 
     if status in {"queued", "running"}:
         return True
@@ -1532,6 +1555,7 @@ def _quick_retry(status, payload, slot):
         and not payload.get("command", {}).get("specification", {}).get("upgrade_from")
         and (
             payload.get("partial_until")
+            or search_miss(payload["slots"][slot])
             or int(payload.get("retries") or 0) < RETRY_LIMIT
             or payload.get("match_rules") != MATCH_RULES
         )
@@ -1614,6 +1638,7 @@ async def _automatic_targets(db, user):
         .where(Reason.kind == "series", Reason.active, Reason.approval_status == "approved")
     ):
         series.setdefault((owner, parent, str(uid)), {})[slot] = tid
+    pending_checks = {}
     if series:
         parent_id = Operation.payload["parent_id"].astext
         for owner, parent, status, books in await db.execute(
@@ -1630,6 +1655,12 @@ async def _automatic_targets(db, user):
                 slots = series.get((owner, parent, book.get("request_id")), {})
                 for slot, tid in slots.items():
                     progress = book.get("progress", {}).get(slot, {})
+                    if (
+                        progress.get("selection_id")
+                        and book.get("state") == "selecting"
+                        and book.get("next_at")
+                    ):
+                        pending_checks[UUID(progress["selection_id"])] = tid
                     if not progress.get("selection_id") and (
                         progress.get("search_id")
                         or progress.get("next_at")
@@ -1637,6 +1668,14 @@ async def _automatic_targets(db, user):
                         or book.get("state") == "wanted"
                     ):
                         automatic.add(tid)
+    if pending_checks:
+        from app.domain.selection_feedback import no_match
+
+        for op in await db.scalars(
+            select(Operation).where(Operation.id.in_(pending_checks), Operation.status == "held")
+        ):
+            if no_match(op):
+                automatic.add(pending_checks[op.id])
     return automatic, exhausted - automatic
 
 

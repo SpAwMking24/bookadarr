@@ -208,9 +208,11 @@ test("filters show matching previews before slow detail responses", async ({
             slot: "audio",
             state: "wanted",
             selection_status: "held",
-            message: "No matching audiobook release was found.",
+            message:
+              "No release qualified for automatic download. Audio filenames do not establish one numbered track sequence",
             next_action: "search",
             retry_at: p.group === "waiting" ? "2030-01-01T00:00:00Z" : null,
+            retry_reason: p.group === "waiting" ? "no_match" : null,
           },
         ],
       }));
@@ -265,9 +267,10 @@ test("filters show matching previews before slow detail responses", async ({
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "Needs attention" });
   await expect(dialog).toContainText(
-    "No matching audiobook release was found.",
+    "The file names don’t show whether all the tracks are there and in the right order.",
   );
-  await expect(dialog).toContainText("choose a matching release");
+  await expect(dialog).toContainText("Nothing downloads until you confirm.");
+  await expect(dialog).not.toContainText("numbered track sequence");
   await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(dialog.getByLabel("Release medium")).toHaveValue("audio");
   await expect(dialog).not.toContainText("Second sample ebook");
@@ -292,6 +295,8 @@ test("filters show matching previews before slow detail responses", async ({
   await expect(row).toHaveCount(2);
   await expect(row.first()).toContainText("First sample");
   await expect(row.last()).toContainText("Ebook");
+  await expect(row.first()).toContainText("Next automatic search in");
+  await expect(row.first()).not.toContainText("Manual selection");
   await expect(row.last()).toContainText("Queued");
   await expect(row.last()).not.toContainText("Manual selection");
 });

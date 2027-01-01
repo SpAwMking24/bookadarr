@@ -72,6 +72,9 @@ class AlreadyAvailable(HTTPException):
         )
 
 
+EXPIRED_RESULTS = "Source results expired; refresh the source search"
+
+
 class AutomaticSelectionInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     intent_id: UUID
@@ -290,7 +293,7 @@ async def context(db, user_id, body, *, recovery_selection_id=None):
     if search.status != "completed" and not (body.result_id or search.payload.get("early_pick")):
         raise HTTPException(409, "Wait for the source search to finish")
     if datetime.fromisoformat(search.payload["expires_at"]) <= datetime.now(UTC):
-        raise HTTPException(409, "Source results expired; refresh the source search")
+        raise HTTPException(409, EXPIRED_RESULTS)
     # General book searches can serve strict scope targets; candidate/selection
     # checks still enforce their language, recording and library requirements.
     # Custom release ranking/limits require the request-bound search snapshot.
@@ -902,6 +905,8 @@ async def run(identifier):
             from app.domain.release_download_status import selection_feedback
             from app.domain.selection_feedback import no_release_message
 
+            if not body.result_id:
+                operation.payload = {**payload, "no_match": True}
             message = (
                 "This release could not be downloaded. Inspect its details or refresh sources."
                 if body.result_id

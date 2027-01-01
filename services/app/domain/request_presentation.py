@@ -13,6 +13,7 @@ from app.db.models import (
     SeriesMembership,
 )
 from app.domain.identity import normalized
+from app.domain.selection_feedback import queued_message
 from app.domain.title_matching import compatible_title
 from app.domain.work_graph import family_ids
 
@@ -94,12 +95,15 @@ async def list_progress(db, intent, reasons, targets):
                 await search_retry(db, target, progress["search_id"])
             else:
                 target.selection_status = "waiting"
-                target.message = "Automatic list search is queued for this format"
+                previous = target.message
+                target.message = "Bookadarr will search automatically."
                 if progress.get("next_at"):
                     target.retry_at = datetime.fromisoformat(progress["next_at"])
                     target.retry_reason = progress.get("retry_reason") or (
                         "rate_limit" if progress.get("partial_until") else "no_match"
                     )
+                    if target.retry_reason == "no_match":
+                        target.message = queued_message(previous or "")
                 elif book.message == "Waiting to search":
                     if book.next_check_at > datetime.now(UTC):
                         target.retry_at = book.next_check_at
@@ -150,8 +154,21 @@ async def series_progress(db, intent, reasons, target):
         if not book:
             continue
         progress = book.get("progress", {}).get(target.slot, {})
-        # Once a current selection exists its own result is authoritative.
         if progress.get("selection_id"):
+            if (
+                book.get("state") == "selecting"
+                and book.get("next_at")
+                and target.selection_status == "held"
+            ):
+                from app.domain.selection_feedback import no_match
+
+                operation = await db.get(Operation, UUID(progress["selection_id"]))
+                if operation and no_match(operation):
+                    target.retry_at = datetime.fromisoformat(book["next_at"])
+                    target.retry_reason = "queue"
+                    target.selection_status, target.next_action = "waiting", "none"
+                    target.message = queued_message(operation.message)
+                    return
             continue
         if progress.get("search_id"):
             target.selection_status = "searching"
@@ -161,7 +178,9 @@ async def series_progress(db, intent, reasons, target):
             target.retry_at = datetime.fromisoformat(progress["next_at"])
             target.retry_reason = progress.get("retry_reason") or "no_match"
             target.selection_status = "waiting"
-            target.message = "No eligible source yet. Automatic search will retry."
+            target.message = (
+                "No suitable copy found yet. Bookadarr will keep looking automatically."
+            )
         elif controller.status == "queued" or book.get("state") == "wanted":
             target.selection_status = "scheduled"
             if book.get("next_at"):

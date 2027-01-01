@@ -38,6 +38,7 @@ from app.domain.release_dates import release_facts, search_allowed
 from app.domain.release_monitor import sync_monitor
 from app.domain.release_profiles import ProfileSnapshot
 from app.domain.request_scope import SCOPE_FIELDS
+from app.domain.selection_feedback import OLD_MISSES, no_match, queued_message
 from app.domain.work_graph import canonical_work
 from app.jobs.queue import enqueue
 
@@ -52,6 +53,12 @@ RETRY_DELAYS = (
 )
 RETRY_LIMIT = 30
 RETRIES_PER_RUN = 3
+
+
+def search_miss(progress):
+    return progress.get("no_match") or any(
+        prefix in (progress.get("message") or "") for prefix in OLD_MISSES
+    )
 
 
 def _idle_outcome(targets, pending, held):
@@ -418,6 +425,9 @@ async def run(identifier):
                                         progress["message"] = source_strategy.review_message(
                                             tried, None if tried else child.message
                                         )
+                                        if no_match(child):
+                                            progress["no_match"] = True
+                                            progress["message"] = queued_message(child.message)
                     except automatic_selection.AlreadyAvailable:
                         progress.update(done=True, message="Already in your library")
                     except HTTPException as error:
@@ -981,6 +991,11 @@ async def schedule_retries():
             Operation.updated_at <= now - RETRY_DELAYS[2],
         )
         partial_due = Operation.payload["partial_until"].astext <= now.isoformat()
+        slots = Operation.payload["slots"]
+        missed = or_(
+            *(slots[slot]["no_match"].astext == "true" for slot in ("audio", "ebook", "either")),
+            *(slots.astext.contains(prefix) for prefix in OLD_MISSES),
+        )
         for previous in list(
             await db.scalars(
                 _latest_unfinished(
@@ -996,7 +1011,7 @@ async def schedule_retries():
                         and_(
                             ~Operation.payload.has_key("partial_until"),
                             or_(
-                                and_(count < RETRY_LIMIT, eligible),
+                                and_(or_(count < RETRY_LIMIT, missed), eligible),
                                 Operation.payload["match_rules"].astext.is_distinct_from(
                                     str(MATCH_RULES)
                                 ),
@@ -1011,7 +1026,12 @@ async def schedule_retries():
             if partial and (resume or datetime.fromisoformat(partial) > now):
                 continue
             improved = previous.payload.get("match_rules") != MATCH_RULES
-            if retries >= RETRY_LIMIT and not improved and not partial:
+            if (
+                retries >= RETRY_LIMIT
+                and not improved
+                and not partial
+                and not any(search_miss(p) for p in previous.payload.get("slots", {}).values())
+            ):
                 continue
             if (
                 not improved

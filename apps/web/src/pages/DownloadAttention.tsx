@@ -120,7 +120,7 @@ export default function DownloadAttention({
                   {choice
                     ? choice === "details"
                       ? "Review book details"
-                      : "Manual selection"
+                      : "Choose a copy"
                     : language
                       ? "Check the file language"
                       : review

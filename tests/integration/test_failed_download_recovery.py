@@ -101,6 +101,37 @@ async def test_held_stall_observed_then_recovered_without_resubmission(
     assert counts["downloading"] == 1 and not counts["stalled"]
 
 
+async def test_replacement_miss_waits_for_fresh_results(database, failed_source):
+    identifier = failed_source["recovery_id"]
+    async with database() as db, db.begin():
+        row = await db.get(DownloadRecovery, identifier)
+        selection = await db.get(AcquisitionSelection, row.selection_id)
+        op = Operation(
+            owner_id=selection.owner_id,
+            kind="acquisition.auto-select",
+            status="held",
+            payload={"no_match": True},
+            message="No suitable copy found yet.",
+            idempotency_key="fresh-miss",
+        )
+        db.add(op)
+        await db.flush()
+        row.replacement_id = op.id
+        row.evidence = {**row.evidence, "fresh_search": True}
+    await download_recovery.run(identifier)
+    await download_recovery.run(identifier)
+    async with database() as db, db.begin():
+        row = await db.get(DownloadRecovery, identifier)
+        assert row.state == "queued" and not row.search_id and not row.replacement_id
+        assert datetime.fromisoformat(row.evidence["retry_at"]) > datetime.now(UTC)
+        row.evidence = {**row.evidence, "retry_at": datetime.now(UTC).isoformat()}
+    await download_recovery.run(identifier)
+    async with database() as db:
+        row = await db.get(DownloadRecovery, identifier)
+        assert row.search_id and row.state == "searching", row.message
+        assert "retry_at" not in row.evidence
+
+
 @pytest.mark.parametrize("rounds,age,retry", [(0, 2, True), (1, 1, False), (3, 48, False)])
 async def test_exhausted_stall_refresh_is_bounded(database, failed_source, rounds, age, retry):
     from app.domain import resumed_transfers

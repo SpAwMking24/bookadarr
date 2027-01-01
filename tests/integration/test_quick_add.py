@@ -817,6 +817,24 @@ async def newest(database):
         )
 
 
+async def test_no_match_continues_after_retry_limit(client, database, authorized, catalog):
+    await defaults(client, authorized)
+    identifier = UUID((await add(client, catalog["work"])).json()["id"])
+    await fail(database, identifier, age=timedelta(days=2))
+    async with database() as db, db.begin():
+        op = await db.get(Operation, identifier)
+        payload = deepcopy(op.payload)
+        payload.update(retries=quick_add.RETRY_LIMIT, match_rules=quick_add.MATCH_RULES)
+        payload["slots"]["audio"]["no_match"] = True
+        op.payload = payload
+        op.updated_at = datetime.now(UTC) - timedelta(days=3)
+    await quick_add.schedule_retries()
+    replacement = await newest(database)
+    assert replacement.id != identifier
+    await quick_add.schedule_retries()
+    assert (await newest(database)).id == replacement.id
+
+
 async def test_clear_match_downloads_without_waiting_for_a_slow_source(
     client, database, authorized, catalog, monkeypatch
 ):

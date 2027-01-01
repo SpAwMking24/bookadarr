@@ -127,6 +127,75 @@ async def tick(database, policy, *, worker=True, force_books=False):
         await list_automation.run(row.operation_id)
 
 
+async def test_track_order_miss_stays_queued(client, database, policy_fixture):
+    from app.domain.selection_feedback import OLD_MISSES, TRACK_MESSAGE, TRACK_ORDER
+
+    f = policy_fixture
+    saved = await activate(client, f, await preview(client, f))
+    await add(client, f)
+    await tick(database, saved, worker=False)
+    async with database() as db, db.begin():
+        book = await db.scalar(select(ListAcquisitionBook))
+        policy = await db.get(ListAcquisitionPolicy, book.policy_id)
+        op = Operation(
+            owner_id=policy.owner_id,
+            kind="acquisition.auto-select",
+            status="held",
+            payload={
+                "command": {"intent_id": str(book.intent_id), "slot": "audio"},
+                "decisions": [{"reasons": [TRACK_ORDER]}],
+            },
+            message=f"{OLD_MISSES[0]} {TRACK_ORDER}",
+            idempotency_key="track-order",
+        )
+        db.add(op)
+        await db.flush()
+        book.progress = {
+            **book.progress,
+            "audio": {**book.progress["audio"], "selection_id": str(op.id), "refined": True},
+        }
+        book.state = "selecting"
+        intent_id = book.intent_id
+    await tick(database, saved, worker=False, force_books=True)
+    target = (await client.get(f"/api/requests/{intent_id}")).json()["targets"][0]
+    assert target["selection_status"] == "waiting" and target["next_action"] == "none"
+    assert target["retry_at"] and target["retry_reason"] == "no_match"
+    assert TRACK_MESSAGE in target["message"] and TRACK_ORDER not in target["message"]
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_expired_list_results_refresh_without_intervention(
+    client, database, policy_fixture, legacy
+):
+    from app.domain.automatic_selection import EXPIRED_RESULTS
+
+    f = policy_fixture
+    saved = await activate(client, f, await preview(client, f))
+    await add(client, f)
+    await tick(database, saved, worker=False)
+    async with database() as db, db.begin():
+        book = await db.scalar(select(ListAcquisitionBook))
+        old = book.progress["audio"]["search_id"]
+        search = await db.get(Operation, UUID(old))
+        search.payload = {
+            **search.payload,
+            "expires_at": (datetime.now(UTC) - timedelta(hours=1)).isoformat(),
+        }
+        if legacy:
+            book.state, book.message, book.next_check_at = "held", EXPIRED_RESULTS, None
+    await tick(database, saved, worker=False, force_books=True)
+    async with database() as db, db.begin():
+        book = await db.scalar(select(ListAcquisitionBook))
+        assert book.state == "wanted" and book.next_check_at
+        assert book.progress["audio"]["retry_reason"] == "expired"
+        assert not book.progress["audio"].get("search_id")
+        book.progress = {**book.progress, "audio": {**book.progress["audio"], "next_at": None}}
+    await tick(database, saved, worker=False, force_books=True)
+    async with database() as db:
+        book = await db.scalar(select(ListAcquisitionBook))
+        assert book.progress["audio"]["search_id"] != old
+
+
 @pytest.mark.parametrize("paused", [False, True])
 async def test_wanted_list_result_before_slow_source_with_no_quick_add(
     client, database, policy_fixture, paused

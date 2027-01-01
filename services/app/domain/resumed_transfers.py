@@ -105,6 +105,10 @@ async def probe(client, credentials, selection, attempt):
         )
 
 
+def monitoring(row):
+    return row.state == "held" or (row.state == "queued" and row.evidence.get("retry_at"))
+
+
 async def check(identifier):
     # Never hold request locks or a database connection over the network.
     factory = session_factory()
@@ -112,7 +116,7 @@ async def check(identifier):
         row = await db.get(DownloadRecovery, identifier)
         if (
             not row
-            or row.state != "held"
+            or not monitoring(row)
             or not eligible(row.reason)
             or row.evidence.get("reported")
         ):
@@ -142,7 +146,7 @@ async def check(identifier):
         row = await db.get(DownloadRecovery, identifier, with_for_update=True)
         if (
             not row
-            or row.state != "held"
+            or not monitoring(row)
             or not eligible(row.reason)
             or row.evidence.get("reported")
             or row.evidence.get("replacement_attempt_id")
@@ -428,7 +432,11 @@ async def scan():
                 select(DownloadRecovery)
                 .join(DownloadAttempt, DownloadAttempt.id == DownloadRecovery.attempt_id)
                 .where(
-                    DownloadRecovery.state == "held",
+                    (DownloadRecovery.state == "held")
+                    | (
+                        (DownloadRecovery.state == "queued")
+                        & DownloadRecovery.evidence["retry_at"].astext.is_not(None)
+                    ),
                     or_(
                         DownloadRecovery.reason.in_(ERRORS),
                         *(DownloadRecovery.reason.startswith(reason) for reason in STALLS),

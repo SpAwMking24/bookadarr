@@ -51,7 +51,7 @@ async def test_reconsider_numbered_series_prefix_without_new_transfer(
         kwargs.setdefault("title", "Coastal Detectives 04 - First Harbor")
         kwargs.setdefault("author", "Morgan, Alex")
         if case != "match":
-            kwargs["language"] = "fr"
+            kwargs["language"] = "en"
         epub(path, **kwargs)
 
     with monkeypatch.context() as old:
@@ -85,7 +85,7 @@ async def test_reconsider_numbered_series_prefix_without_new_transfer(
         intent_id = (await db.get(AcquisitionSelection, recovery.selection_id)).intent_id
         if case != "match":
             work_id = UUID(ready_route["plan"]["document"]["groups"][0]["work_id"])
-            (await db.get(Work, work_id)).language = "en"
+            (await db.get(Work, work_id)).language = "und"
     card = (await client.get(f"/api/requests/{intent_id}")).json()
     target = next(t for t in card["targets"] if t["slot"] == "ebook")
     assert target["review_message"] == (
@@ -124,6 +124,54 @@ async def test_reconsider_numbered_series_prefix_without_new_transfer(
             preview = f"{base}/preview/0?revision={review['snapshot']['revision']}"
             assert (await reviewer.get(preview)).content == source.read_bytes()
             assert (await client.get(preview)).status_code == 403
+            grouping = (await reviewer.get(base + "/grouping")).json()
+            selection = {
+                "work_id": str(work_id),
+                "group_key": grouping["content"]["groups"][0]["key"],
+                "reviewed_language": "en",
+            }
+            edition = {**selection, "grouping_revision": grouping["revision"]}
+            reply = await reviewer.post(base + "/editions", json=edition)
+            assert reply.status_code == 200, reply.text
+            version_id = reply.json()["version_id"]
+            repeat = await reviewer.post(base + "/editions", json=edition)
+            assert repeat.json()["version_id"] == version_id
+            settings = (await reviewer.get("/api/organization/settings")).json()
+            dest = review["download"]["destination_id"]
+            body = {
+                "inspection_revision": review["snapshot"]["revision"],
+                "grouping_revision": grouping["revision"],
+                "profile_revision": settings["revision"],
+                "include_covers": True,
+                "destinations": {"ebook": dest},
+                "selections": [
+                    {
+                        **selection,
+                        "version_id": version_id,
+                        "full_content": True,
+                        "contents_confirmed": False,
+                    }
+                ],
+            }
+            reply = await reviewer.post(base + "/plans", json=body)
+            assert reply.status_code == 201, reply.text
+            plan = reply.json()
+            repeat = await reviewer.post(base + "/plans", json=body)
+            assert repeat.json()["id"] == plan["id"], repeat.text
+            destinations = (await reviewer.get("/api/organization/destinations")).json()
+            destination = next(d for d in destinations if d["id"] == dest)
+            from tests.integration.test_import_execution import start
+
+            route = {"plan": plan, "plan_id": plan["id"], "destination": destination}
+            reply = await start(reviewer, route)
+            assert reply.status_code == 202, reply.text
+            assert (await start(reviewer, route)).json()["id"] == reply.json()["id"]
+            await get_queue().run_worker_async(
+                wait=False, concurrency=1, listen_notify=False, install_signal_handlers=False
+            )
+            async with database() as check:
+                entries = list(await check.scalars(select(ImportEntry)))
+                assert len(entries) == 1 and entries[0].state == "confirmed"
             return
         assert recovery.state == "reconsidered", recovery.evidence.get("recheck_reason")
         assert len(list(await db.scalars(select(DownloadAttempt)))) == 1

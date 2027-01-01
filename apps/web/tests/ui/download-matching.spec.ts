@@ -269,6 +269,11 @@ for (const scenario of [
       else if (path === "/api/organization/inspections/download/editions") {
         editions++;
         expect(route.request().postDataJSON().work_id).toBe("book");
+        if (scenario === "language") {
+          expect(route.request().postDataJSON().reviewed_language).toBe("fr");
+          if (editions === 1)
+            return route.fulfill({ status: 502, body: "Bad gateway" });
+        }
         data = { version_id: "version" };
       } else if (path === "/api/organization/inspections/download/plans") {
         plans++;
@@ -284,6 +289,8 @@ for (const scenario of [
           },
         ]);
         expect(body.destinations).toEqual({ [medium]: "destination" });
+        if (scenario === "language" && plans === 1)
+          return route.fulfill({ status: 502, body: "Bad gateway" });
         data = plan;
       } else if (path === "/api/organization/plans/plan") data = plan;
       else if (path === "/api/organization/plans/plan/imports") {
@@ -292,6 +299,8 @@ for (const scenario of [
             key: route.request().headers()["idempotency-key"],
             body: route.request().postDataJSON(),
           });
+          if (scenario === "language" && submissions.length === 1)
+            return route.fulfill({ status: 502, body: "Bad gateway" });
           if (scenario === "retry" && submissions.length === 1)
             return route.fulfill({
               status: 503,
@@ -416,10 +425,18 @@ for (const scenario of [
       expect(automaticRetries + editions + plans + submissions.length).toBe(0);
       await review.getByRole("checkbox").check();
       await accept.click();
+      await expect(
+        review.getByRole("button", { name: "Reconnecting…" }),
+      ).toBeDisabled();
       await expect(page.locator(".download-import-state")).toHaveText(
         "In library",
+        { timeout: 12000 },
       );
-      expect(submissions).toHaveLength(1);
+      expect(editions).toBe(2);
+      expect(plans).toBe(2);
+      expect(submissions).toHaveLength(2);
+      expect(submissions[0].key).toBeTruthy();
+      expect(submissions[1]).toEqual(submissions[0]);
       expect(errors).toEqual([]);
       return;
     }

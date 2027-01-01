@@ -212,53 +212,99 @@ export default function DownloadMatchReview({
         : destinations.length === 1
           ? destinations[0]
           : undefined);
+  const [recovering, setRecovering] = useState(false);
+  const activeReview = useRef(false);
+  useEffect(() => {
+    activeReview.current = true;
+    return () => {
+      activeReview.current = false;
+    };
+  }, []);
+  // Edition and plan writes reuse their frozen revisions. Import dispatch
+  // must also reuse its original idempotency key if the response was lost.
+  async function sendStep<T>(send: () => Promise<T>): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const response = await send();
+        setRecovering(false);
+        return response;
+      } catch (error) {
+        if (
+          !(error instanceof ApiError) ||
+          ![502, 504].includes(error.status)
+        ) {
+          setRecovering(false);
+          throw error;
+        }
+        if (attempt >= 2) {
+          setRecovering(false);
+          throw new ApiError(
+            "Bookadarr couldn’t confirm the import. Try again here when the server is available. You don’t need another download.",
+            error.status,
+          );
+        }
+        setRecovering(true);
+        await new Promise((resolve) =>
+          setTimeout(resolve, attempt ? 3000 : 1000),
+        );
+        if (!activeReview.current) throw error;
+      }
+    }
+  }
   const confirm = useMutation({
+    retry: false,
     mutationFn: async () => {
       if (!prepared.current) {
         if (!data || !group || !destination || blocked || !complete)
           throw new Error("Refresh the review before importing.");
         const version =
           (!languageOnly && candidate?.version_id) ||
+          (
+            await sendStep(async () =>
+              result(
+                await api.POST(
+                  "/api/organization/inspections/{inspection_id}/editions",
+                  {
+                    params: { path: { inspection_id: inspection.id } },
+                    body: {
+                      work_id: download.work_id,
+                      ...(languageOnly ? { reviewed_language: language } : {}),
+                      group_key: group.key,
+                      grouping_revision: data.grouping.revision,
+                    },
+                  },
+                ),
+              ),
+            )
+          ).version_id;
+        const plan = await sendStep(async () =>
           result(
             await api.POST(
-              "/api/organization/inspections/{inspection_id}/editions",
+              "/api/organization/inspections/{inspection_id}/plans",
               {
                 params: { path: { inspection_id: inspection.id } },
                 body: {
-                  work_id: download.work_id,
-                  ...(languageOnly ? { reviewed_language: language } : {}),
-                  group_key: group.key,
+                  inspection_revision: inspection.snapshot!.revision,
                   grouping_revision: data.grouping.revision,
+                  profile_revision: data.settings.revision,
+                  include_covers: true,
+                  destinations: { [download.medium]: destination.id },
+                  selections: [
+                    {
+                      group_key: group.key,
+                      work_id: download.work_id,
+                      version_id: version,
+                      full_content: true,
+                      ...(languageOnly ? { reviewed_language: language } : {}),
+                      contents_confirmed: false,
+                      ...(!languageOnly && match?.status === "matched"
+                        ? { match_revision: match.revision }
+                        : {}),
+                    },
+                  ],
                 },
               },
             ),
-          ).version_id;
-        const plan = result(
-          await api.POST(
-            "/api/organization/inspections/{inspection_id}/plans",
-            {
-              params: { path: { inspection_id: inspection.id } },
-              body: {
-                inspection_revision: inspection.snapshot!.revision,
-                grouping_revision: data.grouping.revision,
-                profile_revision: data.settings.revision,
-                include_covers: true,
-                destinations: { [download.medium]: destination.id },
-                selections: [
-                  {
-                    group_key: group.key,
-                    work_id: download.work_id,
-                    version_id: version,
-                    full_content: true,
-                    ...(languageOnly ? { reviewed_language: language } : {}),
-                    contents_confirmed: false,
-                    ...(!languageOnly && match?.status === "matched"
-                      ? { match_revision: match.revision }
-                      : {}),
-                  },
-                ],
-              },
-            },
           ),
         );
         prepared.current = {
@@ -268,17 +314,19 @@ export default function DownloadMatchReview({
         };
       }
       const frozen = prepared.current;
-      return result(
-        await api.POST("/api/organization/plans/{plan_id}/imports", {
-          params: {
-            path: { plan_id: frozen.plan.id },
-            header: { "idempotency-key": frozen.key },
-          },
-          body: {
-            plan_revision: frozen.plan.revision,
-            destinations: { [download.medium]: frozen.destination },
-          },
-        }),
+      return sendStep(async () =>
+        result(
+          await api.POST("/api/organization/plans/{plan_id}/imports", {
+            params: {
+              path: { plan_id: frozen.plan.id },
+              header: { "idempotency-key": frozen.key },
+            },
+            body: {
+              plan_revision: frozen.plan.revision,
+              destinations: { [download.medium]: frozen.destination },
+            },
+          }),
+        ),
       );
     },
     onSuccess: async () => {
@@ -518,13 +566,17 @@ export default function DownloadMatchReview({
                     disabled={!destination || !complete || confirm.isPending}
                     onClick={() => confirm.mutate()}
                   >
-                    {confirm.isPending
-                      ? "Adding to library…"
-                      : prepared.current
-                        ? "Retry import"
-                        : languageOnly
-                          ? "Confirm and import"
-                          : "Add to library"}
+                    {confirm.isPending && recovering
+                      ? "Reconnecting…"
+                      : confirm.isPending
+                        ? "Adding to library…"
+                        : prepared.current ||
+                            (confirm.error instanceof ApiError &&
+                              [502, 504].includes(confirm.error.status))
+                          ? "Retry import"
+                          : languageOnly
+                            ? "Confirm and import"
+                            : "Add to library"}
                   </button>
                   {replacement}
                 </div>

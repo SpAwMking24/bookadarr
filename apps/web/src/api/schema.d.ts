@@ -6284,6 +6284,8 @@ export interface components {
       status: string;
       /** Checked At */
       checked_at?: number | null;
+      /** Retry At */
+      retry_at?: number | null;
       /**
        * Updater Ready
        * @default false

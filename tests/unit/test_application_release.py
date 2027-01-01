@@ -27,6 +27,43 @@ def test_main_build_update(monkeypatch, settings, number, available):
     assert len(calls) == 2
 
 
+@pytest.mark.parametrize(
+    "code,headers,delay",
+    [
+        (403, {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "1900"}, 902),
+        (429, {"retry-after": "40"}, 42),
+        (403, {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "invalid"}, 60),
+    ],
+)
+def test_automatic_update_check_respects_github_reset(monkeypatch, settings, code, headers, delay):
+    settings.build_version = "1.1.4-dev.140+1a7952f8e4d7"
+    now = 1000
+    monkeypatch.setattr(release, "time", lambda: now)
+    monkeypatch.setattr(release, "monotonic", lambda: now)
+    calls = []
+
+    def get(url, **kwargs):
+        calls.append(url)
+        req = httpx.Request("GET", url)
+        if len(calls) == 1:
+            return httpx.Response(code, headers=headers, request=req)
+        run = dict(head_branch="main", event="push", conclusion="success", run_number=141)
+        return httpx.Response(200, json={"workflow_runs": [run]}, request=req)
+
+    monkeypatch.setattr(release.httpx, "get", get)
+    limited = release.application_release()
+    assert limited.status == "rate-limited" and not limited.update_available
+    assert limited.retry_at == now + delay
+    now += delay - 1
+    assert release.check_release(True) == limited
+    assert len(calls) == 1
+    now += 1
+    recovered = release.application_release()
+    assert recovered.update_available and recovered.latest_version == "Build 141"
+    assert recovered.retry_at is None and recovered.checked_at == now
+    assert len(calls) == 2
+
+
 def test_update_requires_helper_matching_target_and_single_request(monkeypatch, settings, tmp_path):
     settings.build_version = "1.1.4-dev.112+c57cf1622614"
     settings.release_repository = "SpAwMking24/bookadarr"

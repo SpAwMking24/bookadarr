@@ -5,6 +5,7 @@ import { api, result } from "../api/client";
 import type { components } from "../api/schema";
 import { Notice } from "../components";
 import { randomUUID } from "../randomUUID";
+import ExistingLibraryFiles, { occupiedFolder } from "./ExistingLibraryFiles";
 
 type Plan = components["schemas"]["FrozenPlanView"];
 type Medium = "ebook" | "audio";
@@ -244,15 +245,28 @@ export default function ImportExecution({
             const item = plan.document.plan.items.find(
               (item) => item.group_id === entry.group_id,
             );
+            const occupied =
+              entry.state === "held" && entry.message === occupiedFolder;
             return (
               <div className={`import-result is-${entry.state}`} key={entry.id}>
-                <strong>
-                  {compact ? "" : `${item?.title || "Book"} · `}
-                  {labels[entry.state] || entry.state}
-                </strong>
-                <p role="status">{entry.message}</p>
-                {entry.cover_export && (
-                  <p className="muted">{entry.cover_export.message}</p>
+                {occupied ? (
+                  <ExistingLibraryFiles
+                    item={item}
+                    destination={query.data?.destinations.find(
+                      (d) => d.id === entry.destination_id,
+                    )}
+                  />
+                ) : (
+                  <>
+                    <strong>
+                      {compact ? "" : `${item?.title || "Book"} · `}
+                      {labels[entry.state] || entry.state}
+                    </strong>
+                    <p role="status">{entry.message}</p>
+                    {entry.cover_export && (
+                      <p className="muted">{entry.cover_export.message}</p>
+                    )}
+                  </>
                 )}
                 {entry.state === "confirmed" && item && (
                   <Link to={`/books/${item.work_id}`}>View library book</Link>
@@ -269,7 +283,7 @@ export default function ImportExecution({
                   )}
                 {entry.can_retry && (
                   <button
-                    className="primary"
+                    className={occupied ? "secondary" : "primary"}
                     disabled={retry.isPending}
                     onClick={() =>
                       retry.mutate({ runId: run.id, entryId: entry.id })
@@ -294,10 +308,12 @@ export default function ImportExecution({
                         ? "Retry stopping import"
                         : "Stop pending import"}
                     </button>
-                    <p className="muted">
-                      Downloaded files and already published books are
-                      preserved.
-                    </p>
+                    {!occupied && (
+                      <p className="muted">
+                        Downloaded files and already published books are
+                        preserved.
+                      </p>
+                    )}
                   </div>
                 )}
                 {entry.state === "cancelled" && !compact && (

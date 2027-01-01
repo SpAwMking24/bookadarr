@@ -62,6 +62,7 @@ export default function DownloadAttention({
     /\b(prowlarr|qbittorrent|soulseek)\b/gi,
     "the download service",
   );
+  const occupied = message === "Destination exists and belongs to another item";
   const language = /different language/i.test(message) && !choice;
   return (
     <>
@@ -127,17 +128,23 @@ export default function DownloadAttention({
                         ? "This download needs your review"
                         : "What stopped the download?"}
                 </h3>
-                <p className="guide-message">{message}</p>
+                <p className="guide-message">
+                  {occupied
+                    ? "The library folder already exists. Bookadarr paused the import so it won’t overwrite any files."
+                    : message}
+                </p>
                 <div className="guide-next">
                   <strong>What to do next</strong>
                   <p>
-                    {choice
-                      ? next
-                      : review
-                        ? language
-                          ? "View the file contents and check the language. If it’s correct, confirm it before importing."
-                          : "Check the downloaded files against this book. You’ll see the available options before deciding."
-                        : next}
+                    {occupied
+                      ? "Compare the existing library files with the new download. The downloaded tracks are not a list of duplicates."
+                      : choice
+                        ? next
+                        : review
+                          ? language
+                            ? "View the file contents and check the language. If it’s correct, confirm it before importing."
+                            : "Check the downloaded files against this book. You’ll see the available options before deciding."
+                          : next}
                   </p>
                 </div>
                 <div className="guide-actions">

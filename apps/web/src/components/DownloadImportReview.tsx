@@ -149,7 +149,7 @@ export default function DownloadImportReview({
         <span className="muted">
           Download complete
           {media.length
-            ? ` · ${media.length} ${media.length === 1 ? "file" : "files"}`
+            ? ` · ${media.length} ${media.length === 1 ? "file" : media.every((file) => file.medium === "audio" && file.extension === "mp3") ? "MP3 tracks" : "files"}`
             : ""}
         </span>
         {needsDecision && readable.length === 1 && (

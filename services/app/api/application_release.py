@@ -2,6 +2,7 @@
 
 import re
 import threading
+from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
 from time import monotonic, time
@@ -16,7 +17,19 @@ from app.config import get_settings
 
 router = APIRouter()
 _lock = threading.Lock()
-_cache: dict[str, tuple[float, str | None, str]] = {}
+
+
+@dataclass(frozen=True)
+class ReleaseCheck:
+    checked_at: int
+    expires: float
+    manual_after: float
+    latest: str | None
+    status: str
+    retry_at: int | None
+
+
+_cache: dict[str, ReleaseCheck] = {}
 _BUILD = re.compile(r"\d+\.\d+\.\d+-dev\.(\d{1,10})\+[a-f0-9]{12}")
 _HEARTBEAT = Path("/run/bookadarr-updater")
 _REQUEST = Path("/tmp/bookadarr-update-request")
@@ -90,6 +103,25 @@ def latest_build(repository: str) -> tuple[str | None, str]:
     return f"Build {number}", "checked"
 
 
+def rate_limit_delay(response: httpx.Response) -> int | None:
+    """Observe GitHub's cooldown, without treating all permission errors as limits."""
+    if response.status_code not in (403, 429):
+        return None
+    headers = response.headers
+    exhausted = headers.get("x-ratelimit-remaining") == "0"
+    after = headers.get("retry-after", "")
+    if response.status_code == 403 and not exhausted and not after:
+        return None
+    reset = headers.get("x-ratelimit-reset", "")
+    if after.isascii() and after.isdigit() and len(after) <= 9:
+        return max(1, int(after)) + 2
+    if exhausted and reset.isascii() and reset.isdigit() and len(reset) <= 10:
+        delta = int(reset) - int(time())
+        if 0 < delta <= 86400:
+            return delta + 2
+    return 60
+
+
 _history: dict[str, tuple[float, str, list["ApplicationReleaseNote"]]] = {}
 _NOTES_LIMIT = 16_000
 _HISTORY_LIMIT = 20
@@ -110,6 +142,7 @@ class ApplicationRelease(BaseModel):
     update_available: bool
     status: str
     checked_at: int | None = None
+    retry_at: int | None = None
     updater_ready: bool = False
     install_status: str = "idle"
 
@@ -134,15 +167,17 @@ def check_release(refresh: bool) -> ApplicationRelease:
     build = _BUILD.fullmatch(installed)
     key = repository + (":main" if build else ":stable")
     checked_at = None
+    retry_at = None
     if repository:
         with _lock:
             cached = _cache.get(key)
             if (
                 cached is None
-                or cached[0] <= monotonic()
-                or (refresh and cached[0] - monotonic() <= 3570)
+                or cached.expires <= monotonic()
+                or (refresh and cached.manual_after <= monotonic())
             ):
                 status = "unavailable"
+                cooldown = None
                 try:
                     if build:
                         latest, status = latest_build(repository)
@@ -166,12 +201,24 @@ def check_release(refresh: bool) -> ApplicationRelease:
                             ):
                                 latest = tag
                                 status = "checked"
+                except httpx.HTTPStatusError as exc:
+                    cooldown = rate_limit_delay(exc.response)
+                    if cooldown:
+                        status = "rate-limited"
                 except (httpx.HTTPError, ValueError, AttributeError):
                     pass
-                _cache[key] = (monotonic() + 3600, latest, status)
-            else:
-                _, latest, status = cached
-            checked_at = int(time() - (monotonic() + 3600 - _cache[key][0]))
+                stamp, now = int(time()), monotonic()
+                delay = cooldown or (120 if status == "unavailable" else 3600)
+                cached = _cache[key] = ReleaseCheck(
+                    checked_at=stamp,
+                    expires=now + delay,
+                    manual_after=now + (cooldown or 30),
+                    latest=latest,
+                    status=status,
+                    retry_at=stamp + delay if status in {"rate-limited", "unavailable"} else None,
+                )
+            latest, status = cached.latest, cached.status
+            checked_at, retry_at = cached.checked_at, cached.retry_at
     current = stable_version(installed)
     newer = stable_version(latest) if latest else None
     available = bool(current and newer and newer > current)
@@ -193,6 +240,7 @@ def check_release(refresh: bool) -> ApplicationRelease:
         release_url=url,
         update_available=available,
         checked_at=checked_at,
+        retry_at=retry_at,
         updater_ready=ready,
         install_status=state,
         status=status,

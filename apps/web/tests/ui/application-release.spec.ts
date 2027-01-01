@@ -3,6 +3,64 @@ import { expect, test } from "../fixtures";
 // Keep the offline worker from intercepting the mocked release endpoints.
 test.use({ serviceWorkers: "block" });
 
+test("GitHub cooldown retries automatically without installing", async ({
+  page,
+}) => {
+  let reads = 0;
+  let writes = 0;
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/auth/me")
+      return route.fulfill({
+        json: {
+          user: {
+            id: "admin",
+            role: "admin",
+            permissions: [],
+            display_name: "Admin",
+            onboarding_status: "complete",
+          },
+          csrf_token: "test",
+        },
+      });
+    if (path === "/api/setup/onboarding")
+      return route.fulfill({ json: { status: "completed" } });
+    if (path === "/api/application/release") {
+      const limited = ++reads === 1;
+      return route.fulfill({
+        json: {
+          installed_version: "1.1.4-dev.140+1a7952f8e4d7",
+          updater_ready: true,
+          install_status: "idle",
+          status: limited ? "rate-limited" : "checked",
+          retry_at: limited ? Math.floor(Date.now() / 1000) + 4 : null,
+          latest_version: limited ? null : "Build 141",
+          update_available: !limited,
+        },
+      });
+    }
+    if (
+      path.startsWith("/api/application/") &&
+      route.request().method() !== "GET"
+    )
+      writes++;
+    return route.fulfill({ json: [] });
+  });
+  await page.goto("/settings#updates");
+  const feedback = page.locator(".update-result");
+  await expect(feedback).toContainText(
+    "GitHub has temporarily paused update checks",
+  );
+  await expect(feedback).toContainText("Bookadarr will check again at");
+  await expect(
+    page.getByRole("button", { name: "Retry scheduled" }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Install Build 141" }),
+  ).toBeVisible({ timeout: 12000 });
+  expect(writes).toBe(0);
+});
+
 test("main builds: manual check and confirmed admin update", async ({
   page,
 }) => {

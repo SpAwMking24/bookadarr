@@ -199,8 +199,14 @@ function useRelease() {
     queryKey: ["application-release"],
     queryFn: async () => result(await api.GET("/api/application/release")),
     staleTime: 60 * 60 * 1000,
-    refetchInterval: (q) =>
-      q.state.data?.install_status === "pending" ? 8000 : 60 * 60 * 1000,
+    refetchInterval: (q) => {
+      const release = q.state.data;
+      if (release?.install_status === "pending") return 8000;
+      if (q.state.status === "error") return 120000;
+      if (release?.retry_at)
+        return Math.max(5000, release.retry_at * 1000 - Date.now() + 1000);
+      return 60 * 60 * 1000;
+    },
     retry: false,
   });
 }
@@ -311,7 +317,7 @@ function UpdateLog({
 
 export function Updates({ admin }: { admin: boolean }) {
   const client = useQueryClient();
-  const { data, isError, isFetching, refetch } = useRelease();
+  const { data, isError, isFetching, refetch, dataUpdatedAt } = useRelease();
   const [confirm, setConfirm] = useState<string | null>(null);
   const [notes, setNotes] = useState(false);
   const [requested, setRequested] = useState<string | null>(null);
@@ -366,7 +372,12 @@ export function Updates({ admin }: { admin: boolean }) {
   const target = data.update_available && data.latest_version;
   const numbered = data.installed_version.includes("-dev.");
   const busy = check.isPending || check.isPaused;
-  const failed = isError || check.isError || data.status === "unavailable";
+  const limited = data.status === "rate-limited";
+  const failed =
+    isError ||
+    (check.isError && check.submittedAt >= dataUpdatedAt) ||
+    limited ||
+    data.status === "unavailable";
   const installTarget =
     admin && numbered && data.updater_ready && !failed && !busy && !pending
       ? target
@@ -394,15 +405,17 @@ export function Updates({ admin }: { admin: boolean }) {
       ? "Waiting for a connection…"
       : busy
         ? "Checking for updates…"
-        : failed
-          ? "Couldn’t check for updates"
-          : target
-            ? releaseLabel(target) + " is available"
-            : check.isSuccess &&
-                data.status === "checked" &&
-                footerStatus(data) === "Up to date"
-              ? "You’re up to date"
-              : footerStatus(data);
+        : limited
+          ? "GitHub has temporarily paused update checks"
+          : failed
+            ? "Couldn’t check for updates"
+            : target
+              ? releaseLabel(target) + " is available"
+              : check.isSuccess &&
+                  data.status === "checked" &&
+                  footerStatus(data) === "Up to date"
+                ? "You’re up to date"
+                : footerStatus(data);
   return (
     <div className="software-updates">
       <div>
@@ -433,16 +446,25 @@ export function Updates({ admin }: { admin: boolean }) {
           )}
           <div>
             <strong>{statusText}</strong>
-            {feedback && !busy && (
+            {!pending && !busy && failed && data.retry_at ? (
               <p>
-                {failed
-                  ? "Check your connection and try again in a moment."
-                  : recent
-                    ? "Showing the latest result. Bookadarr checks at most once every 30 seconds."
-                    : data.status === "checked"
-                      ? "Check complete."
-                      : "No update information is available."}
+                Bookadarr will check again at{" "}
+                {new Date(data.retry_at * 1000).toLocaleTimeString()} while the
+                site is open. No action needed.
               </p>
+            ) : (
+              feedback &&
+              !busy && (
+                <p>
+                  {failed
+                    ? "Bookadarr couldn’t get the latest version. Try again shortly."
+                    : recent
+                      ? "Showing the latest result. Bookadarr checks at most once every 30 seconds."
+                      : data.status === "checked"
+                        ? "Check complete."
+                        : "No update information is available."}
+                </p>
+              )
             )}
           </div>
         </div>
@@ -486,7 +508,7 @@ export function Updates({ admin }: { admin: boolean }) {
         <div className="update-actions">
           <button
             className={installTarget ? "primary" : undefined}
-            disabled={isFetching || busy || install.isPending}
+            disabled={limited || isFetching || busy || install.isPending}
             onClick={() => {
               if (installTarget) {
                 setConfirm(installTarget);
@@ -502,9 +524,11 @@ export function Updates({ admin }: { admin: boolean }) {
                 ? `Install ${installTarget}`
                 : busy
                   ? "Checking…"
-                  : failed
-                    ? "Try again"
-                    : "Check now"}
+                  : limited
+                    ? "Retry scheduled"
+                    : failed
+                      ? "Try again"
+                      : "Check now"}
           </button>
           <button className="secondary" onClick={() => setNotes(true)}>
             Release notes

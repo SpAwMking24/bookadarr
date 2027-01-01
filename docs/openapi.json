@@ -19730,6 +19730,17 @@
             ],
             "title": "Checked At"
           },
+          "retry_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry At"
+          },
           "updater_ready": {
             "type": "boolean",
             "title": "Updater Ready",

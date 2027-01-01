@@ -4,6 +4,7 @@ import { buildSampleEpub } from "./sampleEpub";
 test.use({ serviceWorkers: "block" });
 
 for (const scenario of [
+  "occupied",
   "identified",
   "language",
   "untagged",
@@ -32,13 +33,19 @@ for (const scenario of [
     const title =
       "The Anxious Generation: How the Great Rewiring of Childhood is Causing an Epidemic of Mental Illness";
     const series = scenario.startsWith("series-");
-    const files =
-      scenario === "untagged"
+    const occupied = scenario === "occupied";
+    const files = occupied
+      ? Array.from(
+          { length: 65 },
+          (_, i) => String(i + 1).padStart(3, "0") + ".mp3",
+        )
+      : scenario === "untagged"
         ? ["01.mp3", "02.mp3"]
         : series
           ? ["Modern Childhood, Book 2.m4b"]
           : ["The Anxious Generation.epub"];
-    const medium = scenario === "untagged" || series ? "audio" : "ebook";
+    const medium =
+      scenario === "untagged" || series || occupied ? "audio" : "ebook";
     const group = {
       key: "group",
       medium,
@@ -61,6 +68,7 @@ for (const scenario of [
     };
     const destination = {
       id: "destination",
+      library_id: "library",
       medium,
       enabled: true,
       publication_available: true,
@@ -84,7 +92,7 @@ for (const scenario of [
               title,
               medium,
               state: "ready",
-              folder: "Jonathan Haidt/The Anxious Generation",
+              folder: "audiobooks/Jonathan Haidt/The Anxious Generation",
               files: [],
             },
           ],
@@ -105,7 +113,34 @@ for (const scenario of [
           csrf_token: "test",
         };
       else if (path === "/api/setup/onboarding") data = { status: "completed" };
-      else if (path === "/api/requests")
+      else if (path === "/api/library/assets" && occupied) {
+        const asset = {
+          id: "existing",
+          match_status: "needs-review",
+          match_revision: "revision",
+          state: "present",
+          work_ids: ["book"],
+          title,
+          medium,
+          library_id: "library",
+          read_issues: ["narrators"],
+          files: [
+            {
+              path: "/media/books/Jonathan Haidt/The Anxious Generation/Existing.m4b",
+            },
+          ],
+        };
+        data = {
+          items: [
+            asset,
+            {
+              ...asset,
+              id: "different",
+              files: [{ path: "/media/books/Other/Unrelated.m4b" }],
+            },
+          ],
+        };
+      } else if (path === "/api/requests")
         data = {
           items:
             scenario === "language"
@@ -156,7 +191,7 @@ for (const scenario of [
           id: "download",
           state: "ready",
           relative_path: "The Anxious Generation",
-          plan_id: imported ? "plan" : null,
+          plan_id: imported || occupied ? "plan" : null,
           snapshot: {
             revision: "inspection-revision",
             files: files.map((path) => ({
@@ -316,10 +351,13 @@ for (const scenario of [
               {
                 id: "entry",
                 group_id: "group",
-                state: "confirmed",
-                message: "Available in your library",
-                can_retry: false,
-                can_cancel: false,
+                destination_id: "destination",
+                state: occupied ? "held" : "confirmed",
+                message: occupied
+                  ? "Destination exists and belongs to another item"
+                  : "Available in your library",
+                can_retry: occupied,
+                can_cancel: occupied,
               },
             ],
           },
@@ -354,6 +392,24 @@ for (const scenario of [
       await preview.getByRole("button", { name: "Back to review" }).click();
       await expect(guide).toContainText("Step 2 of 3");
     } else await page.goto("/organization/inspections?inspection=download");
+    if (occupied) {
+      await expect(
+        page.getByText("Download complete · 65 MP3 tracks"),
+      ).toBeVisible();
+      const result = page.getByRole("region", { name: "Import result" });
+      await expect(result).toContainText("Existing.m4b");
+      await expect(result).not.toContainText("Unrelated.m4b");
+      await expect(result).not.toContainText("belongs to another item");
+      await result
+        .getByRole("button", { name: "Review existing copy" })
+        .click();
+      await expect(
+        result.getByRole("button", { name: "Confirm match" }),
+      ).toBeVisible();
+      expect(automaticRetries + editions + plans + submissions.length).toBe(0);
+      expect(errors).toEqual([]);
+      return;
+    }
     if (scenario === "automatic") {
       await expect(page.locator(".download-import-state")).toHaveText(
         "In library",

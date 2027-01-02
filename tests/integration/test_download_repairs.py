@@ -82,6 +82,57 @@ async def state(database, identifier):
         return attempt, row
 
 
+@pytest.mark.parametrize("field", ["category", "save_path"])
+async def test_changed_defaults_observe_original_through_inspection(
+    client, database, selected, submitted, downloader, field
+):
+    await change(database, selected)
+    async with database() as db, db.begin():
+        selection = await db.get(AcquisitionSelection, UUID(selected["id"]))
+        frozen = selection.frozen
+        connection = await db.get(Integration, selection.downloader_id)
+        connection.config = {
+            **connection.config,
+            field: "new" if field == "category" else "/downloads/new",
+        }
+    await downloads.run(submitted)
+    attempt, row = await state(database, submitted)
+    assert attempt.state == "downloading" and not row, attempt.message
+    detail = (await client.get(f"/api/acquisition/downloads/{submitted}")).json()
+    assert not detail["can_repair"] and not detail["can_recheck"]
+    observed = downloader.states[0]
+    observed.completed, observed.progress, observed.state = True, 1, "uploading"
+    for file in observed.files:
+        file.complete = True
+    await downloads.run(submitted)
+    attempt, _ = await state(database, submitted)
+    assert attempt.state == "complete" and attempt.inspection_id, attempt.message
+    assert downloader.calls.count("submit") == 1
+    async with database() as db:
+        assert (await db.get(AcquisitionSelection, attempt.selection_id)).frozen == frozen
+
+
+async def test_unmapped_route_retries_without_submission_then_requests_folder_help(
+    client, database, selected, submitted, downloader
+):
+    from app.domain.download_repairs import ROUTE_HELP, ROUTE_WAIT
+
+    async with database() as db, db.begin():
+        selection = await db.get(AcquisitionSelection, UUID(selected["id"]))
+        connection = await db.get(Integration, selection.downloader_id)
+        connection.config = {**connection.config, "save_path": "/unmapped/new"}
+    for n in range(4):
+        await downloads.run(submitted)
+        attempt, row = await state(database, submitted)
+        assert attempt.state == "held" and not row
+        assert attempt.message == (ROUTE_WAIT if n < 3 else ROUTE_HELP)
+        request = (await client.get(f"/api/requests/{selection.intent_id}")).json()
+        target = next(t for t in request["targets"] if t["attempt_id"] == str(submitted))
+        assert not target["can_repair"] and not target["can_recheck"]
+        assert target["needs_review"] == (n == 3)
+    assert downloader.calls.count("submit") == 1
+
+
 @pytest.mark.parametrize("kind", ["downloader", "source", "backend"])
 async def test_reviewed_generations_resume_same_transfer_and_preserve_frozen_selection(
     client, database, selected, submitted, downloader, kind

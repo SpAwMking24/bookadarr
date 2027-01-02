@@ -815,7 +815,7 @@ test("downloads show one status column and a bar only while transferring", async
   await expect(table).not.toContainText("Wanted");
   await expect(
     table.getByRole("button", { name: "Manual selection · Audiobook" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   const automatic = table.getByRole("rowgroup", { name: "Shock Wave request" });
   await expect(automatic.getByText("Queued", { exact: true })).toBeVisible();
   await expect(automatic).toContainText("Timed out · Retry in");

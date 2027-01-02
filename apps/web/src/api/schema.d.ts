@@ -4183,6 +4183,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/organization/inspections/{inspection_id}/decline-audio": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Decline Audio
+     * @description Reject only the reviewed recording, not the request or a shared transfer.
+     */
+    post: operations["decline_audio_api_organization_inspections__inspection_id__decline_audio_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/organization/inspections/{inspection_id}/retry": {
     parameters: {
       query?: never;
@@ -8068,6 +8088,20 @@ export interface components {
       download_started: boolean;
       /** Download Message */
       download_message?: string | null;
+    };
+    /** DeclineAudioInput */
+    DeclineAudioInput: {
+      /**
+       * Attempt Id
+       * Format: uuid
+       */
+      attempt_id: string;
+      /** Inspection Revision */
+      inspection_revision: string;
+      /** Grouping Revision */
+      grouping_revision: string;
+      /** Reviewed Language */
+      reviewed_language: string;
     };
     /** DefaultsView */
     DefaultsView: {
@@ -24231,6 +24265,39 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["InspectionView"];
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  decline_audio_api_organization_inspections__inspection_id__decline_audio_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        inspection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DeclineAudioInput"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {

@@ -162,12 +162,40 @@ def observe(health, state, policy, now, *, fast=False):
             return health, "Downloader reported " + state.state
     else:
         health.pop("error_since", None)
-    if current is None or current != health.get("progress") or getattr(state, "download_speed", 0):
+    # A client can report traffic indefinitely without gaining a usable piece.
+    # Conversely, valid progress may be too small to move its rounded percentage.
+    left = getattr(state, "amount_left", None)
+    moved = (
+        current is None
+        or current != health.get("progress")
+        or (left is not None and left != health.get("amount_left", left))
+        or (health.get("transfer") and health["transfer"] != getattr(state, "external_id", None))
+    )
+    if moved:
         health["progress_since"] = now.isoformat()
         # A peer can supply pieces even when no complete copy is connected.
         health.pop("zero_seeders_since", None)
     health["progress"] = current
+    health["amount_left"] = left
+    health["transfer"] = getattr(state, "external_id", None)
     health.setdefault("progress_since", now.isoformat())
+    health.pop("stalled", None)
+    if (
+        not failure
+        and current is not None
+        and (
+            (left == 0 and current > 0)
+            or getattr(state, "reported_complete", False)
+            or (current >= 1 and left is None)
+        )
+    ):
+        return {}, None
+    if (
+        current is not None
+        and not failure
+        and now - datetime.fromisoformat(health["progress_since"]) >= timedelta(minutes=30)
+    ):
+        health["stalled"] = True
     if getattr(state, "seeders", None) == 0:
         health.setdefault("zero_seeders_since", now.isoformat())
     else:
@@ -336,6 +364,43 @@ async def failed(
         operation = await db.get(Operation, attempt.operation_id)
         operation.status, operation.message = "held", attempt.message
     return rows
+
+
+async def decline_audio(db, attempt, selection, actor_id, review):
+    """Keep the request and its requirements, but never offer this copy again."""
+    from app.db.models import AutomaticImport
+
+    reason = "Inspected release rejected: audio language declined"
+    message = "Queued to search for another audiobook."
+    (row,) = await failed(
+        db, attempt, reason, actor_id=actor_id, resume_review=True, recovery_message=message
+    )
+    if row.evidence.get("retry_at"):
+        # An older rejection was reopened for review. Its block may have been
+        # automatic; protect this explicit decision and resume the same job.
+        await release_blocklist.add(db, selection, reason, actor_id, automatic=False)
+        row.job_id = await enqueue(db, KIND, recovery_id=str(row.id))
+    row.message = message
+    row.evidence = {
+        **{k: v for k, v in row.evidence.items() if k != "retry_at"},
+        "declined_audio": review,
+        "reported": True,
+        "cleanup": "leave",
+        "saved_exhausted": True,
+    }
+    receipt = await db.scalar(
+        select(AutomaticImport).where(AutomaticImport.attempt_id == attempt.id)
+    )
+    if receipt:
+        receipt.evidence = {**receipt.evidence, "release_rejection": True}
+        receipt.message = reason
+
+
+def keep_searching(row, root):
+    return bool(row.evidence.get("declined_audio")) or (
+        not row.evidence.get("reported")
+        and not (root.frozen.get("automatic_selection") or {}).get("chosen_by_user")
+    )
 
 
 async def peer_refused(db, attempt, reason, source_id):
@@ -522,8 +587,7 @@ async def run(identifier):
                                 and not replacement.payload.get("download_id")
                             )
                         )
-                        and not row.evidence.get("reported")
-                        and not (root.frozen.get("automatic_selection") or {}).get("chosen_by_user")
+                        and keep_searching(row, root)
                     ):
                         wait_for_copy(row, replacement.message)
                         return
@@ -599,8 +663,7 @@ async def run(identifier):
             if (
                 error.status_code == 409
                 and error.detail == automatic_selection.EXPIRED_RESULTS
-                and not row.evidence.get("reported")
-                and not (root.frozen.get("automatic_selection") or {}).get("chosen_by_user")
+                and keep_searching(row, root)
             ):
                 wait_for_copy(row, str(error.detail))
                 return

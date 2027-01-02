@@ -817,6 +817,57 @@ async def newest(database):
         )
 
 
+@pytest.mark.parametrize("mode", ["approved", "pending", "withdrawn", "paused"])
+async def test_unstarted_saved_request_schedules_once_only_when_allowed(
+    client, database, authorized, catalog, mode
+):
+    from app.db.models import AcquisitionTarget
+
+    await defaults(client, authorized)
+    response = await client.post(
+        "/api/requests",
+        json={
+            "work_id": str(catalog["work"]),
+            "specification": {"mode": "audio", "language": "en"},
+        },
+        headers={"Idempotency-Key": "saved-wanted-request"},
+    )
+    assert response.status_code == 202, response.text
+    identifier = response.json()["request"]["id"]
+    async with database() as db, db.begin():
+        reason = await db.scalar(
+            select(AcquisitionReason).where(AcquisitionReason.intent_id == UUID(identifier))
+        )
+        if mode == "pending":
+            reason.approval_status = "pending"
+        elif mode == "withdrawn":
+            reason.active = False
+        elif mode == "paused":
+            target = await db.scalar(
+                select(AcquisitionTarget).where(AcquisitionTarget.intent_id == UUID(identifier))
+            )
+            target.state = "paused"
+    await quick_add.schedule_retries()
+    await quick_add.schedule_retries()
+    async with database() as db:
+        found = list(
+            await db.scalars(
+                select(Operation).where(
+                    Operation.kind == quick_add.KIND,
+                    Operation.payload["intent_id"].astext == identifier,
+                )
+            )
+        )
+        if mode != "approved":
+            assert not found
+            return
+        assert len(found) == 1 and found[0].job_id
+        assert set(found[0].payload["slots"]) == {"audio"}
+        assert found[0].payload["command"]["specification"]["language"] == "en"
+        search = await db.get(Operation, UUID(found[0].payload["search_id"]))
+        assert search.payload["command"]["request_id"] == identifier
+
+
 async def test_no_match_continues_after_retry_limit(client, database, authorized, catalog):
     await defaults(client, authorized)
     identifier = UUID((await add(client, catalog["work"])).json()["id"])

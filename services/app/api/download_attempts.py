@@ -173,12 +173,17 @@ async def view(db, user, row, selection):
         and row.state not in {"complete", "cancelled"}
         and (not row.lease_until or row.lease_until <= datetime.now(UTC))
     )
-    needs_review = repairable and not await configuration_current(
-        db,
-        selection,
-        committed=True,
-        configuration=await repairs.accepted_configuration(db, selection),
-        require_enabled=False,
+    route_changed = repairable and await repairs.changed_route(db, row, selection)
+    needs_review = (
+        repairable
+        and not route_changed
+        and not await configuration_current(
+            db,
+            selection,
+            committed=True,
+            configuration=await repairs.accepted_configuration(db, selection),
+            require_enabled=False,
+        )
     )
     members = []
     memberships = {
@@ -283,6 +288,7 @@ async def view(db, user, row, selection):
         external_may_exist=row.external_may_exist,
         can_cancel=not row.external_may_exist and row.state != "cancelled",
         can_recheck=not recoveries
+        and not route_changed
         and row.state != "cancelled"
         and not repairing
         and (not row.lease_until or row.lease_until <= datetime.now(UTC))

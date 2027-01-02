@@ -90,6 +90,40 @@ async def test_language_only_known_edition_preserves_download_for_preview(
         response = await reviewer.get(preview, headers={"Range": "bytes=0-0"})
         assert response.status_code == 206
         assert len(response.content) == 1
+        grouping = (await reviewer.get(base + "/grouping")).json()
+        decision = {
+            "attempt_id": review["download"]["attempt_id"],
+            "inspection_revision": review["snapshot"]["revision"],
+            "grouping_revision": grouping["revision"],
+            "reviewed_language": "fr",
+        }
+        url = base + "/decline-audio"
+        assert (await client.post(url, json=decision)).status_code == 403
+        assert (
+            await reviewer.post(url, json={**decision, "reviewed_language": "en"})
+        ).status_code == 409
+        stale = {**decision, "inspection_revision": "0" * 64}
+        assert (await reviewer.post(url, json=stale)).status_code == 409
+        if medium != "audio":
+            assert (await reviewer.post(url, json=decision)).status_code == 409
+            return
+        from app.db.models import ReleaseBlock
+
+        result = await reviewer.post(url, json=decision)
+        assert result.status_code == 204, result.text
+        assert (await reviewer.post(url, json=decision)).status_code == 204
+        async with database() as check:
+            recovery = (await check.scalars(select(DownloadRecovery))).one()
+            assert recovery.state == "queued" and recovery.job_id
+            assert recovery.evidence["declined_audio"] == decision
+            assert download_recovery.keep_searching(recovery, selection)
+            block = (await check.scalars(select(ReleaseBlock))).one()
+            assert block.active and block.medium == "audio" and not block.automatic
+            assert not await check.scalar(select(ImportEntry.id))
+        card = (await reviewer.get(f"/api/requests/{selection.intent_id}")).json()
+        queued = card["targets"][0]
+        assert not queued["needs_review"] and queued["selection_status"] == "waiting", queued
+        assert (await reviewer.get(base)).status_code == 409
 
 
 @pytest.mark.parametrize("case", ["review", "changed", "wrong"])

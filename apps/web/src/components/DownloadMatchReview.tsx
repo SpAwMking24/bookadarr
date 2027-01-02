@@ -6,6 +6,8 @@ import type { components } from "../api/schema";
 import { Loading, Notice } from "../components";
 import { Link } from "react-router-dom";
 import { randomUUID } from "../randomUUID";
+import DownloadPreview from "./DownloadPreview";
+import AudioImportProgress from "./AudioImportProgress";
 
 type Inspection = components["schemas"]["InspectionView"];
 type Plan = components["schemas"]["FrozenPlanView"];
@@ -54,6 +56,8 @@ export default function DownloadMatchReview({
     key: string;
   } | null>(null);
   const context = useQuery({
+    refetchOnWindowFocus: !guide?.audioLanguage,
+    refetchOnReconnect: !guide?.audioLanguage,
     retry: (attempt, error) =>
       attempt < 1 && error instanceof ApiError && error.status === 409,
     queryKey: [
@@ -215,6 +219,53 @@ export default function DownloadMatchReview({
           ? destinations[0]
           : undefined);
   const [recovering, setRecovering] = useState(false);
+  const inlineAudio =
+    guide?.audioLanguage &&
+    download.medium === "audio" &&
+    languageOnly &&
+    !blocked;
+  const audioIndex =
+    inlineAudio && group
+      ? (inspection.snapshot?.files.findIndex(
+          (file) =>
+            file.state === "inspected" &&
+            file.medium === "audio" &&
+            !download.ignored_paths?.includes(file.path) &&
+            group.files.some(
+              (item) => item.role === "media" && item.path === file.path,
+            ),
+        ) ?? -1)
+      : -1;
+  useEffect(() => {
+    if (!inlineAudio || audioIndex >= 0) return;
+    const timer = window.setInterval(() => {
+      void cache.invalidateQueries({ queryKey: ["inspection", inspection.id] });
+      void cache.invalidateQueries({
+        queryKey: ["download-review-context", inspection.id],
+      });
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, [inlineAudio, audioIndex, inspection.id, cache]);
+  const decline = useMutation({
+    mutationFn: async () =>
+      result(
+        await api.POST(
+          "/api/organization/inspections/{inspection_id}/decline-audio",
+          {
+            params: { path: { inspection_id: inspection.id } },
+            body: {
+              attempt_id: download.attempt_id,
+              inspection_revision: inspection.snapshot!.revision,
+              grouping_revision: data!.grouping.revision,
+              reviewed_language: language!,
+            },
+          },
+        ),
+      ),
+    onSuccess: () => {
+      void cache.invalidateQueries({ queryKey: ["requests"] });
+    },
+  });
   const activeReview = useRef(false);
   useEffect(() => {
     activeReview.current = true;
@@ -257,7 +308,13 @@ export default function DownloadMatchReview({
     retry: false,
     mutationFn: async () => {
       if (!prepared.current) {
-        if (!data || !group || !destination || blocked || !complete)
+        if (
+          !data ||
+          !group ||
+          !destination ||
+          blocked ||
+          (!inlineAudio && !complete)
+        )
           throw new Error("Refresh the review before importing.");
         const version =
           (!languageOnly && candidate?.version_id) ||
@@ -332,12 +389,98 @@ export default function DownloadMatchReview({
       );
     },
     onSuccess: async () => {
+      if (inlineAudio) {
+        void cache.invalidateQueries({ queryKey: ["requests"] });
+        return;
+      }
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["inspection", inspection.id] }),
         cache.invalidateQueries({ queryKey: ["requests"] }),
       ]);
     },
   });
+  if (guide?.audioLanguage && context.isPending)
+    return <p role="status">Loading audio…</p>;
+  if (inlineAudio && inspection.snapshot && group) {
+    if (
+      confirm.isPending ||
+      confirm.isSuccess ||
+      decline.isPending ||
+      decline.isSuccess
+    )
+      return (
+        <AudioImportProgress
+          run={confirm.data}
+          declined={decline.isSuccess}
+          declining={decline.isPending}
+          finish={guide.finish!}
+        />
+      );
+    const snapshot = inspection.snapshot;
+    const index = audioIndex;
+    if (index < 0)
+      return (
+        <p role="status">Waiting for audio. Bookadarr will check again.</p>
+      );
+    return (
+      <section
+        className="audio-language-review"
+        aria-label="Check audio language"
+      >
+        <h3>Is this the language you want?</h3>
+        <p className="muted">
+          File: {languageName(language)} · Catalogue:{" "}
+          {languageName(download.catalog_language)}
+        </p>
+        <DownloadPreview
+          key={index}
+          audio
+          url={`/api/organization/inspections/${inspection.id}/preview/${index}?revision=${snapshot.revision}`}
+          path={snapshot.files[index].path}
+          close={guide.finish!}
+          inlineActions={
+            <>
+              {needsDestination && (
+                <label>
+                  Library folder
+                  <select
+                    value={destinationId}
+                    onChange={(event) => setDestinationId(event.target.value)}
+                  >
+                    <option value="">Choose a library folder</option>
+                    {destinations.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.backend_path}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {!needsDestination && !destination && (
+                <p>
+                  Check the audiobook folder in{" "}
+                  <Link to="/settings#naming">Library settings</Link>.
+                </p>
+              )}
+              <div className="audio-review-actions">
+                <button
+                  className="primary"
+                  disabled={!destination}
+                  onClick={() => confirm.mutate()}
+                >
+                  {prepared.current ? "Retry import" : "Confirm"}
+                </button>
+                {!prepared.current && (
+                  <button onClick={() => decline.mutate()}>Decline</button>
+                )}
+              </div>
+            </>
+          }
+        />
+        <Notice error={confirm.error || decline.error} />
+      </section>
+    );
+  }
   return (
     <section className="download-attention" aria-label="Download next step">
       {context.isPending ? (

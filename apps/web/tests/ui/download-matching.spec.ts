@@ -11,6 +11,7 @@ for (const scenario of [
   "identified",
   "language",
   "language-audio",
+  "language-decline",
   "language-unavailable",
   "untagged",
   "ambiguous",
@@ -30,6 +31,7 @@ for (const scenario of [
     const languageReview = scenario.startsWith("language");
     const audioPreview = languageReview && scenario !== "language";
     let previewReads = 0;
+    let progressReads = 0;
     let checking = scenario === "folder-check";
     let automaticRetries = 0;
     let plans = 0;
@@ -50,7 +52,7 @@ for (const scenario of [
           { length: 65 },
           (_, i) => String(i + 1).padStart(3, "0") + ".mp3",
         )
-      : scenario === "untagged"
+      : scenario === "untagged" || scenario === "language-decline"
         ? ["01.mp3", "02.mp3"]
         : series
           ? ["Modern Childhood, Book 2.m4b"]
@@ -118,6 +120,32 @@ for (const scenario of [
     };
     await page.route("**/api/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
+      if (audioPreview && route.request().method() === "POST")
+        writes.push(path);
+      if (path.endsWith("/decline-audio")) {
+        expect(route.request().postDataJSON()).toEqual({
+          attempt_id: "attempt",
+          inspection_revision: "inspection-revision",
+          grouping_revision: "grouping-revision",
+          reviewed_language: "fr",
+        });
+        return route.fulfill({ status: 204 });
+      }
+      if (path === "/api/organization/imports/run") {
+        progressReads++;
+        const done = progressReads > 1;
+        return route.fulfill({
+          json: {
+            id: "run",
+            entries: [
+              {
+                state: done ? "confirmed" : "publishing",
+                message: done ? "Available" : "Importing 46%",
+              },
+            ],
+          },
+        });
+      }
       if (existing && route.request().method() === "POST") {
         writes.push(path);
         if (path === "/api/library/assets/existing/match") {
@@ -185,7 +213,7 @@ for (const scenario of [
       } else if (path === "/api/requests")
         data = {
           items:
-            languageReview || existing
+            (languageReview || existing) && !(audioPreview && imported)
               ? [
                   {
                     id: "review",
@@ -220,8 +248,10 @@ for (const scenario of [
                     ],
                   },
                 ]
-              : [{ targets: [{ inspection_id: "next-download" }] }],
-          total: 1,
+              : audioPreview && imported
+                ? []
+                : [{ targets: [{ inspection_id: "next-download" }] }],
+          total: audioPreview && imported ? 0 : 1,
         };
       else if (path === "/api/requests/counts") data = { active: 1, review: 1 };
       else if (path === "/api/acquisition/profiles") data = [];
@@ -285,6 +315,23 @@ for (const scenario of [
         };
       else if (path.endsWith("/preview/0")) {
         if (audioPreview) {
+          if (route.request().headers().range !== "bytes=0-0") {
+            // A short, silent PCM fixture. Only an explicit Play can request it.
+            const wav = Buffer.alloc(16044, 128);
+            wav.write("RIFF", 0);
+            wav.writeUInt32LE(wav.length - 8, 4);
+            wav.write("WAVEfmt ", 8);
+            wav.writeUInt32LE(16, 16);
+            wav.writeUInt16LE(1, 20);
+            wav.writeUInt16LE(1, 22);
+            wav.writeUInt32LE(8000, 24);
+            wav.writeUInt32LE(8000, 28);
+            wav.writeUInt16LE(1, 32);
+            wav.writeUInt16LE(8, 34);
+            wav.write("data", 36);
+            wav.writeUInt32LE(16000, 40);
+            return route.fulfill({ contentType: "audio/wav", body: wav });
+          }
           expect(route.request().headers().range).toBe("bytes=0-0");
           previewReads++;
           if (scenario === "language-unavailable" && previewReads === 1)
@@ -390,7 +437,7 @@ for (const scenario of [
             version_id: "version",
             full_content: true,
             contents_confirmed: false,
-            ...(scenario === "language" ? { reviewed_language: "fr" } : {}),
+            ...(languageReview ? { reviewed_language: "fr" } : {}),
           },
         ]);
         expect(body.destinations).toEqual({ [medium]: "destination" });
@@ -412,6 +459,15 @@ for (const scenario of [
               json: { detail: "Library temporarily unavailable" },
             });
           imported = true;
+          if (audioPreview)
+            return route.fulfill({
+              status: 202,
+              json: {
+                id: "run",
+                plan_id: "plan",
+                entries: [{ state: "queued", message: "Queued" }],
+              },
+            });
         }
         data = [
           {
@@ -481,9 +537,13 @@ for (const scenario of [
         .getByRole("button", { name: "Check language", exact: true })
         .click();
       const guide = page.getByRole("dialog", { name: "Needs attention" });
-      await expect(guide).toContainText("Step 1 of 3");
       await expect(guide).toContainText(
-        "View the file contents and check the language",
+        audioPreview ? "Step 1 of 2" : "Step 1 of 3",
+      );
+      await expect(guide).toContainText(
+        audioPreview
+          ? "Listen to the recording"
+          : "View the file contents and check the language",
       );
       await expect(guide).not.toContainText("title and author");
       await guide
@@ -491,27 +551,59 @@ for (const scenario of [
         .click();
       const preview = page.getByRole("dialog", { name: "File preview" });
       if (audioPreview) {
-        await expect(preview).toContainText("The Anxious Generation.m4b");
+        await expect(preview).toHaveCount(0);
+        await expect(guide).toContainText(files[0]);
+        await expect(guide).toContainText("Step 2 of 2");
+        await expect(guide.getByRole("checkbox")).toHaveCount(0);
+        await expect(
+          guide.getByRole("button", { name: /Back|Find another|View file/ }),
+        ).toHaveCount(0);
         if (scenario === "language-unavailable") {
-          await expect(preview).toContainText("try again automatically");
-          await expect(preview.locator("audio")).toHaveCount(0);
+          await expect(guide).toContainText("try again automatically");
+          await expect(guide.locator("audio")).toHaveCount(0);
           await expect(
-            preview.getByRole("button", { name: /Try preview|Find another/ }),
+            guide.getByRole("button", { name: /Confirm|Decline|Play/ }),
           ).toHaveCount(0);
         }
-        const player = preview.locator("audio[controls]");
-        await expect(player).toBeVisible();
+        const play = guide.getByRole("button", { name: "Play", exact: true });
+        await expect(play).toBeVisible();
+        const player = guide.locator("audio[controls]");
         expect(
           await player.evaluate(
             (el: HTMLAudioElement) =>
               el.paused && !el.autoplay && el.preload === "none",
           ),
         ).toBe(true);
-        await preview.getByRole("button", { name: "Back to review" }).click();
-        await expect(
-          guide.getByRole("button", { name: "The language is correct" }),
-        ).toBeVisible();
+        await play.click();
+        await expect(player).toBeVisible();
+        await expect(page.getByRole("dialog")).toHaveCount(1);
+        expect(
+          await guide.evaluate((el) => el.scrollWidth <= el.clientWidth),
+        ).toBe(true);
         expect(writes).toEqual([]);
+        if (scenario === "language-decline") {
+          await guide
+            .getByRole("button", { name: "Decline", exact: true })
+            .click();
+          await expect(guide).toContainText(
+            "Queued to search for another audiobook",
+          );
+          expect(writes).toEqual([
+            "/api/organization/inspections/download/decline-audio",
+          ]);
+        } else {
+          await guide
+            .getByRole("button", { name: "Confirm", exact: true })
+            .click();
+          await expect(guide).toContainText("Importing · 46%");
+          await expect(guide.locator("audio")).toHaveCount(0);
+          await expect(guide).toContainText("Imported · 100%");
+          expect(editions).toBe(1);
+          expect(plans).toBe(1);
+          expect(submissions).toHaveLength(1);
+        }
+        await expect(guide).toHaveCount(0);
+        await expect(page).toHaveURL(/\/requests/);
         expect(errors).toEqual([]);
         return;
       }

@@ -573,7 +573,7 @@ def transfer_stage(selection, state):
     )
 
 
-async def finish_observation(db, attempt, selection, state):
+async def finish_observation(db, attempt, selection, state, *, observed_config=None):
     from app.domain import download_recovery
 
     config = await download_recovery.configuration(db)
@@ -686,7 +686,9 @@ async def finish_observation(db, attempt, selection, state):
         )
         (await db.get(Operation, attempt.operation_id)).message = attempt.message
         return True
-    await authority(db, selection, wanted=True, dispatch_consent=False)
+    await authority(
+        db, selection, wanted=True, dispatch_consent=False, configuration=observed_config
+    )
     await create_inspection(db, attempt, selection, user)
     return True
 
@@ -839,6 +841,7 @@ def transfer_client(kind, endpoint, credentials):
 async def run(identifier, *, held_only=False):
     """Persist the irreversible boundary before add; all subsequent runs only find."""
     token = uuid4()
+    from app.domain import download_repairs
     from app.domain.download_repairs import finish as finish_repair
     from app.domain.download_repairs import latest, require_repair_actor
 
@@ -866,16 +869,44 @@ async def run(identifier, *, held_only=False):
         ):
             return
         repair_id = repair.id if repair else None
+        drift = not repair and await download_repairs.changed_route(db, attempt, selection)
+        observed_config = (
+            await download_repairs.observation_config(db, attempt, selection) if drift else None
+        )
         try:
             if repair:
                 await require_repair_actor(db, repair)
+            if drift and not observed_config:
+                raise HTTPException(409, download_repairs.ROUTE_WAIT)
             downloader, content = await authority(
                 db,
                 selection,
                 wanted=not attempt.external_may_exist,
-                configuration=repair.configuration if repair else None,
+                configuration=repair.configuration if repair else observed_config,
             )
         except (HTTPException, AdapterError) as error:
+            attempt.recovery_observation = None
+            if (
+                drift
+                and isinstance(error, HTTPException)
+                and error.detail
+                in {
+                    download_repairs.ROUTE_WAIT,
+                    "Saved acquisition settings changed; review the download route",
+                }
+            ):
+                receipt = attempt.receipt or {}
+                checks = receipt.get("route_checks", 0) + 1
+                attempt.receipt = {**receipt, "route_checks": checks}
+                await record(
+                    db,
+                    attempt,
+                    "held",
+                    download_repairs.ROUTE_WAIT if checks < 4 else download_repairs.ROUTE_HELP,
+                    poll=checks < 4,
+                )
+                # The regular held-transfer scan continues after the fast retries.
+                return
             if isinstance(error, ExistingCopy) and not attempt.external_may_exist and not repair:
                 await _cancel_pending(
                     db, await db.get(User, attempt.owner_id), attempt, error.detail
@@ -1010,7 +1041,7 @@ async def run(identifier, *, held_only=False):
                 from app.domain import download_race
 
                 winner, observed = await download_race.poll(
-                    client, attempt, selection, observed, token, launch=not repair_id
+                    client, attempt, selection, observed, token, launch=not repair_id and not drift
                 )
             if observed and frozen.get("selected_paths"):
                 if kind != "qbittorrent":
@@ -1055,7 +1086,7 @@ async def run(identifier, *, held_only=False):
                     db,
                     current,
                     wanted=False,
-                    configuration=repair.configuration if repair else None,
+                    configuration=repair.configuration if repair else observed_config,
                 )
                 if repair and observed:
                     await finish_repair(
@@ -1066,8 +1097,16 @@ async def run(identifier, *, held_only=False):
                         "no download was added",
                     )
                 if winner is not None:
-                    await download_race.elect(db, attempt, current, winner)
-                needs_import = await finish_observation(db, attempt, current, observed)
+                    await download_race.elect(
+                        db, attempt, current, winner, observed_config=observed_config
+                    )
+                if observed and (attempt.receipt or {}).get("route_checks"):
+                    attempt.receipt = {
+                        k: v for k, v in attempt.receipt.items() if k != "route_checks"
+                    }
+                needs_import = await finish_observation(
+                    db, attempt, current, observed, observed_config=observed_config
+                )
                 if attempt.state == "complete":
                     # Capacity is last in the lock order, after request evaluation
                     # and continuation authority have acquired their domain locks.

@@ -27,6 +27,77 @@ from app.importing.naming import fingerprint
 from app.importing.storage import import_sources
 from app.jobs.queue import enqueue
 
+ROUTE_WAIT = "Checking the original download folder again."
+ROUTE_HELP = (
+    "The original download path mapping is unavailable. Check the download client’s folders."
+)
+OBSERVABLE_CLIENTS = {"qbittorrent", "transmission", "deluge", "sabnzbd", "nzbget"}
+
+
+async def changed_route(db, attempt, selection):
+    """A new default is not a credential repair, nor a reason to submit again."""
+    if (
+        not attempt.external_may_exist
+        or attempt.state in {"complete", "cancelled"}
+        or selection.state != "committed"
+        or attempt.inspection_id
+    ):
+        return False
+    client = await db.get(Integration, selection.downloader_id)
+    if (
+        not client
+        or client.kind not in OBSERVABLE_CLIENTS
+        or fingerprint({"url": client.base_url.rstrip("/")}) != attempt.endpoint_key
+    ):
+        return False
+    frozen = selection.frozen
+    if not frozen.get("mapping") or "category" not in frozen.get("downloader", {}):
+        return False
+    route = frozen.get("route_mapping", frozen["mapping"])
+    if client.config.get("category") != frozen["downloader"]["category"] or client.config.get(
+        "save_path"
+    ) != route.get("download_path"):
+        return True
+    if attempt.state != "held":
+        return False
+    try:
+        return mapped_path(client, client.config["save_path"], await import_sources(db)) != route
+    except (HTTPException, KeyError):
+        return True
+
+
+async def observation_config(db, attempt, selection):
+    """Use a tested client only to find the original transfer, with its saved path and category."""
+    client = await db.get(Integration, selection.downloader_id)
+    frozen = selection.frozen
+    if (
+        not client
+        or not client.enabled
+        or client.deleted_at
+        or client.status != "connected"
+        or client.kind not in OBSERVABLE_CLIENTS
+        or fingerprint({"url": client.base_url.rstrip("/")}) != attempt.endpoint_key
+        or str(client.id) != frozen["downloader"]["id"]
+        or frozen.get("selected_paths")
+    ):
+        return None
+    try:
+        sources = await import_sources(db)
+        current = mapped_path(client, client.config["save_path"], sources)
+        original = mapped_path(client, frozen["downloader"]["save_path"], sources)
+    except (HTTPException, KeyError):
+        return None
+    if original != frozen["mapping"] or current["source_key"] != original["source_key"]:
+        return None
+    # Both the current route probe and the original file mapping must pass
+    # configuration_current. Never persist a new path on the selection.
+    previous = await accepted_configuration(db, selection) or {}
+    return {
+        **previous,
+        "downloader": {**frozen["downloader"], "generation": client.credential_generation},
+        "route_mapping": current,
+    }
+
 
 async def latest(db, attempt_id, state=None):
     query = select(DownloadRepair).where(DownloadRepair.attempt_id == attempt_id)

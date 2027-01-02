@@ -55,6 +55,13 @@ class FileEditionInput(StrictModel):
     grouping_revision: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
+class DeclineAudioInput(StrictModel):
+    attempt_id: UUID
+    inspection_revision: str = Field(pattern=r"^[a-f0-9]{64}$")
+    grouping_revision: str = Field(pattern=r"^[a-f0-9]{64}$")
+    reviewed_language: str = Field(min_length=1, max_length=20)
+
+
 class FileEditionView(BaseModel):
     work_id: UUID
     version_id: UUID
@@ -390,6 +397,78 @@ async def preview_download(
     return StreamingResponse(
         chunks(), status_code=206 if partial else 200, media_type=mime, headers=headers
     )
+
+
+@router.post("/inspections/{inspection_id}/decline-audio", status_code=204)
+async def decline_audio(inspection_id: UUID, body: DeclineAudioInput, admin: Admin, db: Database):
+    """Reject only the reviewed recording, not the request or a shared transfer."""
+    from app.db.models import AcquisitionTarget, DownloadRecovery
+    from app.domain import download_recovery, download_reviews
+    from app.domain.download_attempts import locked
+    from app.domain.download_memberships import for_attempt
+    from app.domain.recovery_approvals import require_current
+    from app.importing.grouping import current_grouping
+    from app.importing.linked_download import inspection_match, reviewed_language_matches
+    from app.importing.match_evidence import group_evidence
+
+    if get_settings().recovery_mode:
+        raise HTTPException(409, "Download changes are paused for recovery")
+    await assert_admin(db, admin.id)
+    await transaction_lock(db, f"inspection-plan:{inspection_id}")
+    row = await db.get(DownloadInspection, inspection_id)
+    if not row or row.owner_id != admin.id:
+        raise HTTPException(404, "Inspection not found")
+    stale = HTTPException(409, "This audio review has changed. Reopen the current request.")
+    if (
+        row.state != "ready"
+        or not row.snapshot
+        or row.snapshot["revision"] != body.inspection_revision
+    ):
+        raise stale
+    attempt, selection = await locked(db, body.attempt_id)
+    if not attempt or attempt.inspection_id != row.id:
+        raise stale
+    previous = await db.scalar(
+        select(DownloadRecovery).where(DownloadRecovery.selection_id == selection.id)
+    )
+    # A lost response must not enqueue a second search.
+    if previous and previous.evidence.get("declined_audio") == body.model_dump(mode="json"):
+        return
+    await download_reviews.validate_inspection(db, row.id)
+    await require_current(db, "operation", row.operation_id)
+    await require_current(db, "selection", selection.id)
+    await download_reviews.requester_authority(db, selection)
+    target = await db.get(AcquisitionTarget, selection.target_id)
+    if (
+        attempt.state != "complete"
+        or len(await for_attempt(db, attempt.id)) != 1
+        or selection.state != "committed"
+        or selection.frozen["requirements"]["medium"] != "audio"
+        or target.state != "wanted"
+        or target.reservation_id != selection.reservation_id
+        or (previous and (previous.state != "reconsidered" or previous.evidence.get("reported")))
+        or await db.scalar(
+            select(FrozenImportPlan.id).where(FrozenImportPlan.inspection_id == row.id)
+        )
+    ):
+        raise stale
+    revision, grouping = await current_grouping(db, row)
+    if revision != body.grouping_revision or len(grouping.groups) != 1:
+        raise stale
+    group = grouping.groups[0]
+    match = await inspection_match(db, row, group)
+    if (
+        group.medium != "audio"
+        or not match
+        or not reviewed_language_matches(
+            match, group_evidence(row.snapshot, group), body.reviewed_language
+        )
+    ):
+        raise stale
+    await download_recovery.decline_audio(
+        db, attempt, selection, admin.id, body.model_dump(mode="json")
+    )
+    await db.commit()
 
 
 @router.post("/inspections/{inspection_id}/retry", response_model=InspectionView, status_code=202)

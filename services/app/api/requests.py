@@ -779,6 +779,9 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
     target.download_speed = optional_metric(observation.get("download_speed"))
     target.eta_seconds = optional_metric(observation.get("eta_seconds"), maximum=8640000)
     target.client_state = observation.get("state")
+    if attempt.state == "downloading" and (attempt.recovery_observation or {}).get("stalled"):
+        target.client_state = "stalledDL"
+        target.eta_seconds = None
     if (
         attempt.state == "held"
         and target.state != "satisfied"
@@ -944,6 +947,28 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
         and (not attempt.lease_until or attempt.lease_until <= now)
         and (not attempt.next_check_at or attempt.next_check_at <= now)
     )
+    if (
+        not recovering
+        and not repair
+        and attempt.external_may_exist
+        and attempt.state not in {"complete", "cancelled"}
+    ):
+        from app.domain import download_repairs
+
+        selection = await db.get(AcquisitionSelection, attempt.selection_id)
+        if selection and await download_repairs.changed_route(db, attempt, selection):
+            target.can_recheck = target.can_repair = False
+            if attempt.state == "held" and target.state == "wanted":
+                help_needed = attempt.message == download_repairs.ROUTE_HELP
+                target.needs_review = help_needed
+                target.next_action = "none"
+                target.selection_status = "held" if help_needed else "waiting"
+                target.message = target.attempt_message = (
+                    download_repairs.ROUTE_HELP if help_needed else download_repairs.ROUTE_WAIT
+                )
+                target.review_message = target.message if help_needed else None
+                target.retry_at = None if help_needed else attempt.next_check_at
+            return
     target.can_repair = not recovering and await _can_repair(db, user, attempt, repair, now)
     if attempt.state != "complete":
         return
@@ -1242,7 +1267,7 @@ async def view(db, user, intent, *, related=None):
                 )
             elif target.state == "wanted":
                 target.next_action = "search"
-                target.message = "Saved to wanted; choose a source release to continue"
+                target.message = "Queued for automatic search."
                 selection = await db.scalar(
                     select(AcquisitionSelection)
                     .join(
@@ -1835,7 +1860,10 @@ async def _queue_members(user, db, *, newest=False):
             AcquisitionSelection.state == "committed", *filters, wanted_target=True
         )
 
-    downloading = current(DownloadAttempt.state == "downloading", client_state.not_in(stopped))
+    no_progress = DownloadAttempt.recovery_observation["stalled"].as_boolean().is_(True)
+    downloading = current(
+        DownloadAttempt.state == "downloading", client_state.not_in(stopped), ~no_progress
+    )
     monitored_stall = exists(
         select(DownloadRecovery.id)
         .join(AcquisitionSelection, AcquisitionSelection.id == DownloadRecovery.selection_id)
@@ -1848,7 +1876,10 @@ async def _queue_members(user, db, *, newest=False):
         )
     )
     stalled = or_(
-        current(DownloadAttempt.state == "downloading", client_state.in_(stopped)), monitored_stall
+        current(
+            DownloadAttempt.state == "downloading", or_(client_state.in_(stopped), no_progress)
+        ),
+        monitored_stall,
     )
     importing = current(
         DownloadAttempt.state == "complete",

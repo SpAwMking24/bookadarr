@@ -72,6 +72,62 @@ async def failed_source(client, database, source, monkeypatch):
         }
 
 
+async def test_last_fraction_stalls_despite_reported_speed_then_replaces_once(
+    client, database, source, monkeypatch
+):
+    monkeypatch.setattr(get_settings(), "download_dispatch_enabled", True)
+    operation = await start(client, source)
+    await automatic_selection.run(UUID(operation["id"]))
+    async with database() as db:
+        selection_id = UUID(
+            (await db.get(Operation, UUID(operation["id"]))).payload["selection_id"]
+        )
+        intent_id = (await db.get(AcquisitionSelection, selection_id)).intent_id
+    response = await client.post(
+        "/api/acquisition/downloads",
+        json={"selection_id": str(selection_id)},
+        headers={"Idempotency-Key": "near-complete-observation"},
+    )
+    identifier = UUID(response.json()["id"])
+    mock = Client(database, source["descriptor"].model_dump(mode="json"))
+    monkeypatch.setattr(download_attempts, "QbitClient", lambda *args: mock)
+    await download_attempts.run(identifier)
+    item = mock.states[0]
+    item.progress, item.amount_left, item.download_speed, item.seeders = 0.9992, 800, 123, 3
+    await download_attempts.run(identifier)
+
+    async def age(hours):
+        async with database() as db, db.begin():
+            attempt = await db.get(DownloadAttempt, identifier)
+            attempt.recovery_observation = {
+                **attempt.recovery_observation,
+                "progress_since": (datetime.now(UTC) - timedelta(hours=hours)).isoformat(),
+            }
+        await download_attempts.run(identifier)
+
+    await age(1)
+    counts = (await client.get("/api/requests/counts")).json()
+    assert counts["stalled"] == 1 and not counts["downloading"]
+    detail = (await client.get(f"/api/requests/{intent_id}")).json()
+    assert any(t["client_state"] == "stalledDL" for t in detail["targets"])
+    item.amount_left -= 1
+    await download_attempts.run(identifier)
+    counts = (await client.get("/api/requests/counts")).json()
+    assert not counts["stalled"] and counts["downloading"] == 1
+    async with database() as db, db.begin():
+        db.add(
+            DownloadRecoverySettings(id=1, configuration={"sources": {"mam": {"stall_hours": 24}}})
+        )
+    await age(48)
+    await download_attempts.run(identifier)
+    async with database() as db:
+        recovery = (await db.scalars(select(DownloadRecovery))).one()
+        assert recovery.reason == "No progress for 24 hours" and recovery.job_id
+        assert recovery.evidence["cleanup"] == "leave" and recovery.state == "queued"
+        assert (await db.get(DownloadAttempt, identifier)).external_may_exist
+    assert mock.calls.count("submit") == 1
+
+
 async def test_held_stall_observed_then_recovered_without_resubmission(
     client, database, failed_source
 ):

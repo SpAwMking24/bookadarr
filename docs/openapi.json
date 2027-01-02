@@ -13659,6 +13659,53 @@
         }
       }
     },
+    "/api/organization/inspections/{inspection_id}/decline-audio": {
+      "post": {
+        "tags": [
+          "organization"
+        ],
+        "summary": "Decline Audio",
+        "description": "Reject only the reviewed recording, not the request or a shared transfer.",
+        "operationId": "decline_audio_api_organization_inspections__inspection_id__decline_audio_post",
+        "parameters": [
+          {
+            "name": "inspection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Inspection Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclineAudioInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/organization/inspections/{inspection_id}/retry": {
       "post": {
         "tags": [
@@ -24505,6 +24552,40 @@
           "download_started"
         ],
         "title": "DecisionView"
+      },
+      "DeclineAudioInput": {
+        "properties": {
+          "attempt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Attempt Id"
+          },
+          "inspection_revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Inspection Revision"
+          },
+          "grouping_revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Grouping Revision"
+          },
+          "reviewed_language": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Reviewed Language"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "attempt_id",
+          "inspection_revision",
+          "grouping_revision",
+          "reviewed_language"
+        ],
+        "title": "DeclineAudioInput"
       },
       "DefaultsView": {
         "properties": {

@@ -185,7 +185,7 @@ export default function Wanted({
       </h2>
       <p className="muted">
         {autoDownload
-          ? "Track the media you want and skip copies already in your library. Save a request, then choose a source to acquire missing media."
+          ? "Bookadarr checks your library first, then searches automatically for missing formats."
           : "Ask for a book without starting the download. Someone with approval access can accept it into the library, or decline it."}
       </p>
       {version ? (

@@ -1,7 +1,8 @@
 import { ContextLink } from "../components/NavigationContinuity";
 import ContentSkeleton from "../components/ContentSkeleton";
 import RetryCountdown from "../components/RetryCountdown";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useContext, useEffect, useRef, useState } from "react";
+import { ReviewGuide } from "../components/ReviewGuide";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
@@ -91,12 +92,6 @@ type RowAction = {
   danger?: boolean;
   onSelect?: () => void;
 };
-
-function requester(request: Request) {
-  if (request.reasons.some((reason) => reason.label === "Your request"))
-    return "You";
-  return request.owner_name || "Requested";
-}
 
 function shortDate(value?: string | null) {
   if (!value) return "";
@@ -270,6 +265,12 @@ export default function ActivityRequests({
 }) {
   const cache = useQueryClient();
   const [selectedGroup, setGroup] = useState<QueueGroup>();
+  // The row can leave Needs attention while its import is still running.
+  const [audioReview, setAudioReview] = useState<{
+    target: Target;
+    title: string;
+    reason: string;
+  } | null>(null);
   const activeBoard = ["open", "attention", "downloading"].includes(status);
   const board = activeBoard ? "open" : status;
   const group =
@@ -487,6 +488,23 @@ export default function ActivityRequests({
   });
   return (
     <section className="requests-board" aria-label="Requests">
+      {audioReview && admin && (
+        <DownloadAttention
+          active
+          hideTrigger
+          audioLanguage
+          title={audioReview.title}
+          reason={audioReview.reason}
+          next=""
+          onClose={() => {
+            setAudioReview(null);
+            void refresh();
+          }}
+          review={
+            <RequestReview target={audioReview.target} onSettled={refresh} />
+          }
+        />
+      )}
       {status === "open" && (countFor("active") > 0 || group) && (
         <div
           role="group"
@@ -660,6 +678,7 @@ export default function ActivityRequests({
               )}
               {cards.map(({ request, targets, shown }) => (
                 <RequestCard
+                  onAudioReview={setAudioReview}
                   shown={shown}
                   targets={targets}
                   key={request.id}
@@ -848,14 +867,9 @@ function targetPlan(
     request.can_open_book &&
     !(target.attempt_state === "held" && target.client_state === "stalledDL") &&
     !automaticStatus(request, target) &&
+    rowState(request, target, admin) === "Needs attention" &&
     (target.next_action === "search" ||
-      (target.state === "paused" &&
-        /choose a release yourself/i.test(target.message)) ||
-      (admin &&
-        requester(request) === "You" &&
-        request.approval_status === "approved" &&
-        target.state === "wanted" &&
-        !downloading(target)))
+      /choose a release yourself/i.test(target.message))
   ) {
     choice = "search";
     primary = {
@@ -995,6 +1009,7 @@ function RequestReview({
   onSettled: () => Promise<unknown>;
 }) {
   const claimKey = useRef(randomUUID());
+  const guide = useContext(ReviewGuide);
   const [inspectionId, setInspectionId] = useState(target.inspection_id || "");
   const claim = useMutation({
     mutationFn: async () =>
@@ -1033,6 +1048,8 @@ function RequestReview({
   const inspection = useQuery({
     queryKey: ["inspection", inspectionId],
     enabled: !!inspectionId,
+    refetchOnWindowFocus: !guide?.audioLanguage,
+    refetchOnReconnect: !guide?.audioLanguage,
     queryFn: async () =>
       result(
         await api.GET("/api/organization/inspections/{inspection_id}", {
@@ -1076,9 +1093,12 @@ function RequestReview({
           </button>
         </>
       )}
-      {(claim.isPending || (inspectionId && inspection.isPending)) && (
-        <Loading />
-      )}
+      {(claim.isPending || (inspectionId && inspection.isPending)) &&
+        (guide?.audioLanguage ? (
+          <p role="status">Loading audio…</p>
+        ) : (
+          <Loading />
+        ))}
       {claim.isSuccess && !inspectionId && (
         <p role="status">Bookadarr is checking these files again.</p>
       )}
@@ -1091,6 +1111,7 @@ function RequestReview({
 
 /** "Not this book": block the release and search for a replacement with the same requirements. */
 function RequestCard({
+  onAudioReview,
   request,
   targets,
   shown,
@@ -1102,6 +1123,11 @@ function RequestCard({
   onTransfer,
   refresh,
 }: {
+  onAudioReview: (review: {
+    target: Target;
+    title: string;
+    reason: string;
+  }) => void;
   request: Request;
   targets: Target[];
   shown: Target[];
@@ -1149,13 +1175,28 @@ function RequestCard({
       {targets.map((target) => {
         const index = shown.indexOf(target);
         const isExpanded = expanded === target.slot;
+        const openReview = () => {
+          if (
+            target.slot === "audio" &&
+            plan.reviewable &&
+            !target.review_asset_id &&
+            attention &&
+            /different language/i.test(attention.reason)
+          ) {
+            onAudioReview({
+              target,
+              title: request.work_title + " · Audiobook",
+              reason: attention.reason,
+            });
+          } else setGuided(target.slot);
+        };
         const plan = targetPlan(
           request,
           target,
           canManage,
           admin,
           onTransfer,
-          () => setGuided(target.slot),
+          openReview,
         );
         const more = [
           ...plan.more,
@@ -1243,7 +1284,7 @@ function RequestCard({
                       {state === "Needs attention" ? (
                         <button
                           className="guide-book-title"
-                          onClick={() => setGuided(target.slot)}
+                          onClick={openReview}
                         >
                           {request.work_title}
                         </button>
@@ -1324,7 +1365,7 @@ function RequestCard({
                       next={attention.next}
                       key={target.attempt_id || target.slot}
                       active={guided === target.slot}
-                      onOpen={() => setGuided(target.slot)}
+                      onOpen={openReview}
                       onClose={() => setGuided(null)}
                       review={
                         admin && target.review_asset_id ? (

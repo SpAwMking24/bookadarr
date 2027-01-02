@@ -99,6 +99,17 @@ export default function DownloadImportReview({
   const fileLanguage = download.file_conflicts?.includes(
     "The files use a different language",
   );
+  if (needsDecision && guide?.audioLanguage && download.medium === "audio") {
+    return (
+      <DownloadMatchReview
+        key={inspection.snapshot?.revision}
+        inspection={inspection}
+        previewBlocked={false}
+        retry={() => retry.mutate()}
+        retrying={retry.isPending}
+      />
+    );
+  }
   const previewIndex =
     preview ??
     (needsDecision && guide?.previewRequested && readable.length === 1

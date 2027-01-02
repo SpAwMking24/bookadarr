@@ -253,7 +253,7 @@ async def poll(client, attempt, selection, primary, token, *, launch):
     return None, best
 
 
-async def elect(db, attempt, selection, index):
+async def elect(db, attempt, selection, index, *, observed_config=None):
     if len(await download_memberships.for_attempt(db, attempt.id)) != 1:
         raise HTTPException(409, "Shared downloads cannot change copies")
     options = selection.frozen["race_options"]
@@ -276,7 +276,7 @@ async def elect(db, attempt, selection, index):
     selection.frozen = winner["frozen"]
     selection.command = winner["command"]
     await db.flush()
-    await downloads.authority(db, selection, wanted=False)
+    await downloads.authority(db, selection, wanted=False, configuration=observed_config)
     db.add(
         AuditEvent(
             actor_id=attempt.owner_id,

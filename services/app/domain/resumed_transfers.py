@@ -286,9 +286,14 @@ async def check(identifier):
             or "release:" + block.release_key not in keys
         ):
             return
+        remaining = getattr(observed, "amount_left", None)
+        last_remaining = (attempt.observation or {}).get("amount_left")
         if (
             row.reason.startswith(STALLS)
             and not observed.completed
+            and not (
+                remaining is not None and last_remaining is not None and remaining < last_remaining
+            )
             and (
                 getattr(observed, "progress", 0)
                 <= ((attempt.observation or {}).get("progress") or 0)

@@ -117,6 +117,22 @@ def test_progress_without_complete_peers_does_not_trigger_replacement():
     assert observe(health, item, policy, now + timedelta(minutes=32))[1]
 
 
+def test_near_complete_download_needs_real_progress_not_traffic():
+    now = datetime.now(UTC)
+    item = state(download_speed=120, amount_left=800, external_id="first")
+    item.seeders, item.progress = 4, 0.9992
+    policy = RecoveryPolicy()
+    initial, _ = observe(None, item, policy, now)
+    idle, reason = observe(initial, item, policy, now + timedelta(minutes=30))
+    assert idle["stalled"] and not reason
+    assert observe(idle, item, policy, now + timedelta(days=2))[1] == "No progress for 24 hours"
+    item.amount_left = 799
+    moved, reason = observe(idle, item, policy, now + timedelta(days=2))
+    assert not moved.get("stalled") and not reason
+    item.amount_left = 0
+    assert observe(idle, item, policy, now + timedelta(days=2)) == ({}, None)
+
+
 def test_progress_and_seed_recovery_reset_independent_clocks():
     now = datetime.now(UTC)
     item = state()

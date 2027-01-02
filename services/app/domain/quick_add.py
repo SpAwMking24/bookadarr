@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import Integer, and_, exists, func, or_, select, text
+from sqlalchemy import Integer, String, and_, cast, exists, func, or_, select, text
 from sqlalchemy.orm import aliased
 
 from app.adapters.source_releases import SOURCE_NAMES
@@ -14,6 +14,7 @@ from app.db.models import (
     AcquisitionIntent,
     AcquisitionReason,
     AcquisitionReservation,
+    AcquisitionSelection,
     AcquisitionTarget,
     ListAcquisitionBook,
     ListAcquisitionPolicy,
@@ -966,6 +967,133 @@ async def adopt_results(search_id):
                 await db.refresh(search)
 
 
+def _unstarted_wanted(now):
+    """Only an approved standalone request without a controller or selection."""
+    intent = AcquisitionIntent.id
+    token = cast(intent, String)
+    other = aliased(AcquisitionTarget)
+    # A reader may have saved the same format more than once with different
+    # options. Don't compete with an existing search or bypass its backoff.
+    same_queue = (
+        select(Operation.id)
+        .join(other, cast(other.intent_id, String) == Operation.payload["intent_id"].astext)
+        .join(AcquisitionTarget, AcquisitionTarget.slot == other.slot)
+        .where(
+            AcquisitionTarget.intent_id == intent,
+            AcquisitionTarget.state == "wanted",
+            Operation.kind == KIND,
+            Operation.owner_id == AcquisitionIntent.owner_id,
+            Operation.payload["command"]["work_id"].astext
+            == cast(AcquisitionIntent.work_id, String),
+            other.state == "wanted",
+            or_(
+                Operation.status.in_(("queued", "running")),
+                Operation.updated_at > now - RETRY_DELAYS[-1],
+            ),
+        )
+        .correlate(AcquisitionIntent)
+        .exists()
+    )
+    return select(intent).where(
+        ~same_queue,
+        AcquisitionIntent.release_policy["preferences"].astext.is_not(None),
+        ~AcquisitionIntent.specification.has_key("upgrade_from"),
+        exists().where(
+            AcquisitionReason.intent_id == intent,
+            AcquisitionReason.active.is_(True),
+            AcquisitionReason.kind == "manual",
+            AcquisitionReason.approval_status == "approved",
+        ),
+        ~exists().where(
+            AcquisitionReason.intent_id == intent,
+            AcquisitionReason.active.is_(True),
+            AcquisitionReason.kind != "manual",
+        ),
+        exists().where(
+            AcquisitionTarget.intent_id == intent,
+            AcquisitionTarget.state == "wanted",
+            ~AcquisitionTarget.quota_waiting,
+            AcquisitionTarget.reservation_id == AcquisitionReservation.id,
+            AcquisitionReservation.state == "planned",
+        ),
+        ~exists().where(
+            AcquisitionTarget.intent_id == intent,
+            AcquisitionTarget.state.not_in(("wanted", "satisfied")),
+        ),
+        ~exists().where(AcquisitionSelection.intent_id == intent),
+        ~exists().where(
+            Operation.owner_id == AcquisitionIntent.owner_id,
+            or_(
+                and_(Operation.kind == KIND, Operation.payload["intent_id"].astext == token),
+                and_(
+                    Operation.kind == automatic_selection.KIND,
+                    Operation.payload["command"]["intent_id"].astext == token,
+                ),
+                and_(
+                    Operation.kind == "sources.search",
+                    Operation.payload["command"]["request_id"].astext == token,
+                    or_(
+                        Operation.status.in_(("queued", "running")),
+                        Operation.payload["expires_at"].astext > now.isoformat(),
+                    ),
+                ),
+            ),
+        ),
+    )
+
+
+async def _start_wanted(db, identifier, now):
+    from app.domain.permissions import download_authorization, require_download_allowed
+
+    intent = await db.get(AcquisitionIntent, identifier)
+    work = await acquisition.acquisition_lock(db, intent.work_id)
+    if not await db.scalar(_unstarted_wanted(now).where(AcquisitionIntent.id == identifier)):
+        return False
+    user = await db.get(User, intent.owner_id)
+    day, _, coming = release_facts(work.metadata_fields)
+    if (
+        not user
+        or not user.active
+        or user.role == "viewer"
+        or not search_allowed(day, now.date(), coming_soon=coming)
+    ):
+        return False
+    await require_download_allowed(db, user, intent)
+    spec = acquisition.RequestSpec.model_validate(intent.specification)
+    grant = download_authorization.set(spec)
+    try:
+        await acquisition.evaluate(db, user, intent)
+        await db.flush()
+        if not await db.scalar(_unstarted_wanted(now).where(AcquisitionIntent.id == identifier)):
+            return False
+        targets = await db.scalars(
+            select(AcquisitionTarget).where(AcquisitionTarget.intent_id == identifier)
+        )
+        pending, held = await _search_targets(db, list(targets))
+        if not pending or held:
+            return False
+        payload = {
+            "command": {"work_id": str(work.id), "specification": intent.specification},
+            "intent_id": str(identifier),
+            "slots": {},
+            "match_rules": MATCH_RULES,
+            "expires_at": (now + WINDOW).isoformat(),
+        }
+        op = Operation(
+            owner_id=user.id,
+            kind=KIND,
+            status="queued",
+            payload=deepcopy(payload),
+            idempotency_key=f"wanted-search:{identifier}",
+        )
+        db.add(op)
+        await db.flush()
+        await start_search(db, user, op, intent, pending, held, payload)
+        return True
+    finally:
+        download_authorization.reset(grant)
+
+
 async def schedule_retries():
     """Search again for requests that found nothing, backing off to once a day."""
     from app.domain.prowlarr_network import background_pause
@@ -1057,6 +1185,24 @@ async def schedule_retries():
                 previous.updated_at = now
             if started >= limit:
                 return
+        if resume or not get_settings().download_dispatch_enabled or started >= limit:
+            return
+        # Share the retry budget. Rotate candidates so an unavailable route
+        # or an unreleased book cannot monopolise the front of the queue.
+        candidates = _unstarted_wanted(now).order_by(func.random()).limit(10).subquery()
+        newest = (
+            select(AcquisitionIntent.id)
+            .join(candidates, candidates.c.id == AcquisitionIntent.id)
+            .order_by(AcquisitionIntent.created_at.desc())
+        )
+        for identifier in list(await db.scalars(newest)):
+            try:
+                async with db.begin_nested():
+                    started += bool(await _start_wanted(db, identifier, now))
+            except (HTTPException, ValueError):
+                continue
+            if started >= limit:
+                break
 
 
 async def repair(db, operation):

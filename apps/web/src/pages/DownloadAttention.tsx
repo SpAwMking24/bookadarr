@@ -13,6 +13,7 @@ export default function DownloadAttention({
   children,
   review,
   existingCopy,
+  audioLanguage = false,
   choice,
   hideTrigger,
   trigger,
@@ -27,6 +28,7 @@ export default function DownloadAttention({
   children?: (close: () => void) => ReactNode;
   review?: ReactNode;
   existingCopy?: boolean;
+  audioLanguage?: boolean;
   choice?: "search";
   hideTrigger?: boolean;
   trigger?: { label: string; name?: string; busy: boolean };
@@ -59,11 +61,13 @@ export default function DownloadAttention({
     }
   }, [open, step, alternate]);
   const action = open && !review ? children?.(close) : null;
-  const steps = review
-    ? ["Issue", choice || alternate ? "Select" : "Review", "Confirm"]
-    : action
-      ? ["Issue", "Next action"]
-      : ["Issue"];
+  const steps = audioLanguage
+    ? ["Issue", "Check language"]
+    : review
+      ? ["Issue", choice || alternate ? "Select" : "Review", "Confirm"]
+      : action
+        ? ["Issue", "Next action"]
+        : ["Issue"];
   const message = plainSource(reason).replace(
     /\b(prowlarr|qbittorrent|soulseek)\b/gi,
     "the download service",
@@ -147,9 +151,11 @@ export default function DownloadAttention({
                       : choice || existingCopy
                         ? next
                         : review
-                          ? language
-                            ? "View the file contents and check the language. If it’s correct, confirm it before importing."
-                            : "Check the downloaded files against this book. You’ll see the available options before deciding."
+                          ? audioLanguage
+                            ? "Listen to the recording. Confirm to import it, or decline to search for another copy."
+                            : language
+                              ? "View the file contents and check the language. If it’s correct, confirm it before importing."
+                              : "Check the downloaded files against this book. You’ll see the available options before deciding."
                           : next}
                   </p>
                 </div>
@@ -179,6 +185,8 @@ export default function DownloadAttention({
                 <ReviewGuide.Provider
                   value={{
                     confirming: step === 2,
+                    audioLanguage,
+                    finish: close,
                     previewRequested:
                       previewRequested && step === 1 && !alternate,
                     previewClosed: () => setPreviewRequested(false),
@@ -188,7 +196,7 @@ export default function DownloadAttention({
                   }}
                 >
                   {alternate && alternative ? alternative : review}
-                  {step === 1 && (
+                  {step === 1 && !audioLanguage && (
                     <div className="guide-actions">
                       {alternate ? (
                         <button onClick={() => switchReview(false)}>

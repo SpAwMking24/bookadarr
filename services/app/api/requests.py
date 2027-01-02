@@ -39,6 +39,7 @@ from app.db.models import (
     Version,
     Work,
 )
+from app.domain import download_repairs
 from app.domain.acquisition import (
     RequestOptions,
     RequestReason,
@@ -953,23 +954,32 @@ async def _decorate_target(db, user, intent, target: TargetView, *, row) -> None
         and attempt.external_may_exist
         and attempt.state not in {"complete", "cancelled"}
     ):
-        from app.domain import download_repairs
-
-        selection = await db.get(AcquisitionSelection, attempt.selection_id)
-        if selection and await download_repairs.changed_route(db, attempt, selection):
-            target.can_recheck = target.can_repair = False
-            if attempt.state == "held" and target.state == "wanted":
-                help_needed = attempt.message == download_repairs.ROUTE_HELP
-                target.needs_review = help_needed
-                target.next_action = "none"
-                target.selection_status = "held" if help_needed else "waiting"
-                target.message = target.attempt_message = (
-                    download_repairs.ROUTE_HELP if help_needed else download_repairs.ROUTE_WAIT
-                )
-                target.review_message = target.message if help_needed else None
-                target.retry_at = None if help_needed else attempt.next_check_at
+        if attempt.message in download_repairs.SETTINGS_HELP:
+            target.can_recheck = False
+            if target.state == "wanted":
+                target.needs_review = True
+                target.next_action, target.selection_status = "none", "held"
+                target.message = target.review_message = attempt.message
+                target.retry_at = None
             return
-    target.can_repair = not recovering and await _can_repair(db, user, attempt, repair, now)
+        selection = await db.get(AcquisitionSelection, attempt.selection_id)
+        if selection and download_repairs.retrying(attempt, selection):
+            target.can_recheck = target.can_repair = False
+            if target.state == "wanted":
+                target.needs_review = False
+                target.client_state = None
+                target.next_action = "none"
+                target.selection_status = "waiting"
+                target.message = target.attempt_message = download_repairs.ROUTE_WAIT
+                target.review_message = target.repair_message = None
+                target.retry_at = attempt.next_check_at
+            return
+        if (
+            selection
+            and target.can_recheck
+            and await download_repairs.changed_route(db, attempt, selection)
+        ):
+            target.can_recheck = False
     if attempt.state != "complete":
         return
     queued = await db.scalar(
@@ -1051,33 +1061,6 @@ def _shared_book(selection) -> str | None:
         return None
     medium = (frozen.get("requirements") or {}).get("medium")
     return title + " · " + ("Audiobook" if medium == "audio" else "Ebook")
-
-
-async def _can_repair(db, user, attempt, repair, now) -> bool:
-    if (
-        user.role != "admin"
-        or repair
-        or not attempt.external_may_exist
-        or attempt.state in {"complete", "cancelled"}
-        or (attempt.lease_until and attempt.lease_until > now)
-    ):
-        return False
-    selection = await db.get(AcquisitionSelection, attempt.selection_id)
-    if not selection:
-        return False
-    try:
-        from app.domain.acquisition_selection import configuration_current
-        from app.domain.download_repairs import accepted_configuration
-
-        return not await configuration_current(
-            db,
-            selection,
-            committed=True,
-            configuration=await accepted_configuration(db, selection),
-            require_enabled=False,
-        )
-    except (HTTPException, AttributeError, KeyError, TypeError):
-        return False
 
 
 def projection_page(matches: list[bool], *, cursor: int, limit: int, budget: int):
@@ -1889,6 +1872,16 @@ async def _queue_members(user, db, *, newest=False):
     )
     held = current(
         DownloadAttempt.state == "held",
+        ~and_(
+            DownloadAttempt.external_may_exist.is_(True),
+            DownloadAttempt.inspection_id.is_(None),
+            DownloadAttempt.message.in_(download_repairs.RETRY_MESSAGES),
+            or_(
+                AcquisitionSelection.frozen["selected_paths"].is_(None),
+                DownloadAttempt.receipt["file_selection_start_attempted"].as_boolean().is_(True),
+            ),
+            ~exists().where(DownloadRecovery.attempt_id == DownloadAttempt.id),
+        ),
         DownloadAttempt.next_check_at.is_(None),
         ~exists().where(
             DownloadRecovery.selection_id == AcquisitionSelection.id,

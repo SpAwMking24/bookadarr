@@ -112,25 +112,60 @@ async def test_changed_defaults_observe_original_through_inspection(
         assert (await db.get(AcquisitionSelection, attempt.selection_id)).frozen == frozen
 
 
-async def test_unmapped_route_retries_without_submission_then_requests_folder_help(
+async def test_unmapped_route_keeps_retrying_without_submission_and_resumes(
     client, database, selected, submitted, downloader
 ):
-    from app.domain.download_repairs import ROUTE_HELP, ROUTE_WAIT
+    from app.domain import resumed_transfers
+    from app.domain.download_repairs import LEGACY_ROUTE_HELP, ROUTE_WAIT
 
     async with database() as db, db.begin():
         selection = await db.get(AcquisitionSelection, UUID(selected["id"]))
         connection = await db.get(Integration, selection.downloader_id)
         connection.config = {**connection.config, "save_path": "/unmapped/new"}
-    for n in range(4):
-        await downloads.run(submitted)
+        attempt = await db.get(DownloadAttempt, submitted)
+        await downloads.record(db, attempt, "held", LEGACY_ROUTE_HELP)
+    counts = (await client.get("/api/requests/counts")).json()
+    assert counts["review"] == 0 and counts["waiting"] == 1, counts
+    await resumed_transfers.scan()
+    for n in range(6):
+        if n:
+            await downloads.run(submitted)
         attempt, row = await state(database, submitted)
         assert attempt.state == "held" and not row
-        assert attempt.message == (ROUTE_WAIT if n < 3 else ROUTE_HELP)
+        assert attempt.message == ROUTE_WAIT
+        delay = (attempt.next_check_at - datetime.now(UTC)).total_seconds()
+        assert 60 * min(15, 2**n) - 10 < delay <= 60 * min(15, 2**n)
         request = (await client.get(f"/api/requests/{selection.intent_id}")).json()
         target = next(t for t in request["targets"] if t["attempt_id"] == str(submitted))
         assert not target["can_repair"] and not target["can_recheck"]
-        assert target["needs_review"] == (n == 3)
+        assert not target["needs_review"] and target["selection_status"] == "waiting"
+    counts = (await client.get("/api/requests/counts")).json()
+    assert counts["review"] == 0 and counts["waiting"] == 1, counts
+    async with database() as db, db.begin():
+        connection = await db.get(Integration, selection.downloader_id)
+        connection.config = {**connection.config, "save_path": "/downloads"}
+    await downloads.run(submitted)
+    attempt, _ = await state(database, submitted)
+    assert attempt.state == "downloading" and "route_checks" not in attempt.receipt
     assert downloader.calls.count("submit") == 1
+
+
+@pytest.mark.parametrize("kind", ["downloader", "source", "backend"])
+async def test_verified_generations_resume_without_review(
+    client, database, selected, submitted, downloader, kind
+):
+    await change(database, selected, kind)
+    async with database() as db, db.begin():
+        if kind == "source":
+            (await db.get(SourceConnection, "mam")).status = "connected"
+        frozen = (await db.get(AcquisitionSelection, UUID(selected["id"]))).frozen
+    await downloads.run(submitted)
+    attempt, row = await state(database, submitted)
+    assert attempt.state == "downloading" and not row, attempt.message
+    assert not (await client.get(f"/api/acquisition/downloads/{submitted}")).json()["can_repair"]
+    assert downloader.calls.count("submit") == 1
+    async with database() as db:
+        assert (await db.get(AcquisitionSelection, UUID(selected["id"]))).frozen == frozen
 
 
 @pytest.mark.parametrize("kind", ["downloader", "source", "backend"])
@@ -141,9 +176,8 @@ async def test_reviewed_generations_resume_same_transfer_and_preserve_frozen_sel
         frozen = (await db.get(AcquisitionSelection, UUID(selected["id"]))).frozen
     assert not (await client.get(f"/api/acquisition/downloads/{submitted}")).json()["can_repair"]
     await change(database, selected, kind)
-    await downloads.run(submitted)
-    assert (await state(database, submitted))[0].state == "held"
-    assert (await client.get(f"/api/acquisition/downloads/{submitted}")).json()["can_repair"]
+    # Existing admin clients can still submit a pinned preview before the next check.
+    assert not (await client.get(f"/api/acquisition/downloads/{submitted}")).json()["can_repair"]
     proposal = await preview(client, submitted)
     assert len(proposal["changes"]) == 1
     response = await repair(client, submitted, proposal)
@@ -183,6 +217,40 @@ async def test_concurrent_and_stale_repair_commands_are_fenced(
     assert (await repair(client, submitted, fresh, "different-repair-command")).status_code == 409
     async with database() as db:
         assert await db.scalar(select(func.count()).select_from(DownloadRepair)) == 1
+
+
+async def test_endpoint_change_during_retry_is_never_followed(
+    client, database, selected, submitted, downloader
+):
+    from app.domain import resumed_transfers
+    from app.domain.download_repairs import CLIENT_HELP, ROUTE_WAIT
+
+    await change(database, selected)
+    async with database() as db:
+        selection = await db.get(AcquisitionSelection, UUID(selected["id"]))
+        original = (await db.get(Integration, selection.downloader_id)).base_url
+
+    async def redirect():
+        async with database() as db, db.begin():
+            connection = await db.get(Integration, selection.downloader_id)
+            connection.base_url = "http://different-downloader.test"
+
+    downloader.before_find = redirect
+    await downloads.run(submitted)
+    attempt, _ = await state(database, submitted)
+    assert attempt.message == ROUTE_WAIT and attempt.next_check_at
+    before = list(downloader.calls)
+    await downloads.run(submitted)
+    attempt, _ = await state(database, submitted)
+    assert attempt.message == CLIENT_HELP and downloader.calls == before
+    request = (await client.get(f"/api/requests/{selection.intent_id}")).json()
+    target = next(t for t in request["targets"] if t["attempt_id"] == str(submitted))
+    assert target["needs_review"] and not target["can_repair"] and not target["can_recheck"]
+    async with database() as db, db.begin():
+        (await db.get(Integration, selection.downloader_id)).base_url = original
+    await resumed_transfers.scan()
+    attempt, _ = await state(database, submitted)
+    assert attempt.state == "downloading" and downloader.calls.count("submit") == 1
 
 
 @pytest.mark.parametrize("field", ["endpoint", "category", "path", "library", "probe"])

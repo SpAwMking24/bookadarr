@@ -14,6 +14,7 @@ from app.db.models import (
     AcquisitionReservation,
     AcquisitionSelection,
     AcquisitionTarget,
+    AutomaticImport,
     DownloadAttempt,
     Integration,
     Operation,
@@ -197,6 +198,60 @@ async def test_any_language_soulseek_selection_does_not_inherit_another_requests
             ).rule("audio")
             assert reservation.state == "planned"
     assert soulseek["enqueue"].await_count == 1
+
+
+@pytest.mark.parametrize("mismatch", [False, True])
+async def test_submitted_batch_reconnects_read_only_after_defaults_change(
+    client, database, catalog, soulseek, monkeypatch, mismatch
+):
+    from app.adapters.slskd import SlskdClient
+    from app.domain import download_attempts, resumed_transfers
+
+    url = await any_language_search(client, database, catalog, soulseek)
+    response = await client.post(url, headers={"Idempotency-Key": "existing-batch-retry"})
+    assert response.status_code == 202, response.text
+    await automatic_selection.run(UUID(response.json()["id"]))
+    async with database() as db, db.begin():
+        attempt = (await db.scalars(select(DownloadAttempt))).one()
+        assert attempt.external_may_exist
+        selection = await db.get(AcquisitionSelection, attempt.selection_id)
+        original = selection.frozen
+        connection = await db.get(Integration, selection.downloader_id)
+        source = await db.get(SourceConnection, "slskd")
+        source.base_url, source.status = connection.base_url, "connected"
+        source.generation += 1
+        connection.credential_generation += 1
+        connection.config = {**connection.config, "save_path": "/downloads/new"}
+        await download_attempts.record(
+            db, attempt, "held", "Download access, request or saved settings need review"
+        )
+        identifier = attempt.id
+    calls = []
+
+    async def observe(self, method, path, **kwargs):
+        calls.append((method, path))
+        return {
+            "id": str(identifier),
+            "username": "reader",
+            "transfers": [
+                {
+                    "filename": "Other/Harbor.m4b" if mismatch else "Writer/Harbor/Harbor.m4b",
+                    "size": 12,
+                    "state": "Completed",
+                }
+            ],
+        }
+
+    monkeypatch.setattr(SlskdClient, "request", observe)
+    await resumed_transfers.scan()
+    assert calls == [("GET", f"/transfers/downloads/batches/{identifier}")]
+    assert soulseek["enqueue"].await_count == 1
+    async with database() as db:
+        attempt = await db.get(DownloadAttempt, identifier)
+        assert attempt.external_may_exist
+        assert attempt.state == ("uncertain" if mismatch else "complete"), attempt.message
+        assert (await db.get(AcquisitionSelection, attempt.selection_id)).frozen == original
+        assert bool(await db.scalar(select(AutomaticImport.id))) == (not mismatch)
 
 
 @pytest.mark.parametrize("requirement", ["language", "edition"])

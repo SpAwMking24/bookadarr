@@ -350,9 +350,15 @@ async def test_disabled_downloader_blocks_new_dispatch_but_observes_existing_tra
             current.credential_generation += 1
         await downloads.run(identifier)
         assert (await row(database, saved["id"])).state == "held"
-        assert (await client.get(f"/api/acquisition/downloads/{identifier}")).json()["can_repair"]
+        assert not (await client.get(f"/api/acquisition/downloads/{identifier}")).json()[
+            "can_repair"
+        ]
         request = (await client.get(f"/api/requests/{selection_route['intent_id']}")).json()
-        assert any(target["can_repair"] for target in request["targets"])
+        assert not any(target["can_repair"] for target in request["targets"])
+        assert any(
+            target["needs_review"] and "download client" in target["message"]
+            for target in request["targets"]
+        )
     else:
         assert observed.state == "held"
         assert not downloader.calls

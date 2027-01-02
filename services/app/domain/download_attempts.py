@@ -61,6 +61,10 @@ class ExistingCopy(HTTPException):
     """Inventory changed between selection and submission."""
 
 
+class SettingsChanged(HTTPException):
+    """Only a failed configuration check can use read-only reconciliation."""
+
+
 def hashes(selection):
     descriptor = TorrentDescriptor.model_validate(selection.frozen["descriptor"])
     return {value for value in (descriptor.infohash_v1, descriptor.infohash_v2) if value}
@@ -188,7 +192,7 @@ async def selection_authority(db, selection, *, wanted, configuration=None, disp
         version_identity_required=wanted,
         require_enabled=wanted and dispatch_consent,
     ):
-        raise HTTPException(409, "Saved acquisition settings changed; review the download route")
+        raise SettingsChanged(409, "Saved acquisition settings changed; review the download route")
     artifact = await db.get(SourceArtifact, selection.artifact_id)
     content = artifact_bytes(artifact)
     if (
@@ -749,7 +753,16 @@ async def create_inspection(db, attempt, selection, user, *, key=None):
 
 
 async def observe_soulseek(
-    identifier, token, *, endpoint, api_key, frozen, already_submitted, repair_id
+    identifier,
+    token,
+    *,
+    endpoint,
+    api_key,
+    frozen,
+    already_submitted,
+    repair_id,
+    observed_config=None,
+    read_only=False,
 ):
     """Queue or watch one slskd batch. The attempt id is the batch id and external id."""
     from app.adapters.slskd import SlskdClient, SlskdRelease
@@ -778,7 +791,7 @@ async def observe_soulseek(
                 (await db.get(Operation, attempt.operation_id)).message = attempt.message
             await client.enqueue(release, attempt_id=str(identifier))
         try:
-            state = await client.batch(str(identifier), release)
+            state = await client.batch(str(identifier), release, verify_original=read_only)
         except AdapterError as error:
             if error.kind != FailureKind.NOT_FOUND:
                 raise
@@ -786,7 +799,16 @@ async def observe_soulseek(
                 FailureKind.UNCERTAIN,
                 "Soulseek batch is not visible yet; still checking",
             ) from error
-        if state.state == "failed":
+        if read_only and (
+            not state.association_verified
+            or state.external_id != str(identifier)
+            or not state.files
+            or len(state.files) != len(frozen["descriptor"]["files"])
+            or {(file.relative_path, file.size_bytes) for file in state.files}
+            != {(file["path"], file["size_bytes"]) for file in frozen["descriptor"]["files"]}
+        ):
+            raise AdapterError(FailureKind.UNCERTAIN, "Waiting to verify the original download.")
+        if state.state == "failed" and not read_only:
             try:
                 await client.cancel(release.username, str(identifier))
             except AdapterError:
@@ -800,12 +822,14 @@ async def observe_soulseek(
         repair = await db.get(DownloadRepair, repair_id) if repair_id else None
         if repair:
             await require_repair_actor(db, repair)
-        await authority(
+        verified_client, _ = await authority(
             db,
             current,
             wanted=False,
-            configuration=repair.configuration if repair else None,
+            configuration=repair.configuration if repair else observed_config,
         )
+        if verified_client.base_url.rstrip("/") != endpoint.rstrip("/"):
+            raise SettingsChanged(409, "Download client changed during verification")
         if repair and state.completed:
             await finish_repair(
                 db,
@@ -813,7 +837,11 @@ async def observe_soulseek(
                 "applied",
                 "Updated connections verified against the existing transfer; no download was added",
             )
-        needs_import = await finish_observation(db, attempt, current, state)
+        if (attempt.receipt or {}).get("route_checks"):
+            attempt.receipt = {k: v for k, v in attempt.receipt.items() if k != "route_checks"}
+        needs_import = await finish_observation(
+            db, attempt, current, state, observed_config=observed_config
+        )
         if attempt.state == "complete":
             await capacity.downloaded(db, attempt, needs_import=bool(needs_import))
         db.add(
@@ -865,56 +893,73 @@ async def run(identifier, *, held_only=False):
             or attempt.inspection_id
             or repair
             or selection.state != "committed"
-            or selection.frozen.get("selected_paths")
+            or (
+                selection.frozen.get("selected_paths")
+                and not (attempt.receipt or {}).get("file_selection_start_attempted")
+            )
         ):
             return
         repair_id = repair.id if repair else None
         drift = not repair and await download_repairs.changed_route(db, attempt, selection)
-        observed_config = (
-            await download_repairs.observation_config(db, attempt, selection) if drift else None
-        )
+        observed_config = None
         try:
             if repair:
                 await require_repair_actor(db, repair)
-            if drift and not observed_config:
-                raise HTTPException(409, download_repairs.ROUTE_WAIT)
-            downloader, content = await authority(
-                db,
-                selection,
-                wanted=not attempt.external_may_exist,
-                configuration=repair.configuration if repair else observed_config,
-            )
+            if not drift:
+                try:
+                    downloader, content = await authority(
+                        db,
+                        selection,
+                        wanted=not attempt.external_may_exist,
+                        configuration=repair.configuration if repair else None,
+                    )
+                except SettingsChanged:
+                    if (
+                        repair
+                        or not attempt.external_may_exist
+                        or attempt.inspection_id
+                        or selection.state != "committed"
+                    ):
+                        raise
+                    drift = True
+            if drift:
+                observed_config = await download_repairs.observation_config(db, attempt, selection)
+                if not observed_config:
+                    raise HTTPException(409, download_repairs.ROUTE_WAIT)
+                downloader, content = await authority(
+                    db, selection, wanted=False, configuration=observed_config
+                )
         except (HTTPException, AdapterError) as error:
             attempt.recovery_observation = None
             if (
                 drift
                 and isinstance(error, HTTPException)
-                and error.detail
-                in {
-                    download_repairs.ROUTE_WAIT,
-                    "Saved acquisition settings changed; review the download route",
-                }
+                and error.detail in download_repairs.SETTINGS_HELP
+            ):
+                await record(db, attempt, "held", error.detail)
+                return
+            if (
+                drift
+                and isinstance(error, HTTPException)
+                and (
+                    isinstance(error, SettingsChanged)
+                    or error.detail == download_repairs.ROUTE_WAIT
+                )
             ):
                 receipt = attempt.receipt or {}
-                checks = receipt.get("route_checks", 0) + 1
+                checks = min(5, receipt.get("route_checks", 0) + 1)
                 attempt.receipt = {**receipt, "route_checks": checks}
-                await record(
-                    db,
-                    attempt,
-                    "held",
-                    download_repairs.ROUTE_WAIT if checks < 4 else download_repairs.ROUTE_HELP,
-                    poll=checks < 4,
-                )
-                # The regular held-transfer scan continues after the fast retries.
+                await record(db, attempt, "held", download_repairs.ROUTE_WAIT, poll=True)
+                # Never turn a temporary mapping issue into an approval prompt.
+                # The ordinary worker keeps checking even with Downloads closed.
+                attempt.next_check_at = now + timedelta(minutes=min(15, 2 ** (checks - 1)))
                 return
             if isinstance(error, ExistingCopy) and not attempt.external_may_exist and not repair:
                 await _cancel_pending(
                     db, await db.get(User, attempt.owner_id), attempt, error.detail
                 )
                 return
-            await record(
-                db, attempt, "held", "Download access, request or saved settings need review"
-            )
+            await record(db, attempt, "held", "Check request access and saved download settings.")
             if repair:
                 await finish_repair(db, repair, "held", attempt.message)
             return
@@ -923,7 +968,7 @@ async def run(identifier, *, held_only=False):
                 db,
                 attempt,
                 "held",
-                "Downloader identity changed; existing transfer needs reconciliation",
+                download_repairs.CLIENT_HELP,
             )
             if repair:
                 await finish_repair(db, repair, "held", attempt.message)
@@ -934,6 +979,13 @@ async def run(identifier, *, held_only=False):
             downloader.kind,
         )
         already_submitted = attempt.external_may_exist
+        read_only = already_submitted and (
+            drift
+            or held_only
+            or bool(repair_id)
+            or download_repairs.retrying(attempt, selection)
+            or bool((attempt.receipt or {}).get("route_checks"))
+        )
         attempt.run_token, attempt.lease_until = token, now + timedelta(seconds=LEASE_SECONDS)
         attempt.state = "uncertain" if already_submitted else "preflight"
         tag = attempt_tag(attempt)
@@ -961,6 +1013,8 @@ async def run(identifier, *, held_only=False):
                 frozen=frozen,
                 already_submitted=already_submitted,
                 repair_id=repair_id,
+                observed_config=observed_config,
+                read_only=read_only,
             )
             return
         client = transfer_client(kind, endpoint, credentials)
@@ -1041,7 +1095,7 @@ async def run(identifier, *, held_only=False):
                 from app.domain import download_race
 
                 winner, observed = await download_race.poll(
-                    client, attempt, selection, observed, token, launch=not repair_id and not drift
+                    client, attempt, selection, observed, token, launch=not read_only
                 )
             if observed and frozen.get("selected_paths"):
                 if kind != "qbittorrent":
@@ -1053,7 +1107,7 @@ async def run(identifier, *, held_only=False):
                     if attempt.run_token != token:
                         return
                     started = (attempt.receipt or {}).get("file_selection_start_attempted", False)
-                if not started:
+                if not started and not read_only:
                     expected = {f["path"]: f["size_bytes"] for f in frozen["descriptor"]["files"]}
                     await client.select_files(observed, expected, frozen["selected_paths"])
                     async with session_factory()() as db, db.begin():
@@ -1082,12 +1136,14 @@ async def run(identifier, *, held_only=False):
                 repair = await db.get(DownloadRepair, repair_id) if repair_id else None
                 if repair:
                     await require_repair_actor(db, repair)
-                await authority(
+                verified_client, _ = await authority(
                     db,
                     current,
                     wanted=False,
                     configuration=repair.configuration if repair else observed_config,
                 )
+                if verified_client.base_url.rstrip("/") != endpoint.rstrip("/"):
+                    raise SettingsChanged(409, "Download client changed during verification")
                 if repair and observed:
                     await finish_repair(
                         db,
@@ -1141,6 +1197,7 @@ async def run(identifier, *, held_only=False):
             # A refused Soulseek enqueue did not keep a batch, so the slot can be freed.
             if (
                 kind == "slskd"
+                and not already_submitted
                 and isinstance(error, AdapterError)
                 and error.kind in {FailureKind.NOT_FOUND, FailureKind.UNSUPPORTED}
             ):
@@ -1154,9 +1211,19 @@ async def run(identifier, *, held_only=False):
                 if isinstance(error, (AdapterError, capacity.CapacityWait))
                 else "Download check timed out"
                 if transient
-                else "Download access, request or saved settings changed"
+                else "Check request access and saved download settings."
             )
             attempt.recovery_observation = None
+            if attempt.external_may_exist and not repair_id:
+                if isinstance(error, SettingsChanged):
+                    await record(db, attempt, "held", download_repairs.ROUTE_WAIT, poll=True)
+                    return
+                if isinstance(error, AdapterError) and error.kind in {
+                    FailureKind.AUTHENTICATION,
+                    FailureKind.PERMISSION,
+                }:
+                    await record(db, attempt, "held", download_repairs.CLIENT_HELP)
+                    return
             await record(
                 db,
                 attempt,

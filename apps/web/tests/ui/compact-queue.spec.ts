@@ -15,6 +15,10 @@ for (const role of ["admin", "member"]) {
       ["An unexpected error stopped the check", ""],
       ["List acquisition is paused or its policy changed", ""],
       [
+        "Download paths or category changed; restore the submitted route before connection repair",
+        "",
+      ],
+      [
         "No releases were found on this search page. Try another search or source.",
         "",
       ],
@@ -31,7 +35,18 @@ for (const role of ["admin", "member"]) {
       targets: [
         {
           slot: "audio",
-          state: message.startsWith("No releases") ? "wanted" : "paused",
+          state: /^(No releases|Download paths)/.test(message)
+            ? "wanted"
+            : "paused",
+          ...(message.startsWith("Download paths")
+            ? {
+                can_repair: true,
+                can_recheck: true,
+                needs_review: true,
+                attempt_state: "held",
+                attempt_id: "old-connection",
+              }
+            : {}),
           selection_status: "held",
           message,
           next_action: message.startsWith("No releases") ? "search" : "none",
@@ -90,7 +105,8 @@ for (const role of ["admin", "member"]) {
     const queued = page.locator(
       '.request-ledger-row[data-state="Queued"]:visible',
     );
-    await expect(queued).toHaveCount(items.length + 1);
+    await expect(queued).toHaveCount(items.length + 2);
+    await expect(page.getByText("Review updated connections")).toHaveCount(0);
     await expect(
       page.locator('.request-ledger-row[data-state="Paused"]:visible'),
     ).toHaveCount(2);

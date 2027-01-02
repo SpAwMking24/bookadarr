@@ -25,7 +25,6 @@ import InfiniteScroll from "../components/InfiniteScroll";
 import BookDialog from "../components/BookDialog";
 import { useRequestBoard, type QueueGroup } from "../hooks/useRequestBoard";
 import { randomUUID } from "../randomUUID";
-import DownloadRepair from "./DownloadRepair";
 import { downloadSettingsAction } from "./downloadSettingsAction";
 import DownloadAttention from "./DownloadAttention";
 import DownloadChoice from "./DownloadChoice";
@@ -141,18 +140,14 @@ function localDay(value?: string | null) {
 }
 
 function automaticWait(target: Target) {
-  if (
-    target.inspection_id ||
-    target.review_asset_id ||
-    target.can_claim ||
-    target.can_repair
-  )
+  if (target.inspection_id || target.review_asset_id || target.can_claim)
     return false;
   return (
+    (target.can_repair && !!target.attempt_id) ||
     target.retry_reason === "no_match" ||
     [target.review_message, target.message, target.attempt_message].some(
       (message) =>
-        /^(No releases were found|No release qualified for automatic download|No eligible release found|No suitable copy|List acquisition is paused or its policy changed|Waiting for automatic list downloads)/i.test(
+        /^(Download paths or category changed|The original download path mapping is unavailable|Bookadarr will check the original download again automatically|No releases were found|No release qualified for automatic download|No eligible release found|No suitable copy|List acquisition is paused or its policy changed|Waiting for automatic list downloads)/i.test(
           message || "",
         ),
     )
@@ -174,7 +169,6 @@ function rowState(request: Request, target: Target, admin: boolean) {
         (request.can_open_book &&
           (target.state === "wanted" ||
             /choose a release yourself/i.test(target.message || ""))))) ||
-    (target.can_repair && target.attempt_id) ||
     (target.next_action === "search" &&
       request.can_open_book &&
       !settingsAction(target) &&
@@ -821,7 +815,7 @@ function targetPlan(
     admin &&
     ((target.can_claim && !!target.attempt_id && !!target.review_revision) ||
       !!target.inspection_id);
-  const connection = target.can_repair || settingsAction(target);
+  const connection = settingsAction(target);
   let primary: RowAction | undefined;
   let choice: TargetPlan["choice"];
   const languageMismatch = /different language/i.test(
@@ -933,11 +927,6 @@ function blocker(
         "Bookadarr couldn’t match the file title “$1” to this book.",
       ),
       next: "Preview the files before deciding whether to import this copy.",
-    };
-  if (target.can_repair && target.attempt_id)
-    return {
-      reason: target.repair_message || reason,
-      next: "Review the updated connections and confirm they point to the original transfer.",
     };
   const settings = settingsAction(target);
   if (settings) return { reason, ...settings };
@@ -1217,8 +1206,7 @@ function RequestCard({
           state === "Needs attention" || (plan.choice && guided === target.slot)
             ? blocker(target, plan)
             : null;
-        const choice =
-          !attention?.settings && !target.can_repair ? plan.choice : undefined;
+        const choice = !attention?.settings ? plan.choice : undefined;
         const search = (
           <DownloadChoice
             workId={request.work_id}
@@ -1386,9 +1374,7 @@ function RequestCard({
                       }
                     >
                       {(close) =>
-                        target.can_repair && target.attempt_id ? (
-                          <DownloadRepair attemptId={target.attempt_id} />
-                        ) : attention.recheck && target.attempt_id ? (
+                        attention.recheck && target.attempt_id ? (
                           <button
                             className="primary"
                             disabled={busy}
@@ -1526,9 +1512,6 @@ function RequestCard({
                           <p className="request-target-note">
                             Shared with {target.shared_books.join(", ")}
                           </p>
-                        )}
-                        {target.can_repair && target.attempt_id && (
-                          <DownloadRepair attemptId={target.attempt_id} />
                         )}
                       </div>
                     )}

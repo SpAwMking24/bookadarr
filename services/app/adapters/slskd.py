@@ -430,7 +430,9 @@ def _optional_nonneg_float(value: Any) -> float | None:
     return parsed
 
 
-def _transfer_progress_fields(transfer: dict[str, Any]) -> tuple[float | None, float | None, float | None]:
+def _transfer_progress_fields(
+    transfer: dict[str, Any],
+) -> tuple[float | None, float | None, float | None]:
     transferred = _optional_nonneg_float(transfer.get("bytesTransferred"))
     percent = _optional_nonneg_float(transfer.get("percentComplete"))
     speed = _optional_nonneg_float(transfer.get("averageSpeed"))
@@ -636,13 +638,33 @@ class SlskdClient:
             )
         return attempt_id
 
-    async def batch(self, batch_id: str, release: SlskdRelease) -> SlskdState:
+    async def batch(
+        self, batch_id: str, release: SlskdRelease, *, verify_original: bool = False
+    ) -> SlskdState:
         body = await self.request("GET", f"/transfers/downloads/batches/{quote(batch_id, safe='')}")
-        transfers = []
-        if isinstance(body, dict):
-            transfers = (body.get("batch") or body).get("transfers") or []
-        if not isinstance(transfers, list):
+        batch = (body.get("batch") or body) if isinstance(body, dict) else {}
+        transfers = batch.get("transfers") or [] if isinstance(batch, dict) else []
+        if not isinstance(transfers, list) or not all(isinstance(t, dict) for t in transfers):
             raise AdapterError(FailureKind.PARSER, "slskd batch transfers were not a list")
+        if verify_original:
+            # Normal progress reporting can fall back to a basename and inferred
+            # size. Reconnection must verify the actual remote names and sizes.
+            from collections import Counter
+
+            expected = Counter((f.filename.replace("\\", "/"), f.size) for f in release.files)
+            actual = Counter(
+                (str(t.get("filename") or "").replace("\\", "/"), optional_count(t.get("size")))
+                for t in transfers
+            )
+            if (
+                actual != expected
+                or batch.get("id", batch_id) != batch_id
+                or batch.get("username", release.username) != release.username
+                or any(t.get("username", release.username) != release.username for t in transfers)
+            ):
+                raise AdapterError(
+                    FailureKind.UNCERTAIN, "Waiting to verify the original download."
+                )
         descriptor, _content = file_list_descriptor(release)
         remaining = set(range(len(release.files)))
         files: list[DownloadFile] = []
@@ -720,7 +742,9 @@ class SlskdClient:
                         if live:
                             b_done, pct, spd = _transfer_progress_fields(live)
                     if b_done is not None:
-                        transferred_bytes += min(float(file_size), b_done) if file_size > 0 else b_done
+                        transferred_bytes += (
+                            min(float(file_size), b_done) if file_size > 0 else b_done
+                        )
                     elif pct is not None:
                         transferred_bytes += file_size * max(0.0, min(1.0, pct / 100.0))
                     if spd is not None and spd > 0:
@@ -736,7 +760,11 @@ class SlskdClient:
             progress = max(0.0, min(1.0, transferred_bytes / total_bytes))
         else:
             progress = 0.0
-        download_speed = int(round(speed_sum)) if speed_sum > 0 and not complete and not failed_transfer else None
+        download_speed = (
+            int(round(speed_sum))
+            if speed_sum > 0 and not complete and not failed_transfer
+            else None
+        )
         eta_seconds = (
             max(0, int(round((total_bytes - transferred_bytes) / speed_sum)))
             if download_speed and total_bytes > transferred_bytes

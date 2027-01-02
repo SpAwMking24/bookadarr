@@ -25,7 +25,6 @@ from app.domain import download_attempts as downloads
 from app.domain import download_memberships
 from app.domain import download_repairs as repairs
 from app.domain.acquisition import RequestSpec, assess
-from app.domain.acquisition_selection import configuration_current
 from app.domain.work_graph import family_ids
 from app.importing.starting import MERGE_PENDING_MESSAGE
 
@@ -166,25 +165,17 @@ async def view(db, user, row, selection):
     inspection = await db.get(DownloadInspection, row.inspection_id) if row.inspection_id else None
     repair = await repairs.latest(db, row.id)
     repairing = bool(repair and repair.state == "pending")
-    repairable = (
-        user.role == "admin"
-        and row.external_may_exist
-        and not repairing
+    route_changed = (
+        row.external_may_exist
         and row.state not in {"complete", "cancelled"}
-        and (not row.lease_until or row.lease_until <= datetime.now(UTC))
-    )
-    route_changed = repairable and await repairs.changed_route(db, row, selection)
-    needs_review = (
-        repairable
-        and not route_changed
-        and not await configuration_current(
-            db,
-            selection,
-            committed=True,
-            configuration=await repairs.accepted_configuration(db, selection),
-            require_enabled=False,
+        and (
+            repairs.retrying(row, selection)
+            or row.message in repairs.SETTINGS_HELP
+            or await repairs.changed_route(db, row, selection)
         )
     )
+    if repairs.retrying(row, selection):
+        message = repairs.ROUTE_WAIT
     members = []
     memberships = {
         item.selection_id: item
@@ -299,7 +290,7 @@ async def view(db, user, row, selection):
         else None,
         fulfillment=confirmed,
         repair=RepairView.model_validate(repair) if repair else None,
-        can_repair=needs_review,
+        can_repair=False,
         members=members,
         import_continuations=continuations,
     )

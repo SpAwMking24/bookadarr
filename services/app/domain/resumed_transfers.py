@@ -413,6 +413,10 @@ async def scan():
                 .join(AcquisitionSelection, AcquisitionSelection.id == DownloadAttempt.selection_id)
                 .where(
                     DownloadAttempt.state == "held",
+                    or_(
+                        DownloadAttempt.next_check_at.is_(None),
+                        DownloadAttempt.next_check_at <= now,
+                    ),
                     DownloadAttempt.external_may_exist.is_(True),
                     DownloadAttempt.inspection_id.is_(None),
                     AcquisitionSelection.state == "committed",

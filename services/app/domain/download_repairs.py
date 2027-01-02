@@ -1,4 +1,4 @@
-"""Reviewed connection-generation changes; no torrent submission or route rewriting."""
+"""Observe submitted transfers without rewriting a route or submitting another copy."""
 
 from datetime import UTC, datetime
 from uuid import UUID
@@ -19,7 +19,7 @@ from app.db.models import (
     User,
 )
 from app.domain.acquisition_selection import configuration_current
-from app.domain.downloaders import SETTINGS_LOCK, mapped_path
+from app.domain.downloaders import SETTINGS_LOCK, TRANSFER_KINDS, mapped_path
 from app.domain.operations import transaction_lock
 from app.domain.source_artifacts import member
 from app.importing.destinations import destination_configuration
@@ -27,11 +27,49 @@ from app.importing.naming import fingerprint
 from app.importing.storage import import_sources
 from app.jobs.queue import enqueue
 
-ROUTE_WAIT = "Checking the original download folder again."
-ROUTE_HELP = (
+ROUTE_WAIT = "Bookadarr will check the original download again automatically."
+LEGACY_ROUTE_HELP = (
     "The original download path mapping is unavailable. Check the download client’s folders."
 )
-OBSERVABLE_CLIENTS = {"qbittorrent", "transmission", "deluge", "sabnzbd", "nzbget"}
+RETRY_MESSAGES = (
+    ROUTE_WAIT,
+    LEGACY_ROUTE_HELP,
+    "Checking the original download folder again.",
+    "Download access, request or saved settings need review",
+    "Download access, request or saved settings changed",
+    "Downloader identity changed; existing transfer needs reconciliation",
+)
+CLIENT_HELP = "Restore and test the original download client in Settings."
+DESTINATION_HELP = "The library destination changed. Check the original library folder in Settings."
+SOURCE_HELP = "Test the saved source connection in Settings."
+SETTINGS_HELP = (CLIENT_HELP, DESTINATION_HELP, SOURCE_HELP)
+
+
+def retrying(attempt, selection):
+    return (
+        attempt.external_may_exist
+        and attempt.state == "held"
+        and not attempt.inspection_id
+        and selection.state == "committed"
+        and attempt.message in RETRY_MESSAGES
+        and (
+            not selection.frozen.get("selected_paths")
+            or (attempt.receipt or {}).get("file_selection_start_attempted")
+        )
+    )
+
+
+async def route_matches(db, client, frozen):
+    """The worker and the legacy admin API must agree on what can be reviewed."""
+    route = frozen.get("route_mapping", frozen["mapping"])
+    if client.config.get("category") != frozen["downloader"]["category"] or client.config.get(
+        "save_path"
+    ) != route.get("download_path"):
+        return False
+    try:
+        return mapped_path(client, client.config["save_path"], await import_sources(db)) == route
+    except (HTTPException, KeyError, ValueError):
+        return False
 
 
 async def changed_route(db, attempt, selection):
@@ -44,26 +82,20 @@ async def changed_route(db, attempt, selection):
     ):
         return False
     client = await db.get(Integration, selection.downloader_id)
-    if (
-        not client
-        or client.kind not in OBSERVABLE_CLIENTS
-        or fingerprint({"url": client.base_url.rstrip("/")}) != attempt.endpoint_key
-    ):
-        return False
     frozen = selection.frozen
     if not frozen.get("mapping") or "category" not in frozen.get("downloader", {}):
         return False
-    route = frozen.get("route_mapping", frozen["mapping"])
-    if client.config.get("category") != frozen["downloader"]["category"] or client.config.get(
-        "save_path"
-    ) != route.get("download_path"):
+    if (
+        not client
+        or client.kind not in TRANSFER_KINDS
+        or fingerprint({"url": client.base_url.rstrip("/")}) != attempt.endpoint_key
+    ):
         return True
-    if attempt.state != "held":
-        return False
-    try:
-        return mapped_path(client, client.config["save_path"], await import_sources(db)) != route
-    except (HTTPException, KeyError):
-        return True
+    if client.credential_generation != frozen["downloader"].get("generation"):
+        previous = await accepted_configuration(db, selection) or frozen
+        if client.credential_generation != previous["downloader"]["generation"]:
+            return True
+    return not await route_matches(db, client, frozen)
 
 
 async def observation_config(db, attempt, selection):
@@ -75,25 +107,49 @@ async def observation_config(db, attempt, selection):
         or not client.enabled
         or client.deleted_at
         or client.status != "connected"
-        or client.kind not in OBSERVABLE_CLIENTS
+        or client.kind not in TRANSFER_KINDS
         or fingerprint({"url": client.base_url.rstrip("/")}) != attempt.endpoint_key
         or str(client.id) != frozen["downloader"]["id"]
-        or frozen.get("selected_paths")
+    ):
+        raise HTTPException(409, CLIENT_HELP)
+    if frozen.get("selected_paths") and not (attempt.receipt or {}).get(
+        "file_selection_start_attempted"
     ):
         return None
     try:
         sources = await import_sources(db)
         current = mapped_path(client, client.config["save_path"], sources)
         original = mapped_path(client, frozen["downloader"]["save_path"], sources)
-    except (HTTPException, KeyError):
+    except (HTTPException, KeyError, ValueError):
         return None
     if original != frozen["mapping"] or current["source_key"] != original["source_key"]:
         return None
     # Both the current route probe and the original file mapping must pass
     # configuration_current. Never persist a new path on the selection.
-    previous = await accepted_configuration(db, selection) or {}
+    previous = await accepted_configuration(db, selection) or frozen
+    artifact = await db.get(SourceArtifact, selection.artifact_id)
+    source = await db.get(SourceConnection, artifact.source_key)
+    if not source or not source.enabled or source.deleted_at:
+        raise HTTPException(409, SOURCE_HELP)
+    if source.generation != previous["source_generation"] and source.status != "connected":
+        raise HTTPException(409, SOURCE_HELP)
+    if client.kind == "slskd":
+        # This integration updates the source and transfer client together.
+        # A new default directory is NOT evidence that the batch moved.
+        if (
+            frozen["release"].get("source") != "slskd"
+            or frozen["descriptor"].get("parser") != "slskd-file-list"
+        ):
+            return None
+        if source.key != "slskd" or source.base_url.rstrip("/") != client.base_url.rstrip("/"):
+            raise HTTPException(409, CLIENT_HELP)
+    destination = await db.get(ImportDestination, selection.destination_id)
+    configuration = await destination_configuration(db, destination)
+    if destination_shape(configuration) != destination_shape(frozen["destination"]):
+        raise HTTPException(409, DESTINATION_HELP)
     return {
-        **previous,
+        "source_generation": source.generation,
+        "destination": configuration,
         "downloader": {**frozen["downloader"], "generation": client.credential_generation},
         "route_mapping": current,
     }
@@ -174,18 +230,8 @@ async def proposal(db, user, attempt, selection):
         raise HTTPException(
             409, "The downloader endpoint changed; this repair cannot identify a different server"
         )
-    if (
-        downloader.config.get("save_path")
-        != frozen.get("route_mapping", frozen["mapping"])["download_path"]
-        or downloader.config.get("category") != frozen["downloader"]["category"]
-        or mapped_path(downloader, downloader.config["save_path"], await import_sources(db))
-        != frozen.get("route_mapping", frozen["mapping"])
-    ):
-        raise HTTPException(
-            409,
-            "Download paths or category changed; "
-            "restore the submitted route before connection repair",
-        )
+    if not await route_matches(db, downloader, frozen):
+        raise HTTPException(409, ROUTE_WAIT)
     configuration = await destination_configuration(db, destination)
     if destination_shape(configuration) != destination_shape(frozen["destination"]):
         raise HTTPException(
